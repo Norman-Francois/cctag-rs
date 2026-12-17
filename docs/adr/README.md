@@ -22,3 +22,7 @@
 | [0018](0018-circle-growing-fallback.md) | Secours de croissance circulaire | Accepté |
 | [0019](0019-homographie-exacte.md) | Homographie exacte pour les coupes | Accepté |
 | [0020](0020-dedup-isoident.md) | Déduplication par recouvrement | Accepté |
+| [0021](0021-edge-points-no-truncation.md) | Pas de troncature des points de contour | Accepté |
+| [0022](0022-grid-search-no-lm.md) | Grille CCTag réelle, pas de LM | Accepté |
+| [0023](0023-orazio-probabiliste.md) | Décision Orazio probabiliste | Accepté |
+| [0024](0024-cli-reliable-only.md) | CLI fiable par défaut | Accepté |

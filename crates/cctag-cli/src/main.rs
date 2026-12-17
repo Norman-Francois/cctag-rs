@@ -29,6 +29,10 @@ struct Args {
     /// Sauvegarde une image d'overlay avec les ellipses détectées.
     #[arg(long)]
     overlay: Option<PathBuf>,
+
+    /// Affiche aussi les candidats non identifiés (ADR-0024).
+    #[arg(long)]
+    all: bool,
 }
 
 fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
@@ -45,6 +49,15 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             detect_with_bank(&image, &params, &bank)?
         }
         None => detect(&image, &params)?,
+    };
+
+    let markers: Vec<_> = if args.all {
+        markers
+    } else {
+        markers
+            .into_iter()
+            .filter(|marker| marker.status == cctag_core::DetectionStatus::Reliable)
+            .collect()
     };
 
     if let Some(path) = &args.overlay {

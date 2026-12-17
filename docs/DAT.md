@@ -142,11 +142,16 @@ sans modifier le core.
 | 1 | Canny 9x9 exact, magnitude L2, seuils `*256`, thinning LUT, pyramide bilinéaire | ✅ |
 | 2 | Vote fidèle : `gradientDirectionDescent` / `updateXY`, test d'angle strict | ✅ |
 | 3 | Flow components : LMeDs déterministe, assemblage des `2N` anneaux, croissance circulaire de secours | ✅ (contrôles assouplis, ADR-0018) |
-| 4 | Rétro-projection pleine résolution fidèle (`selectEdgePointInEllipticHull`) | ⬜ |
-| 5 | Homographie exacte, grille conditionnée, `outerEdgeRefinement`, Orazio probabiliste | ⬜ (homographie exacte en place ; refinement et Orazio probabiliste restants) |
-| 6 | Post-traitement `update()`/`isEqual`, statuts | ✅ (dédup par recouvrement) |
+| 4 | Rétro-projection pleine résolution fidèle (`selectEdgePointInEllipticHull`) | ✅ |
+| 5 | Homographie exacte, grille réelle, Orazio probabiliste | ✅ (`outerEdgeRefinement` et golden tests restants) |
+| 6 | Post-traitement `update()`/`isEqual`, statuts | ✅ |
 | 7 | Calibration à 99,9 % sur les images officielles | ⬜ |
-| 8 | Benchmarks et nettoyage des ADR historiques | ⬜ |
+| 8 | Benchmarks, `rayon`, nettoyage des ADR historiques | ⬜ |
+
+Correctifs majeurs : les points de contour ne sont plus tronqués spatialement
+(ADR-0021), l'optimisation du centre suit la grille réelle du C++ et non un LM
+inexistant (ADR-0022), la décision d'ID est probabiliste (ADR-0023) et la CLI
+n'affiche que les marqueurs fiables par défaut (ADR-0024).
 
 ## 12. ADR
 

@@ -4,6 +4,7 @@ mod assemble;
 mod fitting;
 mod flow;
 mod pipeline;
+mod reproject;
 mod vote;
 
 pub use fitting::{fit_ellipse, fit_ellipse_points, median};

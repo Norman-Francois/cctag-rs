@@ -20,11 +20,9 @@ impl EdgePointCollection {
         let n = map.width as usize * map.height as usize;
         let mut grid = vec![None; n];
         let mut points = Vec::new();
+        let _ = max_edges; // limite mémoire du C++, pas une limite de lecture.
         for y in 0..map.height {
             for x in 0..map.width {
-                if (points.len() as u32) >= max_edges {
-                    break;
-                }
                 let i = y as usize * map.width as usize + x as usize;
                 if !(map.strong[i] || map.weak[i]) {
                     continue;
