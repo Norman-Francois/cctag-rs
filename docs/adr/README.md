@@ -1,0 +1,17 @@
+# ADR — Architecture Decision Records
+
+| ADR | Titre | Statut |
+|-----|-------|--------|
+| [0001](0001-workspace-core-cli.md) | Workspace `core` + `cli`, API publique plate | Accepté |
+| [0002](0002-pure-rust-deps.md) | Dépendances 100 % Rust, pas d'OpenCV natif | Accepté |
+| [0003](0003-compatibilite-f32.md) | Compatibilité exacte de la banque et calcul f32 | Accepté |
+| [0004](0004-configuration-explicite.md) | Configuration explicite au lieu de singletons globaux | Accepté |
+| [0005](0005-determinisme.md) | Déterminisme : RNG local et ordre stable | Accepté |
+| [0006](0006-canny-imageproc.md) | Canny recomposé à partir de primitives `imageproc` | Accepté |
+| [0007](0007-representation-ellipse.md) | Représentation des ellipses et invariants | Accepté |
+| [0008](0008-heuristiques-isolees.md) | Heuristiques historiques isolées et nommées | Accepté |
+| [0009](0009-erreurs-typees.md) | Erreurs typées au lieu d'exceptions et de codes | Accepté |
+| [0010](0010-collection-indexee.md) | Collection de points indexée au lieu de pointeurs nus | Accepté |
+| [0011](0011-pas-de-gpu-v1.md) | Pas de GPU en v1, architecture découplée | Accepté |
+| [0012](0012-strategie-tests.md) | Tests synthétiques + oracle C++ hors production | Accepté |
+| [0013](0013-ecarts-assumes.md) | Écarts assumés (fitting, identification, polarité) | Accepté |

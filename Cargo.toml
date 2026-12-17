@@ -1,0 +1,25 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/cctag-core",
+    "crates/cctag-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+authors = ["CCTag Rust contributors"]
+description = "Robust, pure-Rust port of the CCTag concentric fiducial marker detector"
+
+[workspace.dependencies]
+cctag-core = { path = "crates/cctag-core", version = "0.1.0" }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+imageproc = { version = "0.25", default-features = false, features = ["rayon"] }
+nalgebra = { version = "0.35", default-features = false, features = ["std", "macros"] }
+rayon = "1.10"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+clap = { version = "4", features = ["derive"] }
+criterion = { version = "0.5", features = ["html_reports"] }

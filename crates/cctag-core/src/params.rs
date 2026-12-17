@@ -1,0 +1,226 @@
+//! Paramètres de détection.
+//!
+//! Les valeurs par défaut reproduisent exactement `cctag::Parameters` (`Params.hpp`).
+//! Les heuristiques historiques sont regroupées ici et nommées (ADR-0008).
+
+use serde::{Deserialize, Serialize};
+
+/// Paramètres complets du pipeline. Aucune surcharge globale (ADR-0004).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Params {
+    /// Seuil bas de Canny, normalisé.
+    pub canny_thr_low: f32,
+    /// Seuil haut de Canny, normalisé.
+    pub canny_thr_high: f32,
+    /// Distance maximale de recherche le long d'une ligne de champ, en pixels.
+    pub dist_search: usize,
+    /// Magnitude de gradient minimale pendant le vote.
+    pub thr_gradient_mag_in_vote: i32,
+    /// Angle maximal entre deux gradients consécutifs (0 = défaut CCTag).
+    pub angle_voting: f32,
+    /// Ratio de distance maximal entre deux points consécutifs du vote.
+    pub ratio_voting: f32,
+    /// Vote moyen minimal.
+    pub average_vote_min: f32,
+    /// Distance médiane maximale au contour pour accepter une ellipse.
+    pub thr_median_distance_ellipse: f32,
+    /// Nombre de seeds traités.
+    pub maximum_nb_seeds: usize,
+    /// Nombre de candidats retenus après la première boucle.
+    pub maximum_nb_candidates_loop_two: usize,
+    /// Nombre de couronnes du marqueur (3 ou 4).
+    pub n_crowns: usize,
+    /// Nombre minimal de points pour retenir un segment.
+    pub min_points_segment_candidate: usize,
+    /// Nombre minimal de votes pour devenir seed.
+    pub min_votes_to_select_candidate: usize,
+    /// Seuil d'élimination d'outliers (LMeDs).
+    pub thresh_robust_estimation_of_outer_ellipse: f32,
+    /// Largeur du hull elliptique pendant l'ellipse growing.
+    pub ellipse_growing_elliptic_hull_width: f32,
+    /// Fenêtre de liage sur le segment elliptique interne.
+    pub window_size_on_inner_elliptic_segment: usize,
+    /// Nombre de niveaux de la pyramide.
+    pub number_of_multires_layers: usize,
+    /// Nombre de niveaux traités.
+    pub number_of_processed_multires_layers: usize,
+    /// Nombre de points échantillonnés sur l'ellipse externe.
+    pub n_samples_outer_ellipse: usize,
+    /// Nombre de coupes radiales lors de l'identification.
+    pub num_cuts_in_ident_step: usize,
+    /// Nombre d'échantillons pour l'affinement sous-pixel.
+    pub num_samples_outer_edge_points_refinement: usize,
+    /// Nombre d'essais de sélection des coupes.
+    pub cuts_selection_trials: usize,
+    /// Longueur d'une coupe en pixels.
+    pub sample_cut_length: usize,
+    /// Taille du côté de la grille de recherche du centre (impair).
+    pub imaged_center_n_grid_sample: usize,
+    /// Taille relative de la/grille par rapport au grand axe.
+    pub imaged_center_neighbour_size: f32,
+    /// Probabilité d'identification minimale.
+    pub min_ident_proba: f32,
+    /// Utilise Levenberg-Marquardt pour l'optimisation du centre.
+    pub use_lm_dif: bool,
+    /// Recherche un second segment complémentaire.
+    pub search_for_another_segment: bool,
+    /// Effectue l'étape d'identification.
+    pub do_identification: bool,
+    /// Nombre maximal de points de contour alloués.
+    pub max_edges: u32,
+    /// Graine du RNG local : garantit le déterminisme (ADR-0005).
+    pub seed: u64,
+}
+
+impl Default for Params {
+    fn default() -> Self {
+        Self {
+            canny_thr_low: 0.01,
+            canny_thr_high: 0.04,
+            dist_search: 30,
+            thr_gradient_mag_in_vote: 2500,
+            angle_voting: 0.0,
+            ratio_voting: 4.0,
+            average_vote_min: 0.0,
+            thr_median_distance_ellipse: 3.0,
+            maximum_nb_seeds: 500,
+            maximum_nb_candidates_loop_two: 40,
+            n_crowns: 3,
+            min_points_segment_candidate: 10,
+            min_votes_to_select_candidate: 3,
+            thresh_robust_estimation_of_outer_ellipse: 30.0,
+            ellipse_growing_elliptic_hull_width: 2.3,
+            window_size_on_inner_elliptic_segment: 20,
+            number_of_multires_layers: 4,
+            number_of_processed_multires_layers: 4,
+            n_samples_outer_ellipse: 150,
+            num_cuts_in_ident_step: 22,
+            num_samples_outer_edge_points_refinement: 20,
+            cuts_selection_trials: 500,
+            sample_cut_length: 100,
+            imaged_center_n_grid_sample: 5,
+            imaged_center_neighbour_size: 0.20,
+            min_ident_proba: 1e-6,
+            use_lm_dif: true,
+            search_for_another_segment: true,
+            do_identification: true,
+            max_edges: 20_000,
+            seed: 1,
+        }
+    }
+}
+
+impl Params {
+    /// Nombre de cercles concentriques = 2 × couronnes.
+    #[inline]
+    pub fn n_circles(&self) -> usize {
+        2 * self.n_crowns
+    }
+
+    /// Vérifie la cohérence des paramètres.
+    pub fn validate(&self) -> std::result::Result<(), crate::error::CctagError> {
+        if self.n_crowns == 0 || (self.n_crowns != 3 && self.n_crowns != 4) {
+            return Err(crate::error::CctagError::Config(
+                "n_crowns doit valoir 3 ou 4".into(),
+            ));
+        }
+        if self.number_of_processed_multires_layers > self.number_of_multires_layers {
+            return Err(crate::error::CctagError::Config(
+                "trop de niveaux traités".into(),
+            ));
+        }
+        if self.imaged_center_n_grid_sample.is_multiple_of(2) {
+            return Err(crate::error::CctagError::Config(
+                "imaged_center_n_grid_sample doit être impair".into(),
+            ));
+        }
+        if self.canny_thr_low.partial_cmp(&self.canny_thr_high) != Some(std::cmp::Ordering::Less) {
+            return Err(crate::error::CctagError::Config(
+                "les seuils Canny doivent être croissants".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    // --- Heuristiques conservées pour compatibilité (ADR-0008) -----------------
+
+    /// Rejet historique : `(qualite_max, points_reels_min, points_reels_max)`.
+    /// Une dernière borne à `+inf` signifie « pas de borne supérieure ».
+    pub const REAL_SIZE_REJECTION: [(f32, f32, f32); 5] = [
+        (0.35, 300.0, f32::INFINITY),
+        (0.45, 200.0, 300.0),
+        (0.50, 100.0, 200.0),
+        (0.50, 70.0, 100.0),
+        (0.96, 50.0, 70.0),
+    ];
+    /// En dessous de ce nombre de points réels, le candidat est rejeté.
+    pub const ABSOLUTE_MIN_REAL_SIZE: f32 = 50.0;
+
+    /// Vrai si le candidat doit être rejeté faute de points sur l'ellipse externe.
+    pub fn rejects_for_insufficient_outer_points(quality: f32, real_points: f32) -> bool {
+        if real_points < Self::ABSOLUTE_MIN_REAL_SIZE {
+            return true;
+        }
+        Self::REAL_SIZE_REJECTION
+            .iter()
+            .any(|&(qmax, lo, hi)| quality <= qmax && real_points >= lo && real_points < hi)
+    }
+
+    /// Facteur du rayon de recherche lors de l'assemblage de deux segments.
+    pub const ASSEMBLY_SEARCH_RADIUS_FACTOR: f32 = 2.5;
+    /// Bornes du rapport de longueur entre deux segments assemblables.
+    pub const ASSEMBLY_FLOW_LENGTH_MIN_RATIO: f32 = 0.666;
+    pub const ASSEMBLY_FLOW_LENGTH_MAX_RATIO: f32 = 1.5;
+    /// Fenêtre de qualité où l'on cherche un second segment.
+    pub const ASSEMBLY_QUALITY_MIN: f32 = 0.25;
+    pub const ASSEMBLY_QUALITY_MAX: f32 = 0.70;
+
+    /// Bornes du rapport demi-axes (étape de création des candidats).
+    pub const AXIS_RATIO_LOOSE_MIN: f32 = 0.05;
+    pub const AXIS_RATIO_LOOSE_MAX: f32 = 20.0;
+    /// Bornes du rapport demi-axes (validation finale).
+    pub const AXIS_RATIO_STRICT_MIN: f32 = 0.125;
+    pub const AXIS_RATIO_STRICT_MAX: f32 = 8.0;
+
+    /// Largeur du hull elliptique utilisé pour la rétro-projection.
+    pub const RETRO_HULL_WIDTH: f32 = 3.6;
+    /// Nombre maximal d'itérations de l'élimination d'outliers.
+    pub const OUTLIER_MAX_ITERATIONS: usize = 60;
+    /// Seuil utilisé lors de la rétro-projection pleine résolution.
+    pub const RETRO_OUTLIER_THRESHOLD: f32 = 20.0;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_match_cctag() {
+        let p = Params::default();
+        assert_eq!(p.n_crowns, 3);
+        assert_eq!(p.n_circles(), 6);
+        assert_eq!(p.thr_gradient_mag_in_vote, 2500);
+        assert!((p.canny_thr_high - 0.04).abs() < 1e-7);
+        assert_eq!(p.maximum_nb_candidates_loop_two, 40);
+        assert!(p.validate().is_ok());
+    }
+
+    #[test]
+    fn legacy_quality_heuristic() {
+        assert!(Params::rejects_for_insufficient_outer_points(0.30, 300.0));
+        // Palier historique : qualité <= 0.96 et 50 <= points < 70 → rejet.
+        assert!(Params::rejects_for_insufficient_outer_points(0.95, 60.0));
+        // Au-delà de 0.96, ce palier ne s'applique plus.
+        assert!(!Params::rejects_for_insufficient_outer_points(0.97, 60.0));
+        assert!(Params::rejects_for_insufficient_outer_points(0.95, 40.0));
+    }
+
+    #[test]
+    fn serde_roundtrip() {
+        let p = Params::default();
+        let json = serde_json::to_string(&p).unwrap();
+        let back: Params = serde_json::from_str(&json).unwrap();
+        assert_eq!(p, back);
+    }
+}
