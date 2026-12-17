@@ -143,8 +143,8 @@ sans modifier le core.
 | 2 | Vote fidèle : `gradientDirectionDescent` / `updateXY`, test d'angle strict | ✅ |
 | 3 | Flow components : LMeDs déterministe, assemblage des `2N` anneaux, croissance circulaire de secours | ✅ (contrôles assouplis, ADR-0018) |
 | 4 | Rétro-projection pleine résolution fidèle (`selectEdgePointInEllipticHull`) | ⬜ |
-| 5 | Homographie exacte, grille conditionnée, `outerEdgeRefinement`, Orazio probabiliste | ⬜ (version affine approximative en place) |
-| 6 | Post-traitement `update()`/`isEqual`, statuts | ⬜ |
+| 5 | Homographie exacte, grille conditionnée, `outerEdgeRefinement`, Orazio probabiliste | ⬜ (homographie exacte en place ; refinement et Orazio probabiliste restants) |
+| 6 | Post-traitement `update()`/`isEqual`, statuts | ✅ (dédup par recouvrement) |
 | 7 | Calibration à 99,9 % sur les images officielles | ⬜ |
 | 8 | Benchmarks et nettoyage des ADR historiques | ⬜ |
 

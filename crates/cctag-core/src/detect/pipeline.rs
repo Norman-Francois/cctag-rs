@@ -10,7 +10,40 @@ use crate::{DetectedMarker, DetectionStatus, MarkerBank};
 use super::assemble::assemble;
 use super::flow::build_candidates;
 use super::vote::vote;
+use crate::geom::Ellipse;
 use crate::identify::identify_candidate;
+
+/// Test `isEqual` de CCTag : deux marqueurs se recouvrent si le centre de
+/// l'un tombe dans une petite ellipse centrée sur l'autre (ADR-0020).
+fn markers_overlap(a: &DetectedMarker, b: &DetectedMarker) -> bool {
+    let outer_a = match a.ellipses.last() {
+        Some(ellipse) => ellipse,
+        None => return false,
+    };
+    let outer_b = match b.ellipses.last() {
+        Some(ellipse) => ellipse,
+        None => return false,
+    };
+    let center_a = match Ellipse::new(
+        outer_a.center,
+        outer_a.b * 0.5,
+        outer_a.b * 0.5,
+        outer_a.angle,
+    ) {
+        Ok(ellipse) => ellipse,
+        Err(_) => return false,
+    };
+    let center_b = match Ellipse::new(
+        outer_b.center,
+        outer_b.b * 0.5,
+        outer_b.b * 0.5,
+        outer_b.angle,
+    ) {
+        Ok(ellipse) => ellipse,
+        Err(_) => return false,
+    };
+    center_a.contains(outer_b.center) || center_b.contains(outer_a.center)
+}
 
 /// Exécute le pipeline complet.
 pub fn detect_pipeline(
@@ -96,13 +129,16 @@ pub fn detect_pipeline(
         }
     }
 
-    // Déduplication déterministe : même ID et centres proches.
+    // Déduplication déterministe (ADR-0020) : on garde le meilleur marqueur
+    // parmi ceux dont les ellipses centrales se recouvrent.
     markers.sort_by(|a, b| {
-        a.id.cmp(&b.id)
+        b.quality
+            .total_cmp(&a.quality)
+            .then(a.id.cmp(&b.id))
             .then(a.center.x.total_cmp(&b.center.x))
             .then(a.center.y.total_cmp(&b.center.y))
     });
-    markers.dedup_by(|a, b| a.id == b.id && a.center.distance_squared(b.center) <= 4.0);
+    markers.dedup_by(|a, b| markers_overlap(a, b));
 
     if markers.iter().any(|m| m.ellipses.is_empty()) {
         return Err(CctagError::Identification("ellipse manquante".into()));

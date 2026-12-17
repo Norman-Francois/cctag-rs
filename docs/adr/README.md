@@ -20,3 +20,5 @@
 | [0016](0016-vote-exact.md) | Vote fidèle (remplace l'approximation 0013) | Accepté |
 | [0017](0017-lmeds-deterministe.md) | LMeDs déterministe pour outliers | Accepté |
 | [0018](0018-circle-growing-fallback.md) | Secours de croissance circulaire | Accepté |
+| [0019](0019-homographie-exacte.md) | Homographie exacte pour les coupes | Accepté |
+| [0020](0020-dedup-isoident.md) | Déduplication par recouvrement | Accepté |

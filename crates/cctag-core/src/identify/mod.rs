@@ -7,6 +7,7 @@
 //! d'Orazio). C'est le mécanisme de robustesse de l'algorithme original.
 
 use image::GrayImage;
+use nalgebra::Matrix3;
 
 use crate::detection::Candidate;
 use crate::error::{CctagError, Result};
@@ -35,26 +36,61 @@ fn sample_gray(image: &GrayImage, x: f32, y: f32) -> f32 {
     top * (1.0 - fy) + bottom * fy
 }
 
-/// Passe du plan image au plan canonique (ellipse → cercle unité centré en 0).
-fn to_canonical(point: Point2, ellipse: &Ellipse) -> Point2 {
-    let d = point - ellipse.center;
-    let ct = ellipse.angle.cos();
-    let st = ellipse.angle.sin();
-    let u = ct * d.x + st * d.y;
-    let v = -st * d.x + ct * d.y;
-    Point2::new(u / ellipse.a, v / ellipse.b)
-}
+/// Homographie plan → image telle que `center` soit l'origine et que
+/// l'ellipse soit le cercle unité (port de
+/// `computeHomographyFromEllipseAndImagedCenter`, ADR-0019).
+fn homography(ellipse: &Ellipse, center: Point2) -> Matrix3<f32> {
+    let q = ellipse.conic();
+    let par1 = q[(0, 0)];
+    let par2 = 2.0 * q[(0, 1)];
+    let par3 = q[(1, 1)];
+    let theta = 0.5 * (par2).atan2(par1 - par3);
+    let (ct, st) = (theta.cos(), theta.sin());
+    let (cx, cy) = (ellipse.center.x, ellipse.center.y);
+    let t_can = Matrix3::new(
+        ct,
+        st,
+        -ct * cx - st * cy,
+        -st,
+        ct,
+        st * cx - ct * cy,
+        0.0,
+        0.0,
+        1.0,
+    );
+    let t_inv = t_can.try_inverse().unwrap_or_else(Matrix3::identity);
+    let xc = t_can[(0, 0)] * center.x + t_can[(0, 1)] * center.y + t_can[(0, 2)];
+    let yc = t_can[(1, 0)] * center.x + t_can[(1, 1)] * center.y + t_can[(1, 2)];
 
-/// Passe du plan canonique au plan image.
-fn from_canonical(point: Point2, ellipse: &Ellipse) -> Point2 {
-    let u = point.x * ellipse.a;
-    let v = point.y * ellipse.b;
-    let ct = ellipse.angle.cos();
-    let st = ellipse.angle.sin();
-    Point2::new(
-        ellipse.center.x + ct * u - st * v,
-        ellipse.center.y + st * u + ct * v,
-    )
+    let (q11, q22, q33) = (
+        1.0 / (ellipse.a * ellipse.a),
+        1.0 / (ellipse.b * ellipse.b),
+        -1.0,
+    );
+    let mut base = Matrix3::new(
+        q33,
+        q22 * xc * yc,
+        -q33 * xc,
+        0.0,
+        -q11 * xc * xc - q33,
+        -q33 * yc,
+        -q11 * xc,
+        q22 * yc,
+        -q33,
+    );
+    for column in 0..3 {
+        let scale = match column {
+            0 => ((q22 * q33 / q11) * (q11 * xc * xc + q22 * yc * yc + q33)).sqrt(),
+            1 => q33,
+            _ => (-(q22) * (q11 * xc * xc + q33)).sqrt(),
+        };
+        if scale.is_finite() && scale.abs() > f32::EPSILON {
+            for row in 0..3 {
+                base[(row, column)] *= scale;
+            }
+        }
+    }
+    t_inv * base
 }
 
 /// Signal 1D rectifié d'une coupe, de `center` vers `outer`.
@@ -64,18 +100,24 @@ fn cut_signal(
     center: Point2,
     outer: Point2,
 ) -> Option<Vec<f32>> {
-    let center_c = to_canonical(center, ellipse);
-    let outer_c = to_canonical(outer, ellipse);
-    let direction = outer_c - center_c;
-    if direction.norm_squared() < 1e-6 {
+    let homography = homography(ellipse, center);
+    let inverse = homography.try_inverse()?;
+    let back_project = |p: Point2| -> Point2 {
+        let x = inverse[(0, 0)] * p.x + inverse[(0, 1)] * p.y + inverse[(0, 2)];
+        let y = inverse[(1, 0)] * p.x + inverse[(1, 1)] * p.y + inverse[(1, 2)];
+        Point2::new(x, y)
+    };
+    let target = back_project(outer);
+    if target.norm_squared() < 1e-6 {
         return None;
     }
     let mut signal = Vec::with_capacity(SIGNAL_LENGTH);
     for i in 0..SIGNAL_LENGTH {
         let t = i as f32 / (SIGNAL_LENGTH - 1) as f32;
-        let q = center_c + direction * t;
-        let p = from_canonical(q, ellipse);
-        let value = sample_gray(image, p.x, p.y);
+        let q = target * t;
+        let x = homography[(0, 0)] * q.x + homography[(0, 1)] * q.y + homography[(0, 2)];
+        let y = homography[(1, 0)] * q.x + homography[(1, 1)] * q.y + homography[(1, 2)];
+        let value = sample_gray(image, x, y);
         if !value.is_finite() {
             return None;
         }
@@ -326,15 +368,6 @@ pub fn identify_candidate(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn canonical_roundtrip() {
-        let ellipse = Ellipse::new(Point2::new(10.0, 20.0), 30.0, 15.0, 0.3).unwrap();
-        let point = Point2::new(25.0, 22.0);
-        let back = from_canonical(to_canonical(point, &ellipse), &ellipse);
-        assert!((back.x - point.x).abs() < 1e-3);
-        assert!((back.y - point.y).abs() < 1e-3);
-    }
 
     #[test]
     fn orazio_rejects_flat_signal() {
