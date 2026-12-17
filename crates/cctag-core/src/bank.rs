@@ -91,8 +91,20 @@ impl MarkerBank {
     /// La distance est euclidienne sur les éléments communs des deux vecteurs et
     /// une distance supérieure à `0.6` est un échec.
     pub fn identify(&self, marker: &[f32]) -> Result<usize> {
-        if marker.is_empty() {
+        let (distance, index) = self.distance(marker);
+        if !distance.is_finite() {
             return Err(CctagError::Bank("signature vide".into()));
+        }
+        if distance > MAX_IDENTIFICATION_DISTANCE {
+            return Err(CctagError::Bank("signature inconnue".into()));
+        }
+        Ok(index + 1)
+    }
+
+    /// Distance euclidienne minimale à une signature de la banque.
+    pub fn distance(&self, marker: &[f32]) -> (f32, usize) {
+        if marker.is_empty() {
+            return (f32::NAN, 0);
         }
         let mut best = (f32::INFINITY, 0usize);
         for (i, signature) in self.signatures.iter().enumerate() {
@@ -107,10 +119,7 @@ impl MarkerBank {
                 best = (distance, i);
             }
         }
-        if best.0 > MAX_IDENTIFICATION_DISTANCE {
-            return Err(CctagError::Bank("signature inconnue".into()));
-        }
-        Ok(best.1 + 1)
+        best
     }
 }
 

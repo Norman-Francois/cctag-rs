@@ -31,9 +31,13 @@ géométrie), pas la similarité du code.
    itérations sont remplacées par un filtrage à distance médiane avec
    convergence. Les constantes de seuil restent identiques (ADR-0008).
 5. **Identification** : les coupes radiales aléatoires et l'optimisation LM
-   sont remplacées par un raffinement déterministe du centre (ajustement de
-   cercles par anneau) puis un k-means 1D sur les rayons. Le matching avec la
-   banque est inchangé (distance euclidienne, seuil 0.6, ID 1-based).
+   sont remplacées par des coupes radiales **déterministes** (24 rayons) et une
+   recherche de centre sur grille. Le matching avec la banque est inchangé
+   (distance euclidienne, seuil 0.6, ID 1-based). Limite actuelle : le centre
+   initial fourni par un arc partiel peut être trop éloigné pour que la grille
+   converge ; un ID n'est accepté que si les `2N` anneaux sont mesurés.
+   Les cibles concentriques simples (non CCTag) sont localisées avec le statut
+   `Unidentified`, ce qui est le comportement attendu.
 6. **Rétro-projection** : l'homothétie est appliquée aux ellipses ; le
    ré-ajustement fin au niveau 0 nécessiterait de conserver les collections de
    tous les niveaux. Simplify accepted for v1, documentée comme limitation.

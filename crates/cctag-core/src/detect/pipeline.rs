@@ -19,6 +19,8 @@ pub fn detect_pipeline(
     bank: &MarkerBank,
 ) -> Result<Vec<DetectedMarker>> {
     let pyramid = Pyramid::build(image, params)?;
+    // L'identification travaille sur la pleine résolution, comme dans le C++.
+    let base_map = canny(&pyramid.level(0).image, params)?;
     let processed = pyramid.processed_levels(params).len();
     let image_width = image.width() as f32;
     let image_height = image.height() as f32;
@@ -45,25 +47,13 @@ pub fn detect_pipeline(
         assemble(&mut candidates, &collection, params);
 
         for candidate in candidates {
-            let mut marker = match identify_candidate(&candidate, &collection, bank, params) {
-                Ok(marker) => marker,
-                Err(_) => continue,
-            };
+            let mut marker =
+                match identify_candidate(&candidate, &base_map, bank, params, level.scale) {
+                    Ok(marker) => marker,
+                    Err(_) => continue,
+                };
             marker.pyramid_level = level.level;
-            marker.scale = level.scale;
-
-            // Rétro-projection en résolution d'origine (S6). Le ré-ajustement
-            // fin est simplifié : on applique l'homothétie aux ellipses.
-            let scale = level.scale;
-            marker.center = marker.center * scale;
-            for ellipse in &mut marker.ellipses {
-                *ellipse = crate::geom::Ellipse::new(
-                    marker.center,
-                    ellipse.a * scale,
-                    ellipse.b * scale,
-                    ellipse.angle,
-                )?;
-            }
+            marker.scale = 1.0;
             // Contrôles de plausibilité : sur une image texturée, le SVD peut
             // produire des coniques dégénérées (centres à 1e6, axes infinis).
             let center_ok = marker.center.x.is_finite()
