@@ -36,6 +36,13 @@ benches/             benchmarks criterion
 | S7 identification | ✅ (radial déterministe, ADR-0013) |
 | S8 CLI + benchmarks | ✅ |
 
+## Feuille de route de fidélisation
+
+Les phases 0 à 3 du plan de fidélisation sont implémentées (oracle, Canny 9x9,
+vote exact, LMeDs et assemblage des anneaux). Les phases 4 à 8 — rétro-projection
+fidèle, homographie exacte, Orazio probabiliste, calibration 99,9 % — restent à
+faire ; voir [docs/DAT.md](docs/DAT.md#11-feuille-de-route-de-fidélisation).
+
 ## Limites connues (v1)
 
 Voir [ADR-0013](docs/adr/0013-ecarts-assumes.md) : la précision sous-pixel de

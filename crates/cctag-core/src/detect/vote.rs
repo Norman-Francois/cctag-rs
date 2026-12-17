@@ -32,10 +32,34 @@ fn sign(v: f32) -> i32 {
     }
 }
 
-/// Descente de champ : suit la ligne de gradient pixel par pixel (marche de
-/// Bresenham) et renvoie le PREMIER point de contour rencontré. L'orientation
-/// du gradient est retournée à chaque pas si le champ s'inverse (cas des
-/// anneaux alternés), exactement comme `gradientDirectionDescent` du C++.
+/// Port de `updateXY` (Bresenham) : avance d'un pixel sur l'axe dominant et,
+/// selon l'erreur accumulée, d'un pixel sur l'axe secondaire.
+#[inline]
+fn update_xy(x: &mut i32, y: &mut i32, error: &mut f32, dx: f32, dy: f32) -> (i32, i32) {
+    let step_x = sign(dx);
+    let step_y = sign(dy);
+    if dy.abs() > dx.abs() {
+        *error += (dx / dy).abs();
+        *y += step_y;
+        if *error >= 0.5 {
+            *x += step_x;
+            *error -= 1.0;
+        }
+    } else {
+        *error += (dy / dx).abs();
+        *x += step_x;
+        if *error >= 0.5 {
+            *y += step_y;
+            *error -= 1.0;
+        }
+    }
+    (step_x, step_y)
+}
+
+/// Descente de champ fidèle à `gradientDirectionDescent`.
+///
+/// On suit le gradient avec une marche de Bresenham, en inversant son sens
+/// quand le champ s'oppose à la direction de référence (anneaux alternés).
 fn field_descent(
     collection: &EdgePointCollection,
     map: &EdgeMap,
@@ -44,17 +68,17 @@ fn field_descent(
     max_steps: usize,
     threshold_squared: f32,
 ) -> Option<EdgeId> {
-    let p = collection.get(start);
+    let p = *collection.get(start);
     let (px, py) = (p.x.round() as i32, p.y.round() as i32);
-    let idx = |x: i32, y: i32| -> Option<usize> {
+    let index = |x: i32, y: i32| -> Option<usize> {
         if x < 0 || y < 0 || x >= map.width as i32 || y >= map.height as i32 {
             return None;
         }
         Some(y as usize * map.width as usize + x as usize)
     };
-    let i = idx(px, py)?;
-    let mut dx = dir as f32 * map.dx[i];
-    let mut dy = dir as f32 * map.dy[i];
+    let original = index(px, py)?;
+    let mut dx = dir as f32 * map.dx[original];
+    let mut dy = dir as f32 * map.dy[original];
     if dx * dx + dy * dy <= threshold_squared {
         return None;
     }
@@ -62,41 +86,47 @@ fn field_descent(
     let (mut x, mut y) = (px, py);
     let mut error = 0.0f32;
 
-    for _ in 0..max_steps {
-        let a = (dy / dx).abs();
-        let step_x = sign(dx);
-        let step_y = sign(dy);
-        error += a;
-        x += step_x;
-        if error >= 0.5 {
-            y += step_y;
-            error -= 1.0;
-        }
-        let i = idx(x, y)?;
-        let gx = map.dx[i];
-        let gy = map.dy[i];
-        let flip = sign(gx * dx_ref + gy * dy_ref);
-        dx = flip as f32 * gx;
-        dy = flip as f32 * gy;
-        if dx * dx + dy * dy <= threshold_squared {
+    // Deux premiers pas, puis contrôle de cohérence du champ (C++).
+    for _ in 0..2 {
+        let _ = update_xy(&mut x, &mut y, &mut error, dx, dy);
+        if x < 0 || y < 0 || x >= map.width as i32 || y >= map.height as i32 {
             return None;
         }
-
         if let Some(id) = collection.at(x as u32, y as u32) {
             if id != start {
                 return Some(id);
             }
         }
-        // Le pas peut avoir sauté par-dessus le point de contour : on vérifie
-        // le voisin sur l'axe dominant, comme dans l'implémentation de référence.
-        let (nx, ny) = if a > 1.0 {
+        if dx * dx + dy * dy > threshold_squared {
+            let gx = map.dx[original];
+            let gy = map.dy[original];
+            let flip = sign(gx * dx_ref + gy * dy_ref);
+            dx = flip as f32 * gx;
+            dy = flip as f32 * gy;
+        }
+    }
+
+    for _ in 0..max_steps {
+        let (step_x, step_y) = update_xy(&mut x, &mut y, &mut error, dx, dy);
+        if x < 0 || y < 0 || x >= map.width as i32 || y >= map.height as i32 {
+            return None;
+        }
+        if let Some(id) = collection.at(x as u32, y as u32) {
+            if id != start {
+                return Some(id);
+            }
+        }
+        // Voisin de repli sur l'axe dominant, comme dans le C++.
+        let (nx, ny) = if dy.abs() > dx.abs() {
             (x, y - step_y)
         } else {
             (x - step_x, y)
         };
-        if let Some(id) = collection.at(nx.max(0) as u32, ny.max(0) as u32) {
-            if id != start {
-                return Some(id);
+        if nx >= 0 && ny >= 0 {
+            if let Some(id) = collection.at(nx as u32, ny as u32) {
+                if id != start {
+                    return Some(id);
+                }
             }
         }
     }
@@ -117,11 +147,10 @@ fn angle_ok(collection: &EdgePointCollection, a: EdgeId, b: EdgeId, threshold: f
     if pa.magnitude <= 0.0 || pb.magnitude <= 0.0 {
         return false;
     }
-    // CCTag suppose des gradients opposés sur des anneaux consécutifs. On
-    // accepte aussi les polarités identiques : seuls les cas dégénérés
-    // (gradients perpendiculaires) sont rejetés (ADR-0013).
-    let cos = ((pa.gx * pb.gx + pa.gy * pb.gy) / (pa.magnitude * pb.magnitude)).abs();
-    cos >= threshold.abs()
+    // Test strict de CCTag : les gradients consécutifs sur une ligne de champ
+    // sont opposés (couronnes noires/blanches alternées). ADR-0016.
+    let cos = -(pa.gx * pb.gx + pa.gy * pb.gy) / (pa.magnitude * pb.magnitude);
+    cos >= threshold
 }
 
 /// Vérifie que toutes les distances partielles sont dans un facteur `ratio`.

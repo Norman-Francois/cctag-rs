@@ -4,7 +4,8 @@
 //! singulier droit associé à la plus petite valeur singulière de la matrice
 //! de conception donne une conique valide, puis on raffine la géométrie.
 
-use nalgebra::{DMatrix, Matrix3, Vector6};
+use nalgebra::{DMatrix, Matrix3, Matrix5, Vector5, Vector6};
+use rand::{rngs::SmallRng, SeedableRng};
 
 use crate::error::Result;
 use crate::geom::{EdgeId, Ellipse, Point2};
@@ -137,6 +138,156 @@ pub fn fit_ellipse(collection: &EdgePointCollection, ids: &[EdgeId]) -> Result<E
     ))
 }
 
+/// Ajuste un cercle aux points (secours quand le fitting elliptique échoue).
+pub fn fit_circle(collection: &EdgePointCollection, ids: &[EdgeId]) -> Result<Ellipse> {
+    if ids.len() < 3 {
+        return Err(crate::error::CctagError::EllipseFitting(
+            "moins de 3 points pour un cercle".into(),
+        ));
+    }
+    let mut center = Point2::new(0.0, 0.0);
+    for &id in ids {
+        let p = collection.get(id);
+        center = center + Point2::new(p.x, p.y);
+    }
+    center = center * (1.0 / ids.len() as f32);
+    let mut radius = 0.0f32;
+    for &id in ids {
+        let p = collection.get(id);
+        radius += Point2::new(p.x, p.y).distance_squared(center).sqrt();
+    }
+    radius /= ids.len() as f32;
+    Ellipse::new(center, radius, radius, 0.0)
+}
+
+/// Élimination d'outliers LMeDs de CCTag, avec RNG local déterministe (ADR-0017).
+///
+/// Retourne les points retenus et la médiane finale `SmFinal`.
+pub fn robust_outlier_removal(
+    collection: &EdgePointCollection,
+    ids: &[EdgeId],
+    threshold: f32,
+    weighted: bool,
+    max_size: usize,
+    seed: u64,
+) -> (Vec<EdgeId>, f32) {
+    let empty = (Vec::new(), f32::INFINITY);
+    if ids.len() < 5 {
+        return empty;
+    }
+    let subsampled: Vec<EdgeId> = if ids.len() <= max_size {
+        ids.to_vec()
+    } else {
+        let step = ids.len() / max_size;
+        (0..max_size).map(|k| ids[k * step]).collect()
+    };
+    if subsampled.len() < 5 {
+        return empty;
+    }
+
+    let weights: Vec<f32> = subsampled
+        .iter()
+        .map(|&id| {
+            let p = collection.get(id);
+            if weighted && p.magnitude > f32::EPSILON {
+                255.0 / p.magnitude
+            } else {
+                1.0
+            }
+        })
+        .collect();
+    let samples: Vec<Point2> = subsampled
+        .iter()
+        .map(|&id| {
+            let p = collection.get(id);
+            Point2::new(p.x, p.y)
+        })
+        .collect();
+
+    let mut rng = SmallRng::seed_from_u64(seed);
+    let mut best_median = f32::INFINITY;
+    let mut best_ellipse: Option<Ellipse> = None;
+    let mut counter = 0usize;
+    while counter < 70 {
+        let picked = rand::seq::index::sample(&mut rng, samples.len(), 5);
+        let mut a = Matrix5::<f32>::zeros();
+        let mut b = Vector5::<f32>::zeros();
+        for row in 0..5 {
+            let p = samples[picked.index(row)];
+            a[(row, 0)] = p.x * p.x;
+            a[(row, 1)] = 2.0 * p.x * p.y;
+            a[(row, 2)] = p.y * p.y;
+            a[(row, 3)] = 2.0 * p.x;
+            a[(row, 4)] = 2.0 * p.y;
+            b[row] = -1.0;
+        }
+        if let Some(solution) = a.lu().solve(&b) {
+            if solution[0] * solution[2] - solution[1] * solution[1] > 0.0 {
+                // La conique issue du système LMeDs est définie à un facteur
+                // près ; on la normalise avant d'en extraire les paramètres.
+                let scale = solution[0].abs().max(1e-12);
+                let conic = Matrix3::new(
+                    solution[0] / scale,
+                    solution[1] / scale,
+                    solution[3] / scale,
+                    solution[1] / scale,
+                    solution[2] / scale,
+                    solution[4] / scale,
+                    solution[3] / scale,
+                    solution[4] / scale,
+                    1.0 / scale,
+                );
+                match Ellipse::from_conic(&conic) {
+                    Ok(ellipse) => {
+                        let ratio = ellipse.a / ellipse.b;
+                        if (0.04..=25.0).contains(&ratio) {
+                            let mut distances: Vec<f32> = samples
+                                .iter()
+                                .zip(&weights)
+                                .map(|(p, weight)| ellipse.polar_distance(*p) * weight)
+                                .collect();
+                            let sm = median(&distances);
+                            distances.clear();
+                            if sm.is_finite() && sm > 1e-6 && sm < best_median {
+                                best_median = sm;
+                                best_ellipse = Some(ellipse);
+                                counter = 0;
+                                continue;
+                            }
+                        }
+                    }
+                    Err(_) => {}
+                }
+            }
+        }
+        counter += 1;
+    }
+
+    let ellipse = match best_ellipse {
+        Some(ellipse) => ellipse,
+        None => return empty,
+    };
+    let mut kept = Vec::new();
+    let mut final_distances = Vec::new();
+    for &id in ids {
+        let p = collection.get(id);
+        let weight = if weighted && p.magnitude > f32::EPSILON {
+            255.0 / p.magnitude
+        } else {
+            1.0
+        };
+        let distance = ellipse.polar_distance(Point2::new(p.x, p.y)) * weight;
+        if distance < threshold * best_median {
+            kept.push(id);
+            final_distances.push(distance);
+        }
+    }
+    if final_distances.is_empty() {
+        return empty;
+    }
+    (kept, median(&final_distances))
+}
+
 /// Ajuste une ellipse à partir de points déjà extraits (sans collection).
 pub fn fit_ellipse_points(points: &[Point2]) -> Result<Ellipse> {
     // Petit adaptateur : on construit une collection temporaire.
@@ -181,6 +332,29 @@ mod tests {
         assert!((fitted.center.y - 40.0).abs() < 0.5);
         assert!((fitted.a - 20.0).abs() < 0.5);
         assert!((fitted.b - 8.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn lmeds_removes_outliers() {
+        let center = Point2::new(40.0, 30.0);
+        let mut points = ellipse_points(center, 12.0, 8.0, 0.2);
+        points.extend([
+            Point2::new(0.0, 0.0),
+            Point2::new(80.0, 60.0),
+            Point2::new(5.0, 55.0),
+        ]);
+        let ids: Vec<EdgeId> = (0..points.len() as EdgeId).collect();
+        let collection = EdgePointCollection::from_points(
+            81,
+            61,
+            points
+                .iter()
+                .map(|p| crate::geom::EdgePoint::new(p.x, p.y, 1.0, 0.0))
+                .collect(),
+        );
+        let (kept, sm) = robust_outlier_removal(&collection, &ids, 5.0, false, 60, 1);
+        assert!(kept.len() >= 100);
+        assert!(kept.len() < ids.len());
     }
 
     #[test]

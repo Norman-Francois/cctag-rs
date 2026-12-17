@@ -11,7 +11,7 @@ use crate::geom::{EdgeId, Ellipse, Point2};
 use crate::imaging::EdgePointCollection;
 use crate::params::Params;
 
-use super::fitting::{fit_ellipse, median};
+use super::fitting::{fit_circle, fit_ellipse, median, robust_outlier_removal};
 use super::vote::VoteResult;
 
 /// Un composant de flux, candidat à être un marqueur.
@@ -32,6 +32,8 @@ pub struct Candidate {
     pub label: Option<usize>,
     /// Fraction du périmètre de l'ellipse couverte.
     pub quality: f32,
+    /// Points des `2N` anneaux concentriques, du plus interne au plus externe.
+    pub rings: Vec<Vec<EdgeId>>,
 }
 
 #[inline]
@@ -173,42 +175,6 @@ fn children_of(segment: &[EdgeId], vote: &VoteResult) -> Vec<EdgeId> {
     children
 }
 
-/// Élimination d'outliers par distance médiane itérative (ADR-0013).
-fn outlier_removal(
-    collection: &EdgePointCollection,
-    ids: &[EdgeId],
-    threshold: f32,
-) -> Vec<EdgeId> {
-    let mut current = ids.to_vec();
-    for _ in 0..Params::OUTLIER_MAX_ITERATIONS {
-        if current.len() < 5 {
-            return Vec::new();
-        }
-        let ellipse = match fit_ellipse(collection, &current) {
-            Ok(e) => e,
-            Err(_) => return Vec::new(),
-        };
-        let distances: Vec<f32> = current
-            .iter()
-            .map(|&id| ellipse.radial_distance(position(collection, id)).abs())
-            .collect();
-        let med = median(&distances);
-        let previous_len = current.len();
-        let keep: Vec<EdgeId> = current
-            .iter()
-            .copied()
-            .zip(distances)
-            .filter(|(_, d)| *d <= threshold && *d <= 3.0 * med)
-            .map(|(id, _)| id)
-            .collect();
-        if keep.len() >= previous_len {
-            return keep;
-        }
-        current = keep;
-    }
-    current
-}
-
 /// Fraction du tour de l'ellipse couverte par les points (36 bins angulaires).
 /// CCTag définit la qualité comme une fraction du périmètre ; avec des points
 /// échantillonnés, la couverture angulaire en est une approximation robuste.
@@ -281,6 +247,128 @@ fn grow_ellipse(
     Ok(ellipse)
 }
 
+/// Croissance d'un cercle à partir d'un arc partiel (secours ADR-0018).
+fn grow_circle(
+    collection: &EdgePointCollection,
+    initial: &[EdgeId],
+    params: &Params,
+) -> Result<Ellipse> {
+    let mut ellipse = fit_circle(collection, initial)?;
+    for _ in 0..5 {
+        let mut points = Vec::new();
+        for id in 0..collection.len() as EdgeId {
+            let p = collection.get(id);
+            let distance = ellipse.radial_distance(position(collection, id));
+            if distance.abs() <= params.ellipse_growing_elliptic_hull_width
+                && gradient_consistent(&ellipse, p)
+            {
+                points.push(id);
+            }
+        }
+        if points.len() < 5 {
+            break;
+        }
+        let next = fit_circle(collection, &points)?;
+        let converged = (next.a - ellipse.a).abs() < 0.25
+            && (next.center.x - ellipse.center.x).abs() < 0.25
+            && (next.center.y - ellipse.center.y).abs() < 0.25;
+        ellipse = next;
+        if converged {
+            break;
+        }
+    }
+    Ok(ellipse)
+}
+
+/// Construit les `2N` anneaux de points en suivant les liens `before`/`after`
+/// depuis l'ellipse externe (port de `addCandidateFlowtoCCTag`).
+fn build_rings(
+    collection: &EdgePointCollection,
+    vote: &VoteResult,
+    candidate: &mut Candidate,
+    params: &Params,
+) -> bool {
+    let circles = params.n_circles();
+    let mut rings: Vec<Vec<EdgeId>> = vec![Vec::new(); circles];
+    rings[circles - 1] = candidate.filtered.clone();
+
+    let mut processed_aux = vec![false; collection.len()];
+    let mut direction_inward = true;
+    let mut gradient_out = 0usize;
+    let mut gradient_checked = 0usize;
+    for (ring_index, &outer_id) in candidate.filtered.iter().enumerate() {
+        let outer = *collection.get(outer_id);
+        let ax = outer.x - candidate.ellipse.center.x;
+        let ay = outer.y - candidate.ellipse.center.y;
+        let outer_side = ax * outer.x + ay * outer.y
+            - ax * candidate.ellipse.center.x
+            - ay * candidate.ellipse.center.y;
+        let mut current = outer_id;
+
+        for j in 1..circles {
+            current = if direction_inward {
+                match vote.before[current as usize] {
+                    Some(id) => id,
+                    None => break,
+                }
+            } else {
+                match vote.after[current as usize] {
+                    Some(id) => id,
+                    None => break,
+                }
+            };
+            direction_inward = !direction_inward;
+
+            let point = *collection.get(current);
+            if !processed_aux[current as usize] {
+                processed_aux[current as usize] = true;
+                let side = ax * point.x + ay * point.y
+                    - ax * candidate.ellipse.center.x
+                    - ay * candidate.ellipse.center.y;
+                let same_side = side * outer_side >= 0.0 || outer_side.abs() < 1e-3;
+                // marge de hull elliptique (ADR-0018).
+                let hull = Ellipse::new(
+                    candidate.ellipse.center,
+                    candidate.ellipse.a + params.ellipse_growing_elliptic_hull_width,
+                    candidate.ellipse.b + params.ellipse_growing_elliptic_hull_width,
+                    candidate.ellipse.angle,
+                )
+                .unwrap_or(candidate.ellipse);
+                if !hull.contains(Point2::new(point.x, point.y)) || !same_side {
+                    // On conserve les anneaux déjà reconstruits : les tests
+                    // stricts de CCTag sont appliqués après l'optimisation.
+                    break;
+                }
+                if j >= circles.saturating_sub(2) {
+                    // Le gradient doit pointer vers l'extérieur pour les deux
+                    // derniers anneaux (contrôle CCTag).
+                    let dx = candidate.ellipse.center.x - point.x;
+                    let dy = candidate.ellipse.center.y - point.y;
+                    let norm = dx.hypot(dy);
+                    if norm > 1e-3 && point.magnitude > 1e-3 {
+                        let alignment = (point.gx * dx + point.gy * dy) / (point.magnitude * norm);
+                        gradient_checked += 1;
+                        // Le C++ rejette si plus de la moitié des points des
+                        // deux anneaux externes ont le mauvais sens de gradient.
+                        if alignment > 0.5 {
+                            gradient_out += 1;
+                        }
+                    }
+                }
+            }
+            rings[circles - j - 1].push(current);
+        }
+        // Le sens alterne aussi à chaque point de départ, comme dans le C++.
+        direction_inward = true;
+        let _ = ring_index;
+    }
+    if gradient_checked > 0 && gradient_out * 2 > gradient_checked {
+        return false;
+    }
+    candidate.rings = rings.into_iter().filter(|ring| !ring.is_empty()).collect();
+    !candidate.rings.is_empty() && candidate.rings.len() >= 2
+}
+
 /// Construit les candidats à partir des seeds du vote.
 pub fn build_candidates(
     collection: &mut EdgePointCollection,
@@ -327,10 +415,13 @@ pub fn build_candidates(
         if children.len() < params.min_points_segment_candidate {
             continue;
         }
-        let filtered = outlier_removal(
+        let (filtered, _) = robust_outlier_removal(
             collection,
             &children,
             params.thresh_robust_estimation_of_outer_ellipse,
+            true,
+            Params::OUTLIER_MAX_ITERATIONS,
+            params.seed,
         );
         if filtered.len() < 5 {
             continue;
@@ -338,7 +429,10 @@ pub fn build_candidates(
 
         let mut ellipse = match grow_ellipse(collection, &filtered, params) {
             Ok(e) => e,
-            Err(_) => continue,
+            Err(_) => match grow_circle(collection, &filtered, params) {
+                Ok(e) => e,
+                Err(_) => continue,
+            },
         };
         // Ajustement final sur les points filtrés.
         if let Ok(e) = fit_ellipse(collection, &filtered) {
@@ -367,7 +461,7 @@ pub fn build_candidates(
         }
 
         let score = children.len();
-        candidates.push(Candidate {
+        let mut candidate = Candidate {
             seed,
             segment,
             children,
@@ -376,7 +470,12 @@ pub fn build_candidates(
             score,
             label: Some(next_label),
             quality,
-        });
+            rings: Vec::new(),
+        };
+        if !build_rings(collection, vote, &mut candidate, params) {
+            continue;
+        }
+        candidates.push(candidate);
         next_label += 1;
     }
     if candidates.is_empty() {

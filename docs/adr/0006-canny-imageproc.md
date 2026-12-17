@@ -1,6 +1,6 @@
 # ADR-0006 — Canny recomposé à partir de primitives `imageproc`
 
-- **Statut** : Accepté
+- **Statut** : Remplacé par [ADR-0014](0014-canny-exact.md)
 - **Date** : 2026-12-17
 
 ## Contexte

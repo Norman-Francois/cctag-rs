@@ -179,6 +179,26 @@ impl Ellipse {
         out
     }
 
+    /// Distance polaire point-ellipse de CCTag : `conic(p)^2 / |grad conic|^2`.
+    pub fn polar_distance(&self, p: Point2) -> f32 {
+        let conic = self.conic();
+        let x = p.x;
+        let y = p.y;
+        let value = conic[(0, 0)] * x * x
+            + 2.0 * conic[(0, 1)] * x * y
+            + 2.0 * conic[(0, 2)] * x
+            + conic[(1, 1)] * y * y
+            + 2.0 * conic[(1, 2)] * y
+            + conic[(2, 2)];
+        let gx = conic[(0, 0)] * x + conic[(0, 1)] * y + conic[(0, 2)];
+        let gy = conic[(1, 0)] * x + conic[(1, 1)] * y + conic[(1, 2)];
+        let denominator = gx * gx + gy * gy;
+        if denominator <= f32::EPSILON {
+            return f32::INFINITY;
+        }
+        value * value / denominator
+    }
+
     /// Ellipse homothétique de facteur `scale`.
     pub fn scaled(&self, scale: f32) -> Result<Self> {
         Self::new(self.center, self.a * scale, self.b * scale, self.angle)

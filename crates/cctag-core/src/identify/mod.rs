@@ -223,9 +223,13 @@ pub fn identify_candidate(
         candidate.ellipse.angle,
     )?;
     let mut ids = Vec::new();
-    ids.extend_from_slice(&candidate.filtered);
-    ids.extend_from_slice(&candidate.children);
-    ids.extend_from_slice(&candidate.segment);
+    if let Some(outer_ring) = candidate.rings.last() {
+        ids.extend_from_slice(outer_ring);
+    } else {
+        ids.extend_from_slice(&candidate.filtered);
+        ids.extend_from_slice(&candidate.children);
+        ids.extend_from_slice(&candidate.segment);
+    }
     ids.sort_unstable();
     ids.dedup();
     if ids.len() < 3 {

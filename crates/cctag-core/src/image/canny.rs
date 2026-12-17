@@ -1,29 +1,34 @@
-//! Détection de contours recomposée à partir de primitives Rust (S2, ADR-0006).
+//! Détection de contours fidèle à CCTag (S2).
 //!
-//! Étapes : lissage gaussien, Sobel directionnel, suppression de non-maximum,
-//! hystérésis déterministe. Aucune dépendance OpenCV.
+//! Port exact de `cvRecodedCanny` et de `thin` : noyau gaussien 9x9,
+//! gradient L2 entier, NMS OpenCV, hystérésis et LUT de thinning (ADR-0014).
 
-use image::GrayImage;
-use imageproc::filter::gaussian_blur_f32;
-
+use self::canny_tables::{KERNEL_DX, LUT_THIN_1, LUT_THIN_2};
 use crate::error::{CctagError, Result};
 use crate::params::Params;
 use crate::Point2;
+
+#[path = "canny_tables.rs"]
+mod canny_tables;
+
+const CANNY_SHIFT: i32 = 15;
+const TG22: i32 =
+    ((0.4142135623730950488016887242097f64 * (1i64 << CANNY_SHIFT) as f64) + 0.5f64) as i32;
 
 /// Résultat de Canny : carte binaire et gradients par pixel.
 #[derive(Clone, Debug)]
 pub struct EdgeMap {
     pub width: u32,
     pub height: u32,
-    /// Pixels au-dessus du seuil haut.
+    /// Pixels au-dessus du seuil haut, après thinning.
     pub strong: Vec<bool>,
     /// Pixels entre les deux seuils, connectés à un pixel fort.
     pub weak: Vec<bool>,
-    /// Gradient x (Sobel sur image lissée).
+    /// Gradient x (noyau 9x9), converti en f32 pour les étapes suivantes.
     pub dx: Vec<f32>,
-    /// Gradient y.
+    /// Gradient y (noyau 9x9).
     pub dy: Vec<f32>,
-    /// Magnitude `hypot(dx, dy)`.
+    /// Magnitude L2 entière arrondie.
     pub magnitude: Vec<f32>,
 }
 
@@ -55,7 +60,6 @@ impl EdgeMap {
         out
     }
 
-    /// Nombre total de pixels de contour.
     pub fn count(&self) -> usize {
         self.strong
             .iter()
@@ -65,8 +69,66 @@ impl EdgeMap {
     }
 }
 
+#[inline]
+fn pixel(image: &image::GrayImage, x: i32, y: i32) -> f32 {
+    let cx = x.clamp(0, image.width() as i32 - 1);
+    let cy = y.clamp(0, image.height() as i32 - 1);
+    image.get_pixel(cx as u32, cy as u32).0[0] as f32
+}
+
+/// Corrélation 9x9 avec bordure répliquée, puis saturation en i16.
+fn filter_9x9(image: &image::GrayImage, kernel: &[f32; 81]) -> Vec<i16> {
+    let (width, height) = (image.width() as i32, image.height() as i32);
+    let mut out = vec![0i16; (width * height) as usize];
+    for y in 0..height {
+        for x in 0..width {
+            let mut sum = 0.0f32;
+            for ky in -4i32..=4 {
+                for kx in -4i32..=4 {
+                    let weight = kernel[((ky + 4) * 9 + (kx + 4)) as usize];
+                    if weight != 0.0 {
+                        sum += weight * pixel(image, x + kx, y + ky);
+                    }
+                }
+            }
+            out[(y * width + x) as usize] =
+                sum.round_ties_even()
+                    .clamp(i16::MIN as f32, i16::MAX as f32) as i16;
+        }
+    }
+    out
+}
+
+/// Deux passes de thinning par LUT, exactement comme `thin()` du C++.
+fn thin(edges: &mut [u8], width: usize, height: usize) {
+    let mut temp = vec![0u8; edges.len()];
+    let apply = |source: &[u8], target: &mut [u8], lut: &[u8; 512]| {
+        for y in 1..height.saturating_sub(1) {
+            for x in 1..width.saturating_sub(1) {
+                let i = y * width + x;
+                if source[i] == 0 {
+                    target[i] = 0;
+                    continue;
+                }
+                let index = ((source[i - width - 1] == 255) as usize)
+                    + ((source[i - width] == 255) as usize) * 8
+                    + ((source[i - width + 1] == 255) as usize) * 64
+                    + ((source[i - 1] == 255) as usize) * 2
+                    + ((source[i] == 255) as usize) * 16
+                    + ((source[i + 1] == 255) as usize) * 128
+                    + ((source[i + width - 1] == 255) as usize) * 4
+                    + ((source[i + width] == 255) as usize) * 32
+                    + ((source[i + width + 1] == 255) as usize) * 256;
+                target[i] = lut[index];
+            }
+        }
+    };
+    apply(edges, &mut temp, &LUT_THIN_1);
+    apply(&temp, edges, &LUT_THIN_2);
+}
+
 /// Exécute Canny sur une image en niveaux de gris.
-pub fn canny(image: &GrayImage, params: &Params) -> Result<EdgeMap> {
+pub fn canny(image: &image::GrayImage, params: &Params) -> Result<EdgeMap> {
     params.validate()?;
     let (width, height) = (image.width(), image.height());
     if width < 3 || height < 3 {
@@ -74,116 +136,129 @@ pub fn canny(image: &GrayImage, params: &Params) -> Result<EdgeMap> {
             "image trop petite pour Canny".into(),
         ));
     }
-    let n = width as usize * height as usize;
-    let blurred = gaussian_blur_f32(image, 1.0);
+    let w = width as usize;
+    let h = height as usize;
+    let dx_i = filter_9x9(image, &KERNEL_DX);
+    let mut kernel_dy = KERNEL_DX;
+    // Transposée du noyau dX.
+    for row in 0..9 {
+        for column in 0..9 {
+            kernel_dy[row * 9 + column] = KERNEL_DX[column * 9 + row];
+        }
+    }
+    let dy_i = filter_9x9(image, &kernel_dy);
 
-    let mut dx = vec![0.0f32; n];
-    let mut dy = vec![0.0f32; n];
-    let mut magnitude = vec![0.0f32; n];
-    let at = |img: &GrayImage, x: u32, y: u32| -> f32 { img.get_pixel(x, y).0[0] as f32 };
+    let low = (params.canny_thr_low * 256.0).floor() as i32;
+    let high = (params.canny_thr_high * 256.0).floor() as i32;
 
-    for y in 1..height - 1 {
-        for x in 1..width - 1 {
-            let tl = at(&blurred, x - 1, y - 1);
-            let tc = at(&blurred, x, y - 1);
-            let tr = at(&blurred, x + 1, y - 1);
-            let ml = at(&blurred, x - 1, y);
-            let mr = at(&blurred, x + 1, y);
-            let bl = at(&blurred, x - 1, y + 1);
-            let bc = at(&blurred, x, y + 1);
-            let br = at(&blurred, x + 1, y + 1);
-
-            let gx = (tr + 2.0 * mr + br) - (tl + 2.0 * ml + bl);
-            let gy = (bl + 2.0 * bc + br) - (tl + 2.0 * tc + tr);
-            let i = y as usize * width as usize + x as usize;
-            dx[i] = gx;
-            dy[i] = gy;
-            magnitude[i] = gx.hypot(gy);
+    // Magnitude L2 (USE_INTEGER_REP), avec une colonne de padding de chaque côté.
+    let stride = w + 2;
+    let mut mag = vec![0i32; (h + 2) * stride];
+    for y in 0..h {
+        for x in 0..w {
+            let i = y * w + x;
+            let gx = dx_i[i] as f32;
+            let gy = dy_i[i] as f32;
+            mag[(y + 1) * stride + x + 1] = gx.hypot(gy).round_ties_even() as i32;
         }
     }
 
-    let max_magnitude = magnitude.iter().copied().fold(0.0f32, f32::max);
-    if max_magnitude <= f32::EPSILON {
-        return Ok(EdgeMap {
-            width,
-            height,
-            strong: vec![false; n],
-            weak: vec![false; n],
-            dx,
-            dy,
-            magnitude,
-        });
+    // map : 1 = non-contour, 0 = faible candidat, 2 = contour fort.
+    let map_stride = w + 2;
+    let mut map = vec![1u8; (h + 2) * map_stride];
+    for y in 0..h + 2 {
+        map[y * map_stride] = 1;
+        map[y * map_stride + w + 1] = 1;
     }
-    // Seuils normalisés : les paramètres de CCTag sont des fractions du gradient max.
-    let high = max_magnitude * params.canny_thr_high;
-    let low = max_magnitude * params.canny_thr_low;
 
-    // Suppression de non-maximum : on compare avec les deux voisins dans la direction
-    // du gradient (quantifiée en 4 directions).
-    let mut candidates = vec![false; n];
-    for y in 1..height - 1 {
-        for x in 1..width - 1 {
-            let i = y as usize * width as usize + x as usize;
-            let mag = magnitude[i];
-            if mag < low {
-                continue;
+    let mut stack: Vec<usize> = Vec::new();
+    for y in 0..h {
+        let mag_row = (y + 1) * stride + 1;
+        let map_row = (y + 1) * map_stride + 1;
+        let mut previous_flag = false;
+        for x in 0..w {
+            let gx = dx_i[y * w + x];
+            let gy = dy_i[y * w + x];
+            let sign = gx ^ gy;
+            let m = mag[mag_row + x];
+            let ax = gx.unsigned_abs() as i32;
+            let ay = gy.unsigned_abs() as i32;
+            if m > low {
+                let tg22x = ax * TG22;
+                let tg67x = tg22x + ((ax + ax) << CANNY_SHIFT);
+                let ay_shifted = ay << CANNY_SHIFT;
+                let local_max = if ay_shifted < tg22x {
+                    m > mag[mag_row + x - 1] && m >= mag[mag_row + x + 1]
+                } else if ay_shifted > tg67x {
+                    m > mag[mag_row - stride + x] && m >= mag[mag_row + stride + x]
+                } else {
+                    let s = if sign < 0 { -1i32 } else { 1i32 };
+                    let above = (mag_row as i32 - stride as i32 + x as i32 - s) as usize;
+                    let below = (mag_row as i32 + stride as i32 + x as i32 + s) as usize;
+                    m > mag[above] && m > mag[below]
+                };
+                if local_max {
+                    let above = map_row - map_stride + x;
+                    if m > high && !previous_flag && map[above] != 2 {
+                        map[map_row + x] = 2;
+                        stack.push(map_row + x);
+                        previous_flag = true;
+                    } else {
+                        map[map_row + x] = 0;
+                    }
+                    continue;
+                }
             }
-            let angle = dy[i].atan2(dx[i]).abs();
-            let dir =
-                ((angle + std::f32::consts::FRAC_PI_8) / std::f32::consts::FRAC_PI_4) as usize % 4;
-            let (a, b) = match dir {
-                0 => ((x + 1, y), (x - 1, y)),
-                1 => ((x + 1, y + 1), (x - 1, y - 1)),
-                2 => ((x, y + 1), (x, y - 1)),
-                _ => ((x + 1, y - 1), (x - 1, y + 1)),
-            };
-            let ma = magnitude[a.1 as usize * width as usize + a.0 as usize];
-            let mb = magnitude[b.1 as usize * width as usize + b.0 as usize];
-            if mag >= ma && mag >= mb {
-                candidates[i] = true;
-            }
+            previous_flag = false;
+            map[map_row + x] = 1;
         }
     }
 
-    let mut strong = vec![false; n];
-    let mut weak = vec![false; n];
-    let mut queue = Vec::new();
-    for (i, &keep) in candidates.iter().enumerate() {
-        if !keep {
-            continue;
-        }
-        if magnitude[i] >= high {
-            strong[i] = true;
-            queue.push(i);
-        } else {
-            weak[i] = true;
-        }
-    }
-
-    // Hystérésis : propagation déterministe par file d'attente, dans l'ordre des indices.
+    // Hystérésis : propagation sur les 8 voisins, ordre identique au C++.
     let mut head = 0usize;
-    while head < queue.len() {
-        let i = queue[head];
+    let neighbors: [i32; 8] = [
+        -1,
+        1,
+        -(map_stride as i32) - 1,
+        -(map_stride as i32),
+        -(map_stride as i32) + 1,
+        map_stride as i32 - 1,
+        map_stride as i32,
+        map_stride as i32 + 1,
+    ];
+    while head < stack.len() {
+        let current = stack[head];
         head += 1;
-        let y = (i / width as usize) as u32;
-        let x = (i % width as usize) as u32;
-        for dyi in -1i32..=1 {
-            for dxi in -1i32..=1 {
-                if dxi == 0 && dyi == 0 {
-                    continue;
-                }
-                let nx = x as i32 + dxi;
-                let ny = y as i32 + dyi;
-                if nx < 0 || ny < 0 || nx >= width as i32 || ny >= height as i32 {
-                    continue;
-                }
-                let j = ny as usize * width as usize + nx as usize;
-                if weak[j] {
-                    weak[j] = false;
-                    strong[j] = true;
-                    queue.push(j);
-                }
+        for offset in neighbors {
+            let neighbor = (current as i32 + offset) as usize;
+            if map[neighbor] == 0 {
+                map[neighbor] = 2;
+                stack.push(neighbor);
             }
+        }
+    }
+
+    let mut edges = vec![0u8; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            edges[y * w + x] = if map[(y + 1) * map_stride + x + 1] == 2 {
+                255
+            } else {
+                0
+            };
+        }
+    }
+    thin(&mut edges, w, h);
+
+    let mut strong = vec![false; w * h];
+    let weak = vec![false; w * h];
+    for (i, &value) in edges.iter().enumerate() {
+        strong[i] = value == 255;
+    }
+    let mut magnitude = vec![0.0f32; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            magnitude[y * w + x] = mag[(y + 1) * stride + x + 1] as f32;
         }
     }
 
@@ -192,8 +267,8 @@ pub fn canny(image: &GrayImage, params: &Params) -> Result<EdgeMap> {
         height,
         strong,
         weak,
-        dx,
-        dy,
+        dx: dx_i.into_iter().map(|v| v as f32).collect(),
+        dy: dy_i.into_iter().map(|v| v as f32).collect(),
         magnitude,
     })
 }
@@ -202,8 +277,8 @@ pub fn canny(image: &GrayImage, params: &Params) -> Result<EdgeMap> {
 mod tests {
     use super::*;
 
-    fn step_image() -> GrayImage {
-        let mut img = GrayImage::new(32, 16);
+    fn step_image() -> image::GrayImage {
+        let mut img = image::GrayImage::new(32, 16);
         for y in 0..16 {
             for x in 0..32 {
                 img.put_pixel(x, y, image::Luma([if x < 16 { 0 } else { 255 }]));
@@ -223,9 +298,8 @@ mod tests {
 
     #[test]
     fn blank_image_has_no_edges() {
-        let img = GrayImage::from_pixel(32, 32, image::Luma([100]));
-        let edges = canny(&img, &Params::default()).unwrap();
-        assert_eq!(edges.count(), 0);
+        let img = image::GrayImage::from_pixel(32, 32, image::Luma([100]));
+        assert_eq!(canny(&img, &Params::default()).unwrap().count(), 0);
     }
 
     #[test]
@@ -234,6 +308,17 @@ mod tests {
         let a = canny(&img, &Params::default()).unwrap();
         let b = canny(&img, &Params::default()).unwrap();
         assert_eq!(a.strong, b.strong);
-        assert_eq!(a.weak, b.weak);
+        assert_eq!(a.dx, b.dx);
+    }
+
+    #[test]
+    fn kernel_is_transposed_for_y() {
+        let mut dy = KERNEL_DX;
+        for row in 0..9 {
+            for column in 0..9 {
+                dy[row * 9 + column] = KERNEL_DX[column * 9 + row];
+            }
+        }
+        assert!((dy[1] - KERNEL_DX[9]).abs() < f32::EPSILON);
     }
 }

@@ -1,10 +1,33 @@
 //! Pyramide d'images (S1). Traitement du niveau grossier au niveau fin.
 
-use image::imageops::{resize, FilterType};
 use image::GrayImage;
 
 use crate::error::{CctagError, Result};
 use crate::params::Params;
+
+/// Réduction par 2 avec interpolation bilinéaire OpenCV `INTER_LINEAR`.
+///
+/// Pour une sortie `(x, y)`, OpenCV échantillonne l'entrée en `(2x + 0.5,
+/// 2y + 0.5)`, soit quatre voisins pondérés 0.25 (ADR-0014).
+fn downsample_2(source: &GrayImage) -> GrayImage {
+    let width = (source.width() / 2).max(1);
+    let height = (source.height() / 2).max(1);
+    let mut output = GrayImage::new(width, height);
+    for y in 0..height {
+        for x in 0..width {
+            let sx = (2 * x) as i32;
+            let sy = (2 * y) as i32;
+            let at = |xx: i32, yy: i32| -> f32 {
+                let cx = xx.clamp(0, source.width() as i32 - 1) as u32;
+                let cy = yy.clamp(0, source.height() as i32 - 1) as u32;
+                source.get_pixel(cx, cy).0[0] as f32
+            };
+            let value = 0.25 * (at(sx, sy) + at(sx + 1, sy) + at(sx, sy + 1) + at(sx + 1, sy + 1));
+            output.put_pixel(x, y, image::Luma([value.round_ties_even() as u8]));
+        }
+    }
+    output
+}
 
 /// Un niveau de la pyramide.
 #[derive(Clone, Debug)]
@@ -39,9 +62,7 @@ impl Pyramid {
         });
         for level in 1..count {
             let previous = &levels[level - 1].image;
-            let width = (previous.width() / 2).max(1);
-            let height = (previous.height() / 2).max(1);
-            let image = resize(previous, width, height, FilterType::Gaussian);
+            let image = downsample_2(previous);
             levels.push(PyramidLevel {
                 image,
                 level,

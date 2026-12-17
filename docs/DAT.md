@@ -37,7 +37,7 @@ image grise
 
 1. **Compatibilité fonctionnelle** : la banque et les seuils sont reproduits à l'identique
    (f32), afin de décoder les marqueurs déjà imprimés (ADR-0003).
-2. **Pur Rust** : `image`, `imageproc`, `nalgebra`, `rayon`, `thiserror`, `serde` (ADR-0002).
+2. **Pur Rust** : `image`, `nalgebra`, `rayon`, `thiserror`, `serde`, `rand` ; `imageproc` uniquement en dev (ADR-0002, ADR-0014, ADR-0017).
 3. **Déterminisme** : pas d'état global mutable, pas de `srand`, ordre de traitement stable
    (ADR-0004, ADR-0005).
 4. **API stable et plate** : le `core` expose des structs de données et des tranches,
@@ -49,7 +49,7 @@ image grise
 
 | crate | rôle | dépendances notables |
 |-------|------|----------------------|
-| `cctag-core` | bibliothèque : types, paramètres, banque, pipeline S1–S7 | `image`, `imageproc`, `nalgebra`, `rayon`, `thiserror` |
+| `cctag-core` | bibliothèque : types, paramètres, banque, pipeline S1–S7 | `image`, `nalgebra`, `rayon`, `thiserror`, `rand` |
 | `cctag-cli` | binaire : E/S image, CLI, sorties JSON/CSV, overlay | `cctag-core`, `clap`, `serde_json` |
 
 Dépendances inter-crates : `cctag-cli → cctag-core` uniquement. Le core ne connaît pas la CLI.
@@ -102,8 +102,11 @@ sans modifier le core.
 ## 8. Performance
 
 - `f32` partout : correspondance avec Eigen et SIMD efficace (ADR-0003).
-- `rayon` pour les boucles indépendantes (seeds, candidats) avec réductions explicites,
-  **sans mutex global** (ADR-0005).
+- `rayon` réservé aux futures boucles indépendantes (seeds, candidats), avec réductions
+  explicites et **sans mutex global** (ADR-0005).
+- Canny 9x9 exact, descente de champ Bresenham et pyramide bilinéaire : priorité
+  à la fidélité vis-à-vis de l'oracle (ADR-0014, ADR-0016).
+- Outliers filtrés par LMeDs déterministe semé par `Params::seed` (ADR-0017).
 - Points référencés par indices `u32` dans des `Vec` contigus : pas de pointeurs nus,
   meilleure localité cache (ADR-0010).
 - La pyramide traite les niveaux du plus grossier au plus fin ; les candidats retenus
@@ -119,7 +122,8 @@ sans modifier le core.
   IDs, centres à tolérance px).
 - **Oracle de développement** : l'implémentation C++ peut être exécutée à part pour
   comparer les sorties ; elle n'est **jamais** une dépendance du core ni des tests CI
-  (ADR-0012).
+  (ADR-0012). Le script `scripts/compare.py` calcule précision, rappel, IDs et erreur
+  de centre (ADR-0015, `docs/ORACLE.md`).
 - **Propriétés** : déterminisme (deux exécutions identiques), invariance à l'ordre des
   seeds pour le résultat final, IDs de la banque exacts.
 
@@ -130,6 +134,20 @@ sans modifier le core.
 3. Backend GPU optionnel, branché derrière le module `image/` sans toucher au pipeline.
 4. Générateur de marqueurs (impression) réutilisant la banque.
 
-## 11. ADR
+## 11. Feuille de route de fidélisation
+
+| Phase | Contenu | État |
+|-------|---------|------|
+| 0 | Oracle et métriques (`scripts/compare.py`, `docs/ORACLE.md`) | ✅ |
+| 1 | Canny 9x9 exact, magnitude L2, seuils `*256`, thinning LUT, pyramide bilinéaire | ✅ |
+| 2 | Vote fidèle : `gradientDirectionDescent` / `updateXY`, test d'angle strict | ✅ |
+| 3 | Flow components : LMeDs déterministe, assemblage des `2N` anneaux, croissance circulaire de secours | ✅ (contrôles assouplis, ADR-0018) |
+| 4 | Rétro-projection pleine résolution fidèle (`selectEdgePointInEllipticHull`) | ⬜ |
+| 5 | Homographie exacte, grille conditionnée, `outerEdgeRefinement`, Orazio probabiliste | ⬜ (version affine approximative en place) |
+| 6 | Post-traitement `update()`/`isEqual`, statuts | ⬜ |
+| 7 | Calibration à 99,9 % sur les images officielles | ⬜ |
+| 8 | Benchmarks et nettoyage des ADR historiques | ⬜ |
+
+## 12. ADR
 
 Voir [docs/adr/README.md](adr/README.md).

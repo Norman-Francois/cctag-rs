@@ -15,3 +15,8 @@
 | [0011](0011-pas-de-gpu-v1.md) | Pas de GPU en v1, architecture découplée | Accepté |
 | [0012](0012-strategie-tests.md) | Tests synthétiques + oracle C++ hors production | Accepté |
 | [0013](0013-ecarts-assumes.md) | Écarts assumés (fitting, identification, polarité) | Accepté |
+| [0014](0014-canny-exact.md) | Canny exact 9x9 (remplace 0006) | Accepté |
+| [0015](0015-oracle-harness.md) | Banc de comparaison piloté par l'oracle | Accepté |
+| [0016](0016-vote-exact.md) | Vote fidèle (remplace l'approximation 0013) | Accepté |
+| [0017](0017-lmeds-deterministe.md) | LMeDs déterministe pour outliers | Accepté |
+| [0018](0018-circle-growing-fallback.md) | Secours de croissance circulaire | Accepté |
