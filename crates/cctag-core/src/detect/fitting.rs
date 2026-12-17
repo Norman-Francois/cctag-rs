@@ -145,19 +145,115 @@ pub fn fit_circle(collection: &EdgePointCollection, ids: &[EdgeId]) -> Result<El
             "moins de 3 points pour un cercle".into(),
         ));
     }
-    let mut center = Point2::new(0.0, 0.0);
+    let n = ids.len();
+    let mut a = DMatrix::<f32>::zeros(n, 4);
+    for (row, &id) in ids.iter().enumerate() {
+        let p = collection.get(id);
+        a[(row, 0)] = p.x;
+        a[(row, 1)] = p.y;
+        a[(row, 2)] = 1.0;
+        a[(row, 3)] = p.x * p.x + p.y * p.y;
+    }
+    let svd = a.svd(true, true);
+    let v_t = svd
+        .v_t
+        .ok_or_else(|| crate::error::CctagError::EllipseFitting("SVD cercle échouée".into()))?;
+    let v = v_t.transpose();
+    if v.ncols() < 4 {
+        return Err(crate::error::CctagError::EllipseFitting(
+            "SVD cercle dégénérée".into(),
+        ));
+    }
+    let divisor = v[(3, 3)];
+    if divisor.abs() <= f32::EPSILON {
+        return Err(crate::error::CctagError::EllipseFitting(
+            "cercle dégénéré".into(),
+        ));
+    }
+    let center_x = -0.5 * v[(0, 3)] / divisor;
+    let center_y = -0.5 * v[(1, 3)] / divisor;
+    let radius_squared = center_x * center_x + center_y * center_y - v[(2, 3)] / divisor;
+    if !radius_squared.is_finite() || radius_squared <= 0.0 {
+        return Err(crate::error::CctagError::EllipseFitting(
+            "rayon de cercle invalide".into(),
+        ));
+    }
+    Ellipse::new(
+        Point2::new(center_x, center_y),
+        radius_squared.sqrt(),
+        radius_squared.sqrt(),
+        0.0,
+    )
+}
+
+/// Port de `innerProdMin` / `isGoodEGPoints` : vrai si l'arc courts-circuité
+/// par l'un des produits scalaires de gradients est suffisamment incurvé.
+pub fn is_good_eg_points(collection: &EdgePointCollection, ids: &[EdgeId]) -> bool {
+    const THR_COS_DIFF_MAX: f32 = 0.25;
+    if ids.len() < 5 {
+        return false;
+    }
+    let first = collection.get(ids[0]);
+    let g0 = match first.unit_gradient() {
+        Some(g) => g,
+        None => return false,
+    };
+    let mut min = 1.1f32;
+    let mut p_angle1 = None;
+    let mut p1 = ids[0];
+    let mut dist_max = 0.0f32;
+    for &id in &ids[1..] {
+        let p = collection.get(id);
+        let g = match p.unit_gradient() {
+            Some(g) => g,
+            None => return false,
+        };
+        let inner = g0.0 * g.0 + g0.1 * g.1;
+        if inner <= THR_COS_DIFF_MAX {
+            return true;
+        }
+        if inner < min {
+            min = inner;
+            p_angle1 = Some(id);
+        }
+        let distance = Point2::new(p.x, p.y)
+            .distance_squared(Point2::new(first.x, first.y))
+            .sqrt();
+        if distance > dist_max {
+            dist_max = distance;
+            p1 = id;
+        }
+    }
+    let p_angle1 = match p_angle1 {
+        Some(id) => id,
+        None => return false,
+    };
+    let gmin = match collection.get(p_angle1).unit_gradient() {
+        Some(g) => g,
+        None => return false,
+    };
+    min = 1.0;
+    dist_max = 0.0;
+    let p1_point = Point2::new(collection.get(p1).x, collection.get(p1).y);
     for &id in ids {
         let p = collection.get(id);
-        center = center + Point2::new(p.x, p.y);
+        let g = match p.unit_gradient() {
+            Some(g) => g,
+            None => return false,
+        };
+        let inner = gmin.0 * g.0 + gmin.1 * g.1;
+        if inner <= THR_COS_DIFF_MAX {
+            return true;
+        }
+        if inner < min {
+            min = inner;
+        }
+        let distance = Point2::new(p.x, p.y).distance_squared(p1_point).sqrt();
+        if distance > dist_max {
+            dist_max = distance;
+        }
     }
-    center = center * (1.0 / ids.len() as f32);
-    let mut radius = 0.0f32;
-    for &id in ids {
-        let p = collection.get(id);
-        radius += Point2::new(p.x, p.y).distance_squared(center).sqrt();
-    }
-    radius /= ids.len() as f32;
-    Ellipse::new(center, radius, radius, 0.0)
+    min <= THR_COS_DIFF_MAX
 }
 
 /// Élimination d'outliers LMeDs de CCTag, avec RNG local déterministe (ADR-0017).

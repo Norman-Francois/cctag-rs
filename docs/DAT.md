@@ -138,14 +138,14 @@ sans modifier le core.
 
 | Phase | Contenu | État |
 |-------|---------|------|
-| 0 | Oracle et métriques (`scripts/compare.py`, `docs/ORACLE.md`) | ✅ |
+| 0 | Oracle et métriques (`scripts/compare.py`, `docs/ORACLE.md`, fixtures officielles) | ✅ |
 | 1 | Canny 9x9 exact, magnitude L2, seuils `*256`, thinning LUT, pyramide bilinéaire | ✅ |
 | 2 | Vote fidèle : `gradientDirectionDescent` / `updateXY`, test d'angle strict | ✅ |
-| 3 | Flow components : LMeDs déterministe, assemblage des `2N` anneaux, croissance circulaire de secours | ✅ (contrôles assouplis, ADR-0018) |
-| 4 | Rétro-projection pleine résolution fidèle (`selectEdgePointInEllipticHull`) | ✅ |
-| 5 | Homographie exacte, grille réelle, Orazio probabiliste | ✅ (`outerEdgeRefinement` et golden tests restants) |
-| 6 | Post-traitement `update()`/`isEqual`, statuts | ✅ |
-| 7 | Calibration à 99,9 % sur les images officielles | ⬜ |
+| 3 | Flow components : LMeDs, ellipse growing strict, validation et `realSize` | ✅ (ADR-0025) |
+| 4 | Rétro-projection pleine résolution fidèle | ✅ |
+| 5 | Coupes exactes, grille conditionnée, canonique conique, Orazio log-sum-exp | ✅ (ADR-0029) |
+| 6 | Assemblage strict, anneaux stricts puis repli numérique, dédup | ✅ (ADR-0026, ADR-0028) |
+| 7 | Calibration à 99,9 % sur les images officielles | ⬜ (oracle C++ à générer) |
 | 8 | Benchmarks, `rayon`, nettoyage des ADR historiques | ⬜ |
 
 Correctifs majeurs : les points de contour ne sont plus tronqués spatialement

@@ -26,3 +26,8 @@
 | [0022](0022-grid-search-no-lm.md) | Grille CCTag réelle, pas de LM | Accepté |
 | [0023](0023-orazio-probabiliste.md) | Décision Orazio probabiliste | Accepté |
 | [0024](0024-cli-reliable-only.md) | CLI fiable par défaut | Accepté |
+| [0025](0025-ellipse-growing-strict.md) | Ellipse growing strict | Accepté |
+| [0026](0026-assembly-strict.md) | Assemblage et anneaux stricts | Accepté |
+| [0027](0027-golden-officiel.md) | Fixtures officielles versionnées | Accepté |
+| [0028](0028-strict-first-ring-fallback.md) | Anneaux stricts puis repli numérique | Accepté |
+| [0029](0029-identification-exacte.md) | Identification exacte (remplace 0023) | Accepté |

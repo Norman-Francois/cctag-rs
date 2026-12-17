@@ -88,6 +88,7 @@ fn prepare_marker(
         ellipse,
         outer_points,
         quality: candidate.quality,
+        scale: 1.0,
     })
 }
 
@@ -137,11 +138,11 @@ pub fn detect_pipeline(
         if vote_result.seeds.is_empty() {
             continue;
         }
-        let mut candidates = match build_candidates(collection, &vote_result, params) {
+        let mut candidates = match build_candidates(collection, &vote_result, params, level.scale) {
             Ok(candidates) => candidates,
             Err(_) => continue,
         };
-        assemble(&mut candidates, collection, params);
+        assemble(&mut candidates, collection, &vote_result, params);
 
         for candidate in candidates {
             let prepared = match prepare_marker(

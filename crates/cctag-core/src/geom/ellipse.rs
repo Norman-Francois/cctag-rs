@@ -179,17 +179,34 @@ impl Ellipse {
         out
     }
 
+    /// Valeur algébrique de la conique en `p` (négative à l'intérieur).
+    pub fn conic_value(&self, p: Point2) -> f32 {
+        let conic = self.conic();
+        let (x, y) = (p.x, p.y);
+        conic[(0, 0)] * x * x
+            + 2.0 * conic[(0, 1)] * x * y
+            + 2.0 * conic[(0, 2)] * x
+            + conic[(1, 1)] * y * y
+            + 2.0 * conic[(1, 2)] * y
+            + conic[(2, 2)]
+    }
+
+    /// Projection radiale d'un point sur le contour de l'ellipse.
+    pub fn point_on_ellipse(&self, p: Point2) -> Point2 {
+        let direction = p - self.center;
+        let radius = direction.norm();
+        if radius <= f32::EPSILON {
+            return self.center;
+        }
+        self.center + direction * (self.radius_in_direction(direction.angle()) / radius)
+    }
+
     /// Distance polaire point-ellipse de CCTag : `conic(p)^2 / |grad conic|^2`.
     pub fn polar_distance(&self, p: Point2) -> f32 {
         let conic = self.conic();
         let x = p.x;
         let y = p.y;
-        let value = conic[(0, 0)] * x * x
-            + 2.0 * conic[(0, 1)] * x * y
-            + 2.0 * conic[(0, 2)] * x
-            + conic[(1, 1)] * y * y
-            + 2.0 * conic[(1, 2)] * y
-            + conic[(2, 2)];
+        let value = self.conic_value(p);
         let gx = conic[(0, 0)] * x + conic[(0, 1)] * y + conic[(0, 2)];
         let gy = conic[(1, 0)] * x + conic[(1, 1)] * y + conic[(1, 2)];
         let denominator = gx * gx + gy * gy;

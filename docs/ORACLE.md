@@ -32,9 +32,13 @@ Le script mesure :
 
 ## Jeu de validation
 
-- images `sample/*.png` du dépôt CCTag ;
+- `fixtures/golden/01.png` et `02.png` : images officielles du commit
+  `76f79a21d40cb311842947777b6dc59d3a9cc759` (ADR-0027) ;
 - marqueurs synthétiques générés depuis les signatures exactes de la banque ;
 - `fixtures/sample.png` pour le smoke test local.
+
+Les sorties C++ correspondantes (`./detection -n 3 -i …`) doivent être
+enregistrées à côté des images pour alimenter `scripts/compare.py`.
 
 L'objectif est une concordance de 99,9 % sur ce jeu avant de considérer le
 portage comme fidèle.

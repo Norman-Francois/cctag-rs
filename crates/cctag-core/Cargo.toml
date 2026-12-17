@@ -9,7 +9,6 @@ description.workspace = true
 [dependencies]
 image.workspace = true
 nalgebra.workspace = true
-rayon.workspace = true
 thiserror.workspace = true
 serde.workspace = true
 rand.workspace = true

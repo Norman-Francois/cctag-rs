@@ -1,6 +1,6 @@
 # ADR-0018 — Secours de croissance circulaire
 
-- **Statut** : Accepté
+- **Statut** : Remplacé par [ADR-0025](0025-ellipse-growing-strict.md)
 - **Date** : 2026-12-17
 
 ## Contexte

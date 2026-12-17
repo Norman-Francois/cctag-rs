@@ -1,6 +1,6 @@
 # ADR-0023 — Décision d'identification probabiliste
 
-- **Statut** : Accepté
+- **Statut** : Remplacé par [ADR-0029](0029-identification-exacte.md)
 - **Date** : 2026-12-18
 
 ## Contexte

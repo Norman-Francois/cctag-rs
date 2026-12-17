@@ -38,10 +38,11 @@ benches/             benchmarks criterion
 
 ## Feuille de route de fidélisation
 
-Les phases 0 à 3 du plan de fidélisation sont implémentées (oracle, Canny 9x9,
-vote exact, LMeDs et assemblage des anneaux). Les phases 4 à 8 — rétro-projection
-fidèle, homographie exacte, Orazio probabiliste, calibration 99,9 % — restent à
-faire ; voir [docs/DAT.md](docs/DAT.md#11-feuille-de-route-de-fidélisation).
+Les phases 0 à 6 sont implémentées : oracle et fixtures officielles, Canny 9x9,
+vote exact, LMeDs, ellipse growing strict, rétro-projection, coupes et grille
+CCTag, Orazio probabiliste, assemblage strict. La calibration chiffrée à 99,9 %
+(phase 7) et les benchmarks (phase 8) restent à faire ; voir
+[docs/DAT.md](docs/DAT.md#11-feuille-de-route-de-fidélisation).
 
 ## Limites connues (v1)
 
