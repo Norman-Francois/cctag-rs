@@ -209,6 +209,25 @@ fn outlier_removal(
     current
 }
 
+/// Fraction du tour de l'ellipse couverte par les points (36 bins angulaires).
+/// CCTag définit la qualité comme une fraction du périmètre ; avec des points
+/// échantillonnés, la couverture angulaire en est une approximation robuste.
+pub(crate) fn angular_coverage(
+    collection: &EdgePointCollection,
+    ids: &[EdgeId],
+    center: Point2,
+) -> f32 {
+    const BINS: usize = 36;
+    let mut occupied = [false; BINS];
+    for &id in ids {
+        let p = collection.get(id);
+        let angle = (p.y - center.y).atan2(p.x - center.x).rem_euclid(TAU);
+        let bin = (angle / TAU * BINS as f32) as usize % BINS;
+        occupied[bin] = true;
+    }
+    occupied.iter().filter(|&&seen| seen).count() as f32 / BINS as f32
+}
+
 /// Vérifie qu'un point a un gradient compatible avec une ellipse (radial).
 fn gradient_consistent(ellipse: &Ellipse, point: &crate::geom::EdgePoint) -> bool {
     if point.magnitude <= 0.0 {
@@ -338,8 +357,8 @@ pub fn build_candidates(
         if perimeter <= 0.0 {
             continue;
         }
-        let quality = filtered.len() as f32 / perimeter;
-        if quality > 1.1 {
+        let quality = angular_coverage(collection, &filtered, ellipse.center);
+        if quality <= 0.0 || quality > 1.1 {
             continue;
         }
         let ratio = ellipse.a / ellipse.b;

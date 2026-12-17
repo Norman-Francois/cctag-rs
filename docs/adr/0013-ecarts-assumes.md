@@ -39,6 +39,17 @@ géométrie), pas la similarité du code.
    tous les niveaux. Simplify accepted for v1, documentée comme limitation.
 7. **Assemblage** : recherche déterministe du premier segment compatible dans
    la zone circulaire, sans étiquettes partagées mutables.
+8. **Qualité et heuristique de rejet** : CCTag mesure la qualité comme une
+   fraction du périmètre de l'ellipse. Nous utilisons une couverture angulaire
+   (36 bins), plus robuste avec des points échantillonnés. L'heuristique
+   historique `rejects_for_insufficient_outer_points` est conservée dans
+   `Params` (pour compatibilité) mais **non appliquée** dans le pipeline : avec
+   un arc partiel, le périmètre estimé est trop faible et éliminerait de vrais
+   marqueurs. Des contrôles de taille minimaux la remplacent.
+9. **Plausibilité géométrique** : ajout de garde-fous contre les coniques
+   dégénérées du SVD (centre hors image, axes infinis, médiane des distances
+   trop grande). Le C++ n'avait pas ce filtre et produisait des exceptions
+   silencieuses.
 
 ## Conséquences
 

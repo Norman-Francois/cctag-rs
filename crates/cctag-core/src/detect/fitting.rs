@@ -61,41 +61,80 @@ pub fn fit_ellipse(collection: &EdgePointCollection, ids: &[EdgeId]) -> Result<E
         .ok_or_else(|| crate::error::CctagError::EllipseFitting("SVD échouée".into()))?;
     let v = v_t.transpose();
 
-    // Dernière colonne = vecteur du plus petit singular value.
-    let mut coeff = Vector6::<f32>::zeros();
-    for row in 0..6 {
-        coeff[row] = v[(row, 5)];
+    // Borne de plausibilité : une ellipse ajustée ne peut pas dépasser de
+    // beaucoup l'enveloppe des points (évite les coniques dégénérées du SVD).
+    let mut min_x = f32::INFINITY;
+    let mut min_y = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    for &id in ids {
+        let p = collection.get(id);
+        min_x = min_x.min(p.x);
+        min_y = min_y.min(p.y);
+        max_x = max_x.max(p.x);
+        max_y = max_y.max(p.y);
     }
-    // Le vecteur singulier droit est défini à un signe près : on choisit
-    // l'orientation qui donne une conique définie positive.
-    if coeff[0] < 0.0 {
-        coeff = -coeff;
-    }
-    let (a, b, c) = (coeff[0], coeff[1], coeff[2]);
-    if 4.0 * a * c - b * b <= 0.0 {
-        return Err(crate::error::CctagError::EllipseFitting(
-            "conique non elliptique".into(),
-        ));
-    }
+    let diagonal = (max_x - min_x).hypot(max_y - min_y).max(1.0);
 
-    let (d, e, f) = (coeff[3], coeff[4], coeff[5]);
-    // Returns coefficients to the global frame (substitution u = x - cx, v = y - cy).
-    let d_global = d - 2.0 * a * cx - b * cy;
-    let e_global = e - b * cx - 2.0 * c * cy;
-    let f_global = a * cx * cx + b * cx * cy + c * cy * cy + d * cx + e * cy + f;
-
-    let conic = Matrix3::new(
-        a,
-        0.5 * b,
-        0.5 * d_global,
-        0.5 * b,
-        c,
-        0.5 * e_global,
-        0.5 * d_global,
-        0.5 * e_global,
-        f_global,
-    );
-    Ellipse::from_conic(&conic)
+    // On essaie les vecteurs singuliers droits des plus petites valeurs
+    // singulières jusqu'à obtenir une ellipse cohérente avec les points.
+    for column in (0..v.ncols()).rev().take(3) {
+        let mut coeff = Vector6::<f32>::zeros();
+        for row in 0..6 {
+            coeff[row] = v[(row, column)];
+        }
+        // Le vecteur singulier droit est défini à un signe près.
+        if coeff[0] < 0.0 {
+            coeff = -coeff;
+        }
+        let (a, b, c) = (coeff[0], coeff[1], coeff[2]);
+        if 4.0 * a * c - b * b <= 0.0 {
+            continue;
+        }
+        let (d, e, f) = (coeff[3], coeff[4], coeff[5]);
+        let d_global = d - 2.0 * a * cx - b * cy;
+        let e_global = e - b * cx - 2.0 * c * cy;
+        let f_global = a * cx * cx + b * cx * cy + c * cy * cy + d * cx + e * cy + f;
+        let conic = Matrix3::new(
+            a,
+            0.5 * b,
+            0.5 * d_global,
+            0.5 * b,
+            c,
+            0.5 * e_global,
+            0.5 * d_global,
+            0.5 * e_global,
+            f_global,
+        );
+        if let Ok(ellipse) = Ellipse::from_conic(&conic) {
+            let distances: Vec<f32> = ids
+                .iter()
+                .map(|&id| {
+                    let p = collection.get(id);
+                    ellipse.radial_distance(Point2::new(p.x, p.y)).abs()
+                })
+                .collect();
+            let plausible = ellipse.center.x.is_finite()
+                && ellipse.center.y.is_finite()
+                && ellipse.a.is_finite()
+                && ellipse.b.is_finite()
+                && ellipse.a >= 0.5
+                && ellipse.b >= 0.5
+                && ellipse.a <= 4.0 * diagonal
+                && ellipse.b <= 4.0 * diagonal
+                && ellipse.center.x >= min_x - 2.0 * diagonal
+                && ellipse.center.x <= max_x + 2.0 * diagonal
+                && ellipse.center.y >= min_y - 2.0 * diagonal
+                && ellipse.center.y <= max_y + 2.0 * diagonal
+                && median(&distances) <= (2.0f32).max(0.15 * ellipse.a);
+            if plausible {
+                return Ok(ellipse);
+            }
+        }
+    }
+    Err(crate::error::CctagError::EllipseFitting(
+        "aucune conique plausible".into(),
+    ))
 }
 
 /// Ajuste une ellipse à partir de points déjà extraits (sans collection).

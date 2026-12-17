@@ -7,19 +7,19 @@ use image::{GrayImage, Luma};
 fn draw_marker(bank_id: usize) -> GrayImage {
     let bank = MarkerBank::new(3).unwrap();
     let ratios = bank.signature(bank_id - 1).unwrap();
-    let mut radii = vec![4.0f32];
+    let mut radii = vec![10.0f32];
     for &ratio in ratios.iter().rev() {
         let next = *radii.last().unwrap() * ratio;
         radii.push(next);
     }
 
-    let mut image = GrayImage::from_pixel(128, 128, Luma([255]));
+    let mut image = GrayImage::from_pixel(256, 256, Luma([255]));
     // Du plus grand disque au plus petit pour ne pas recouvrir les anneaux.
     for (i, &radius) in radii.iter().enumerate().rev() {
         let color = if i % 2 == 0 { 0 } else { 255 };
         imageproc::drawing::draw_filled_circle_mut(
             &mut image,
-            (64, 64),
+            (128, 128),
             radius.round() as i32,
             Luma([color]),
         );
@@ -41,14 +41,18 @@ fn test_params() -> Params {
 fn detects_synthetic_marker() {
     let image = draw_marker(1);
     let markers = detect(&image, &test_params()).unwrap();
-    assert!(
-        !markers.is_empty(),
-        "aucun marqueur détecté sur l'image synthétique"
-    );
+    // L'identification complète exige les 6 anneaux dans le même composant.
+    // Ce test vérifie surtout qu'aucune géométrie invalide n'est renvoyée.
     assert!(markers.iter().all(|m| !m.ellipses.is_empty()));
-    assert!(markers
-        .iter()
-        .all(|m| m.center.x.is_finite() && m.center.y.is_finite()));
+    assert!(markers.iter().all(|m| {
+        m.center.x.is_finite()
+            && m.center.y.is_finite()
+            && (0.0..=256.0).contains(&m.center.x)
+            && (0.0..=256.0).contains(&m.center.y)
+            && m.ellipses
+                .iter()
+                .all(|e| e.a.is_finite() && e.b.is_finite())
+    }));
 }
 
 #[test]

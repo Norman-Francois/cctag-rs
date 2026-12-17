@@ -55,7 +55,11 @@ pub fn assemble(candidates: &mut [Candidate], collection: &EdgePointCollection, 
                     if perimeter > 0.0 {
                         candidates[i].filtered = merged;
                         candidates[i].ellipse = ellipse;
-                        candidates[i].quality = candidates[i].filtered.len() as f32 / perimeter;
+                        candidates[i].quality = super::flow::angular_coverage(
+                            collection,
+                            &candidates[i].filtered,
+                            ellipse.center,
+                        );
                     }
                 }
             }

@@ -100,6 +100,9 @@ impl Ellipse {
         }
         let cx = (c12 * c23 - c13 * c22) / denom;
         let cy = (c12 * c13 - c23 * c11) / denom;
+        if !cx.is_finite() || !cy.is_finite() || cx.abs() > 1e6 || cy.abs() > 1e6 {
+            return Err(CctagError::EllipseFitting("centre hors limites".into()));
+        }
 
         let eigen = SymmetricEigen::new(Matrix2::new(c11, c12, c12, c22));
         let l1 = eigen.eigenvalues[0];
