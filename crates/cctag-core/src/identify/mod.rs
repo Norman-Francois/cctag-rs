@@ -165,7 +165,31 @@ fn refine_center(
     map: &EdgeMap,
     bank: &MarkerBank,
 ) -> Option<CenterHypothesis> {
-    let mut best = evaluate_center(initial, max_radius, n_rings, map, bank)?;
+    let mut best = evaluate_center(initial, max_radius, n_rings, map, bank);
+    // Le centre fourni par un arc partiel peut être trop éloigné : balayage
+    // grossier sur ±0.45 × rayon avant le raffinement fin.
+    if best.is_none() {
+        let coarse_step = 0.15 * max_radius;
+        for iy in -3i32..=3 {
+            for ix in -3i32..=3 {
+                let candidate = Point2::new(
+                    initial.x + ix as f32 * coarse_step,
+                    initial.y + iy as f32 * coarse_step,
+                );
+                if let Some(hypothesis) = evaluate_center(candidate, max_radius, n_rings, map, bank)
+                {
+                    if best
+                        .as_ref()
+                        .map(|current| hypothesis.score < current.score)
+                        .unwrap_or(true)
+                    {
+                        best = Some(hypothesis);
+                    }
+                }
+            }
+        }
+    }
+    let mut best = best?;
     // Grille resserrée : on reste dans le voisinage du composant détecté.
     let mut step = 0.5 * params.imaged_center_neighbour_size * max_radius;
     let grid = params.imaged_center_n_grid_sample as i32;
@@ -213,15 +237,21 @@ pub fn identify_candidate(
     // on prend une marge large puis les coupes choisissent les vrais crossings.
     let max_radius = (candidate.ellipse.a * scale * 3.0).max(60.0);
 
-    let hypothesis = refine_center(
+    let mut hypothesis = refine_center(
         center_approx,
         max_radius,
-        params.n_circles().min(4),
+        params.n_circles(),
         params,
         base_map,
         bank,
-    )
-    .ok_or_else(|| CctagError::Identification("centre non refine".into()))?;
+    );
+    // Repli pour une cible partiellement visible : 4 anneaux suffisent à
+    // localiser, mais pas à donner un ID (voir plus bas).
+    if hypothesis.is_none() {
+        hypothesis = refine_center(center_approx, max_radius, 4, params, base_map, bank);
+    }
+    let hypothesis =
+        hypothesis.ok_or_else(|| CctagError::Identification("centre non refine".into()))?;
 
     let ratios: Vec<f32> = hypothesis.radii.windows(2).map(|w| w[0] / w[1]).collect();
     // Un ID n'est fiable que si les 2N anneaux ont été mesurés.
