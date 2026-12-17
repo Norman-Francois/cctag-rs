@@ -19,8 +19,6 @@ pub fn detect_pipeline(
     bank: &MarkerBank,
 ) -> Result<Vec<DetectedMarker>> {
     let pyramid = Pyramid::build(image, params)?;
-    // L'identification travaille sur la pleine résolution, comme dans le C++.
-    let base_map = canny(&pyramid.level(0).image, params)?;
     let processed = pyramid.processed_levels(params).len();
     let image_width = image.width() as f32;
     let image_height = image.height() as f32;
@@ -48,7 +46,8 @@ pub fn detect_pipeline(
 
         for candidate in candidates {
             let mut marker =
-                match identify_candidate(&candidate, &base_map, bank, params, level.scale) {
+                match identify_candidate(&candidate, &collection, image, bank, params, level.scale)
+                {
                     Ok(marker) => marker,
                     Err(_) => continue,
                 };

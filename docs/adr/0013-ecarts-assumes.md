@@ -30,14 +30,16 @@ géométrie), pas la similarité du code.
 4. **Élimination d'outliers** : la pondération `INV_GRAD_WEIGHT` et les 60
    itérations sont remplacées par un filtrage à distance médiane avec
    convergence. Les constantes de seuil restent identiques (ADR-0008).
-5. **Identification** : les coupes radiales aléatoires et l'optimisation LM
-   sont remplacées par des coupes radiales **déterministes** (24 rayons) et une
-   recherche de centre sur grille. Le matching avec la banque est inchangé
-   (distance euclidienne, seuil 0.6, ID 1-based). Limite actuelle : le centre
-   initial fourni par un arc partiel peut être trop éloigné pour que la grille
-   converge ; un ID n'est accepté que si les `2N` anneaux sont mesurés.
-   Les cibles concentriques simples (non CCTag) sont localisées avec le statut
-   `Unidentified`, ce qui est le comportement attendu.
+5. **Identification** : après une première tentative par pics de gradient
+   (insuffisante — l'original ne cherche pas de pics), l'identification a été
+   réécrite sur le **mécanisme de CCTag** : rectification de l'ellipse externe
+   en cercle unité, signaux 1D d'intensité le long de coupes radiales,
+   optimisation du centre par similarité inter-coupes, puis matching avec les
+   profils binaires de la banque via la **distance d'Orazio** et un vote par
+   coupe. Le matching euclidien direct de `bank.identify()` est conservé comme
+   API mais n'est plus utilisé par le pipeline. Seuils de décision (coût
+   normalisé, majorité des coupes) à calibrer davantage : some false
+   positifs subsistent sur les textures solides.
 6. **Rétro-projection** : l'homothétie est appliquée aux ellipses ; le
    ré-ajustement fin au niveau 0 nécessiterait de conserver les collections de
    tous les niveaux. Simplify accepted for v1, documentée comme limitation.
