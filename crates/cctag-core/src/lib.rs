@@ -71,7 +71,10 @@ pub mod identify;
 
 pub use bank::{MarkerBank, MAX_IDENTIFICATION_DISTANCE};
 pub use error::{CctagError, Result};
-pub use generator::{render_marker_gray, render_marker_svg};
+pub use generator::{
+    render_marker_gray, render_marker_gray_with_cross, render_marker_svg,
+    render_marker_svg_with_cross,
+};
 pub use geom::{EdgeId, EdgePoint, Ellipse, Point2};
 pub use params::Params;
 
@@ -259,6 +262,82 @@ pub fn detect_raw_gray(
     detect(&gray, params)
 }
 
+#[inline]
+fn rgb_to_luma(r: u8, g: u8, b: u8) -> u8 {
+    // Coefficients fixes BT.601 (identiques à OpenCV cvtColor BGR2GRAY / RGB2GRAY).
+    // Somme exacte : 19595 + 38470 + 7471 = 65536, préservant r == g == b -> v bit à bit.
+    ((19_595 * r as u32 + 38_470 * g as u32 + 7_471 * b as u32 + 32_768) >> 16) as u8
+}
+
+/// Convertit un tampon brut entrelacé (1, 3 ou 4 canaux, RGB ou BGR) en image luminance 8 bits
+/// sans allouer de copie couleur intermédiaire (luminance BT.601 compatible OpenCV).
+pub fn color_buffer_to_gray(
+    data: &[u8],
+    width: u32,
+    height: u32,
+    channels: usize,
+    bgr: bool,
+) -> Result<image::GrayImage> {
+    if !matches!(channels, 1 | 3 | 4) {
+        return Err(CctagError::InvalidImage(format!(
+            "nombre de canaux non supporté ({channels}, attendu 1, 3 ou 4)"
+        )));
+    }
+    let expected = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|px| px.checked_mul(channels))
+        .ok_or_else(|| CctagError::InvalidImage("dépassement de taille image".into()))?;
+    if width == 0 || height == 0 || data.len() != expected {
+        return Err(CctagError::InvalidImage(format!(
+            "tampon image invalide ({} octets pour {width}x{height}x{channels})",
+            data.len()
+        )));
+    }
+    let gray_buf: Vec<u8> = match channels {
+        1 => data.to_vec(),
+        3 => data
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|&[c0, c1, c2]| {
+                if bgr {
+                    rgb_to_luma(c2, c1, c0)
+                } else {
+                    rgb_to_luma(c0, c1, c2)
+                }
+            })
+            .collect(),
+        4 => data
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&[c0, c1, c2, _]| {
+                if bgr {
+                    rgb_to_luma(c2, c1, c0)
+                } else {
+                    rgb_to_luma(c0, c1, c2)
+                }
+            })
+            .collect(),
+        _ => unreachable!(),
+    };
+    image::GrayImage::from_raw(width, height, gray_buf)
+        .ok_or_else(|| CctagError::InvalidImage("tampon luminance invalide".into()))
+}
+
+fn detect_raw_color(
+    data: &[u8],
+    width: u32,
+    height: u32,
+    channels: usize,
+    bgr: bool,
+    params: &Params,
+) -> Result<Vec<DetectedMarker>> {
+    params.validate()?;
+    let gray = color_buffer_to_gray(data, width, height, channels, bgr)?;
+    detect(&gray, params)
+}
+
 /// Détecte les marqueurs depuis un tampon brut RGB24 (`width * height * 3` octets).
 pub fn detect_raw_rgb(
     data: &[u8],
@@ -266,21 +345,37 @@ pub fn detect_raw_rgb(
     height: u32,
     params: &Params,
 ) -> Result<Vec<DetectedMarker>> {
-    params.validate()?;
-    let expected = (width as usize)
-        .checked_mul(height as usize)
-        .and_then(|px| px.checked_mul(3))
-        .ok_or_else(|| CctagError::InvalidImage("dépassement de taille RGB".into()))?;
-    if width == 0 || height == 0 || data.len() != expected {
-        return Err(CctagError::InvalidImage(format!(
-            "tampon RGB invalide ({} octets pour {width}x{height}x3)",
-            data.len()
-        )));
-    }
-    let rgb = image::RgbImage::from_raw(width, height, data.to_vec())
-        .ok_or_else(|| CctagError::InvalidImage("tampon RGB invalide".into()))?;
-    let gray = image::DynamicImage::ImageRgb8(rgb).to_luma8();
-    detect(&gray, params)
+    detect_raw_color(data, width, height, 3, false, params)
+}
+
+/// Détecte les marqueurs depuis un tampon brut BGR24 (ordre OpenCV, `width * height * 3` octets).
+pub fn detect_raw_bgr(
+    data: &[u8],
+    width: u32,
+    height: u32,
+    params: &Params,
+) -> Result<Vec<DetectedMarker>> {
+    detect_raw_color(data, width, height, 3, true, params)
+}
+
+/// Détecte les marqueurs depuis un tampon brut RGBA32 (`width * height * 4` octets, alpha ignoré).
+pub fn detect_raw_rgba(
+    data: &[u8],
+    width: u32,
+    height: u32,
+    params: &Params,
+) -> Result<Vec<DetectedMarker>> {
+    detect_raw_color(data, width, height, 4, false, params)
+}
+
+/// Détecte les marqueurs depuis un tampon brut BGRA32 (ordre OpenCV avec alpha, `width * height * 4` octets).
+pub fn detect_raw_bgra(
+    data: &[u8],
+    width: u32,
+    height: u32,
+    params: &Params,
+) -> Result<Vec<DetectedMarker>> {
+    detect_raw_color(data, width, height, 4, true, params)
 }
 
 /// Détecte les marqueurs sur un lot d'images en parallèle (ordre d'entrée préservé).
@@ -403,5 +498,60 @@ mod tests {
         assert!(bmin.x < marker.center.x && bmax.x > marker.center.x);
         assert!(detect_raw_gray(&[0u8; 4], 4, 4, 4, &params).is_err());
         assert!(detect_raw_rgb(&[0u8; 4], 4, 4, &params).is_err());
+        assert!(detect_raw_bgr(&[0u8; 4], 4, 4, &params).is_err());
+        assert!(color_buffer_to_gray(&[0u8; 8], 2, 2, 2, false).is_err());
+    }
+
+    #[test]
+    fn rgb_bgr_rgba_bgra_parity_is_exact() {
+        let gray = render_marker_gray(3, 3, 256, 0.15).unwrap();
+        let params = Params::three_crowns().with_layers(2);
+        let w = gray.width();
+        let h = gray.height();
+
+        // Image couleur teintée asymétrique (R != G != B) pour prouver le respect strict de l'ordre des canaux
+        let mut rgb = Vec::with_capacity(w as usize * h as usize * 3);
+        let mut bgr = Vec::with_capacity(w as usize * h as usize * 3);
+        let mut rgba = Vec::with_capacity(w as usize * h as usize * 4);
+        let mut bgra = Vec::with_capacity(w as usize * h as usize * 4);
+        for &g in gray.as_raw() {
+            let r = g;
+            let gr = (g as f32 * 0.90) as u8;
+            let b = (g as f32 * 0.55) as u8;
+            rgb.extend_from_slice(&[r, gr, b]);
+            bgr.extend_from_slice(&[b, gr, r]);
+            rgba.extend_from_slice(&[r, gr, b, 200]);
+            bgra.extend_from_slice(&[b, gr, r, 42]);
+        }
+
+        // Vérifie la formule BT.601 et l'égalité stricte RGB / BGR / RGBA / BGRA
+        let expected_bt601: Vec<u8> = rgb
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|&[r, g, b]| {
+                (0.299 * r as f64 + 0.587 * g as f64 + 0.114 * b as f64).round() as u8
+            })
+            .collect();
+        let fast_rgb_gray = color_buffer_to_gray(&rgb, w, h, 3, false).unwrap();
+        let fast_bgr_gray = color_buffer_to_gray(&bgr, w, h, 3, true).unwrap();
+        let fast_rgba_gray = color_buffer_to_gray(&rgba, w, h, 4, false).unwrap();
+        let fast_bgra_gray = color_buffer_to_gray(&bgra, w, h, 4, true).unwrap();
+        for (a, b) in fast_rgb_gray.as_raw().iter().zip(&expected_bt601) {
+            assert!((*a as i32 - *b as i32).abs() <= 1);
+        }
+        assert_eq!(fast_rgb_gray.as_raw(), fast_bgr_gray.as_raw());
+        assert_eq!(fast_rgb_gray.as_raw(), fast_rgba_gray.as_raw());
+        assert_eq!(fast_rgb_gray.as_raw(), fast_bgra_gray.as_raw());
+
+        // Et vérifie l'équivalence exacte des détections
+        let m_rgb = detect_raw_rgb(&rgb, w, h, &params).unwrap();
+        let m_bgr = detect_raw_bgr(&bgr, w, h, &params).unwrap();
+        let m_rgba = detect_raw_rgba(&rgba, w, h, &params).unwrap();
+        let m_bgra = detect_raw_bgra(&bgra, w, h, &params).unwrap();
+        assert_eq!(m_rgb, m_bgr);
+        assert_eq!(m_rgb, m_rgba);
+        assert_eq!(m_rgb, m_bgra);
+        assert_eq!(m_rgb.iter().find(|m| m.is_reliable()).unwrap().id, Some(3));
     }
 }

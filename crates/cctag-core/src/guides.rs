@@ -122,15 +122,20 @@ pub mod api_rust {
     //! ```
     //!
     //! - `parallel` *(activée par défaut)* : parallélisme Rayon (désactivable via `default-features = false`).
-    //! - `overlay` *(optionnelle)* : rendu couleur pur Rust [`overlay`](crate::overlay) sans dépendance externe.
+    //! - `overlay` *(optionnelle)* : rendu couleur pur Rust (`cctag_core::overlay`) sans dépendance externe.
     //!
     //! # 2. Points d'entrée principaux et presets [`Params`](crate::Params)
     //!
     //! - Entrées flexibles : [`detect`](crate::detect), [`detect_with_bank`](crate::detect_with_bank),
     //!   [`detect_file`](crate::detect_file), [`detect_image`](crate::detect_image),
-    //!   [`detect_raw_gray`](crate::detect_raw_gray), [`detect_raw_rgb`](crate::detect_raw_rgb).
+    //!   [`detect_raw_gray`](crate::detect_raw_gray), [`detect_raw_rgb`](crate::detect_raw_rgb),
+    //!   [`detect_raw_bgr`](crate::detect_raw_bgr), [`detect_raw_rgba`](crate::detect_raw_rgba),
+    //!   [`detect_raw_bgra`](crate::detect_raw_bgra), [`color_buffer_to_gray`](crate::color_buffer_to_gray).
     //! - Multi-images (batch) : [`detect_batch`](crate::detect_batch) et [`detect_batch_with_bank`](crate::detect_batch_with_bank).
-    //! - Générateur : [`render_marker_gray`](crate::render_marker_gray) et [`render_marker_svg`](crate::render_marker_svg).
+    //! - Générateur : [`render_marker_gray`](crate::render_marker_gray),
+    //!   [`render_marker_gray_with_cross`](crate::render_marker_gray_with_cross),
+    //!   [`render_marker_svg`](crate::render_marker_svg) et
+    //!   [`render_marker_svg_with_cross`](crate::render_marker_svg_with_cross).
     //! - Presets fluides : `Params::three_crowns().with_threads(Some(4))`, `Params::for_large_markers(3)`,
     //!   `Params::for_low_contrast(3)`, `Params::low_memory(4)`, `Params::localize_only(3)`.
     //!

@@ -4,17 +4,24 @@ members = [
     "crates/cctag-core",
     "crates/cctag-cli",
 ]
+exclude = [
+    "crates/cctag-py",
+]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.88"
 license = "MPL-2.0"
 authors = ["CCTag Rust contributors"]
 description = "Robust, pure-Rust port of the CCTag concentric fiducial marker detector"
+repository = "https://github.com/YOUR_ORG/CCTag_Rust"
+keywords = ["cctag", "fiducial", "photogrammetry", "computer-vision", "marker"]
+categories = ["computer-vision", "science", "multimedia::images"]
 
 [workspace.dependencies]
 cctag-core = { path = "crates/cctag-core", version = "0.1.0" }
-image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff", "bmp"] }
 imageproc = { version = "0.25", default-features = false, features = ["rayon"] }
 nalgebra = { version = "0.35", default-features = false, features = ["std", "macros"] }
 thiserror = "2"

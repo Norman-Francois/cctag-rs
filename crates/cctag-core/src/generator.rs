@@ -37,6 +37,18 @@ pub fn render_marker_gray(
     size_px: u32,
     margin_ratio: f32,
 ) -> Result<GrayImage> {
+    render_marker_gray_with_cross(id, n_crowns, size_px, margin_ratio, false)
+}
+
+/// Variante de [`render_marker_gray`] permettant d'ajouter une petite croix grise
+/// au centre du disque blanc (`add_cross = true`, équivalent à `--addCross` de CCTag).
+pub fn render_marker_gray_with_cross(
+    id: usize,
+    n_crowns: usize,
+    size_px: u32,
+    margin_ratio: f32,
+    add_cross: bool,
+) -> Result<GrayImage> {
     if size_px < 16 {
         return Err(CctagError::Config("size_px doit être >= 16 pixels".into()));
     }
@@ -48,6 +60,9 @@ pub fn render_marker_gray(
 
     let outer_radius = (size_px as f32 * 0.5) * (1.0 - 2.0 * margin_ratio);
     let radii = marker_radii(id, n_crowns, outer_radius)?;
+    let inner_radius = *radii.last().unwrap_or(&outer_radius);
+    let cross_arm = inner_radius * 0.35;
+    let cross_half_stroke = (inner_radius * 0.045).max(0.5);
     let center = size_px as f32 * 0.5;
     let ss = 8usize;
 
@@ -59,12 +74,20 @@ pub fn render_marker_gray(
                 let oy = (sy as f32 + 0.5) / ss as f32 - 0.5;
                 for sx in 0..ss {
                     let ox = (sx as f32 + 0.5) / ss as f32 - 0.5;
-                    let d = (x as f32 + ox - center).hypot(y as f32 + oy - center);
+                    let dx = (x as f32 + ox - center).abs();
+                    let dy = (y as f32 + oy - center).abs();
+                    let d = dx.hypot(dy);
                     let mut color = 255.0f32;
                     for (idx, &r) in radii.iter().enumerate() {
                         if d <= r {
                             color = if idx % 2 == 0 { 0.0 } else { 255.0 };
                         }
+                    }
+                    if add_cross
+                        && ((dx <= cross_arm && dy <= cross_half_stroke)
+                            || (dy <= cross_arm && dx <= cross_half_stroke))
+                    {
+                        color = 192.0;
                     }
                     acc += color;
                 }
@@ -88,6 +111,26 @@ pub fn render_marker_svg(
     margin_mm: f32,
     show_id_label: bool,
 ) -> Result<String> {
+    render_marker_svg_with_cross(
+        id,
+        n_crowns,
+        outer_radius_mm,
+        margin_mm,
+        show_id_label,
+        false,
+    )
+}
+
+/// Variante de [`render_marker_svg`] permettant d'ajouter une petite croix grise centrée
+/// (`add_cross = true`, équivalent à `--addCross` dans `alicevision/CCTag`).
+pub fn render_marker_svg_with_cross(
+    id: usize,
+    n_crowns: usize,
+    outer_radius_mm: f32,
+    margin_mm: f32,
+    show_id_label: bool,
+    add_cross: bool,
+) -> Result<String> {
     if !outer_radius_mm.is_finite() || outer_radius_mm <= 0.0 {
         return Err(CctagError::Config(
             "outer_radius_mm doit être strictement positif".into(),
@@ -100,6 +143,7 @@ pub fn render_marker_svg(
     }
 
     let radii = marker_radii(id, n_crowns, outer_radius_mm)?;
+    let inner_radius = *radii.last().unwrap_or(&outer_radius_mm);
     let size_mm = 2.0 * (outer_radius_mm + margin_mm);
     let c = size_mm * 0.5;
 
@@ -119,6 +163,24 @@ pub fn render_marker_svg(
         writeln!(
             svg,
             "  <circle cx=\"{c:.4}\" cy=\"{c:.4}\" r=\"{r:.4}\" fill=\"{fill}\"/>"
+        )
+        .unwrap();
+    }
+    if add_cross {
+        let arm = inner_radius * 0.35;
+        let stroke_w = (inner_radius * 0.04).clamp(0.15, 0.6);
+        writeln!(
+            svg,
+            "  <line x1=\"{:.4}\" y1=\"{c:.4}\" x2=\"{:.4}\" y2=\"{c:.4}\" stroke=\"#b8b8b8\" stroke-width=\"{stroke_w:.3}\"/>",
+            c - arm,
+            c + arm
+        )
+        .unwrap();
+        writeln!(
+            svg,
+            "  <line x1=\"{c:.4}\" y1=\"{:.4}\" x2=\"{c:.4}\" y2=\"{:.4}\" stroke=\"#b8b8b8\" stroke-width=\"{stroke_w:.3}\"/>",
+            c - arm,
+            c + arm
         )
         .unwrap();
     }
@@ -162,5 +224,39 @@ mod tests {
         assert_eq!(svg.matches("<circle ").count(), 6);
         assert!(svg.contains("CCTag3 #5"));
         assert!(render_marker_svg(32, 3, 50.0, 15.0, false).is_err());
+    }
+
+    #[test]
+    fn center_cross_preserves_detection_and_renders_gray_cross() {
+        let img_no_cross = render_marker_gray_with_cross(5, 3, 256, 0.15, false).unwrap();
+        let img_cross = render_marker_gray_with_cross(5, 3, 256, 0.15, true).unwrap();
+
+        let center_px = img_cross.get_pixel(128, 128).0[0];
+        assert!(
+            (150..=230).contains(&center_px),
+            "pixel central attendu gris clair, reçu {center_px}"
+        );
+        assert_eq!(img_no_cross.get_pixel(128, 128).0[0], 255);
+
+        let m_ref: Vec<_> = detect(&img_no_cross, &Params::three_crowns())
+            .unwrap()
+            .into_iter()
+            .filter(|m| m.is_reliable())
+            .collect();
+        let m_cross: Vec<_> = detect(&img_cross, &Params::three_crowns())
+            .unwrap()
+            .into_iter()
+            .filter(|m| m.is_reliable())
+            .collect();
+        assert_eq!(m_cross.len(), 1);
+        assert_eq!(m_cross[0].id, Some(5));
+        let dist_gt = (m_cross[0].center.x - 128.0).hypot(m_cross[0].center.y - 128.0);
+        let dist_ref = (m_cross[0].center - m_ref[0].center).norm();
+        assert!(dist_gt < 0.25, "dist_gt={dist_gt}");
+        assert!(dist_ref < 0.1, "dist_ref={dist_ref}");
+
+        let svg = render_marker_svg_with_cross(5, 3, 50.0, 15.0, true, true).unwrap();
+        assert_eq!(svg.matches("<line ").count(), 2);
+        assert!(svg.contains("stroke=\"#b8b8b8\""));
     }
 }

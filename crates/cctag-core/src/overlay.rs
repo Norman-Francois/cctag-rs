@@ -2,9 +2,11 @@
 //!
 //! Implémenté 100 % en Rust pur sur [`image::RgbImage`] sans aucune dépendance graphique externe.
 
-use image::{DynamicImage, Rgb, RgbImage};
+use std::ops::{Deref, DerefMut};
 
-use crate::{DetectedMarker, DetectionStatus, Ellipse, Point2};
+use image::{DynamicImage, ImageBuffer, Rgb, RgbImage};
+
+use crate::{CctagError, DetectedMarker, DetectionStatus, Ellipse, Point2, Result};
 
 /// Style de rendu pour [`draw_markers`] et [`render_overlay`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,6 +44,21 @@ impl Default for OverlayStyle {
     }
 }
 
+impl OverlayStyle {
+    /// Retourne une copie du style dont les composantes Rouge et Bleu sont permutées,
+    /// permettant de dessiner directement sur un tampon **BGR** (OpenCV) sans conversion.
+    pub fn to_bgr(&self) -> Self {
+        let swap = |c: [u8; 3]| [c[2], c[1], c[0]];
+        Self {
+            reliable_color: swap(self.reliable_color),
+            unidentified_color: swap(self.unidentified_color),
+            cross_color: swap(self.cross_color),
+            label_color: swap(self.label_color),
+            ..*self
+        }
+    }
+}
+
 /// Convertit `image` en RVB8 et dessine tous les marqueurs selon `style`.
 pub fn render_overlay(
     image: &DynamicImage,
@@ -55,6 +72,45 @@ pub fn render_overlay(
 
 /// Dessine les marqueurs détectés directement sur un tampon [`RgbImage`] existant.
 pub fn draw_markers(rgb: &mut RgbImage, markers: &[DetectedMarker], style: &OverlayStyle) {
+    draw_markers_in_buffer(rgb, markers, style);
+}
+
+/// Dessine les marqueurs en place sur un tampon brut `width × height × 3` au format RGB24 ou BGR24.
+pub fn draw_markers_raw(
+    data: &mut [u8],
+    width: u32,
+    height: u32,
+    markers: &[DetectedMarker],
+    style: &OverlayStyle,
+    bgr: bool,
+) -> Result<()> {
+    let expected = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|px| px.checked_mul(3))
+        .ok_or_else(|| CctagError::InvalidImage("dépassement de taille tampon overlay".into()))?;
+    if width == 0 || height == 0 || data.len() != expected {
+        return Err(CctagError::InvalidImage(format!(
+            "tampon overlay invalide ({} octets pour {width}x{height}x3)",
+            data.len()
+        )));
+    }
+    let mut buf = ImageBuffer::<Rgb<u8>, &mut [u8]>::from_raw(width, height, data)
+        .ok_or_else(|| CctagError::InvalidImage("tampon overlay invalide".into()))?;
+    if bgr {
+        draw_markers_in_buffer(&mut buf, markers, &style.to_bgr());
+    } else {
+        draw_markers_in_buffer(&mut buf, markers, style);
+    }
+    Ok(())
+}
+
+fn draw_markers_in_buffer<C>(
+    rgb: &mut ImageBuffer<Rgb<u8>, C>,
+    markers: &[DetectedMarker],
+    style: &OverlayStyle,
+) where
+    C: Deref<Target = [u8]> + DerefMut,
+{
     let samples = style.ellipse_samples.max(8);
     for marker in markers {
         let ellipse_color = Rgb(if marker.status == DetectionStatus::Reliable {
@@ -92,14 +148,20 @@ pub fn draw_markers(rgb: &mut RgbImage, markers: &[DetectedMarker], style: &Over
 }
 
 #[inline]
-fn put_pixel_checked(image: &mut RgbImage, x: i32, y: i32, color: Rgb<u8>) {
+fn put_pixel_checked<C>(image: &mut ImageBuffer<Rgb<u8>, C>, x: i32, y: i32, color: Rgb<u8>)
+where
+    C: Deref<Target = [u8]> + DerefMut,
+{
     if x >= 0 && y >= 0 && (x as u32) < image.width() && (y as u32) < image.height() {
         image.put_pixel(x as u32, y as u32, color);
     }
 }
 
 /// Trace un segment via l'algorithme entier de Bresenham.
-fn draw_line(image: &mut RgbImage, p0: (f32, f32), p1: (f32, f32), color: Rgb<u8>) {
+fn draw_line<C>(image: &mut ImageBuffer<Rgb<u8>, C>, p0: (f32, f32), p1: (f32, f32), color: Rgb<u8>)
+where
+    C: Deref<Target = [u8]> + DerefMut,
+{
     let (mut x0, mut y0) = (p0.0.round() as i32, p0.1.round() as i32);
     let (x1, y1) = (p1.0.round() as i32, p1.1.round() as i32);
     let dx = (x1 - x0).abs();
@@ -130,7 +192,14 @@ fn draw_line(image: &mut RgbImage, p0: (f32, f32), p1: (f32, f32), color: Rgb<u8
     }
 }
 
-fn draw_ellipse(image: &mut RgbImage, ellipse: &Ellipse, samples: usize, color: Rgb<u8>) {
+fn draw_ellipse<C>(
+    image: &mut ImageBuffer<Rgb<u8>, C>,
+    ellipse: &Ellipse,
+    samples: usize,
+    color: Rgb<u8>,
+) where
+    C: Deref<Target = [u8]> + DerefMut,
+{
     let pts = ellipse.sample_points(samples);
     for i in 0..pts.len() {
         let a = pts[i];
@@ -139,7 +208,10 @@ fn draw_ellipse(image: &mut RgbImage, ellipse: &Ellipse, samples: usize, color: 
     }
 }
 
-fn draw_cross(image: &mut RgbImage, center: Point2, arm: f32, color: Rgb<u8>) {
+fn draw_cross<C>(image: &mut ImageBuffer<Rgb<u8>, C>, center: Point2, arm: f32, color: Rgb<u8>)
+where
+    C: Deref<Target = [u8]> + DerefMut,
+{
     let shadow = Rgb([0, 0, 0]);
     for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
         draw_line(
@@ -207,7 +279,16 @@ fn glyph_5x7(ch: char) -> [u8; 7] {
     }
 }
 
-fn draw_label(image: &mut RgbImage, x0: i32, y0: i32, text: &str, scale: i32, color: Rgb<u8>) {
+fn draw_label<C>(
+    image: &mut ImageBuffer<Rgb<u8>, C>,
+    x0: i32,
+    y0: i32,
+    text: &str,
+    scale: i32,
+    color: Rgb<u8>,
+) where
+    C: Deref<Target = [u8]> + DerefMut,
+{
     let shadow = Rgb([0, 0, 0]);
     let mut plot_block = |px: i32, py: i32, c: Rgb<u8>| {
         for dy in 0..scale {
@@ -257,10 +338,19 @@ mod tests {
         let gray = render_marker_gray(0, 3, 256, 0.15).unwrap();
         let markers = detect(&gray, &Params::three_crowns()).unwrap();
         let dyn_img = DynamicImage::ImageLuma8(gray);
-        let rgb = render_overlay(&dyn_img, &markers, &OverlayStyle::default());
+        let style = OverlayStyle::default();
+        let rgb = render_overlay(&dyn_img, &markers, &style);
         assert_eq!(rgb.dimensions(), (256, 256));
-        assert!(rgb
-            .pixels()
-            .any(|p| p.0 == OverlayStyle::default().cross_color));
+        assert!(rgb.pixels().any(|p| p.0 == style.cross_color));
+
+        let mut bgr_buf = vec![255u8; 256 * 256 * 3];
+        draw_markers_raw(&mut bgr_buf, 256, 256, &markers, &style, true).unwrap();
+        let expected_bgr_cross = [
+            style.cross_color[2],
+            style.cross_color[1],
+            style.cross_color[0],
+        ];
+        assert!(bgr_buf.as_chunks::<3>().0.contains(&expected_bgr_cross));
+        assert!(draw_markers_raw(&mut [0u8; 4], 2, 2, &markers, &style, false).is_err());
     }
 }
