@@ -1,51 +1,46 @@
-//! # CLI `cctag` — Détecteur de marqueurs fiduciaires CCTag
+//! # CLI `cctag` — Détecteur et générateur de marqueurs fiduciaires CCTag
 //!
 //! Interface en ligne de commande pour [`cctag_core`], utilisable aussi bien sur une
-//! image isolée que sur un dossier complet de photogrammétrie haute résolution (24+ MP).
+//! image isolée que sur un dossier complet de photogrammétrie haute résolution (24+ MP),
+//! ainsi que pour générer des mires imprimables (SVG / PNG).
 //!
 //! ## Exemples d'utilisation
 //!
 //! ```text
-//! # Image unique avec aperçu visuel et statistiques
+//! # Image unique avec aperçu couleur annoté (ellipses, croix, ID) et statistiques
 //! cctag -i photo.jpg --overlay controle.png --stats
 //!
-//! # Lot complet en parallèle (tous les cœurs, RAM bornée à 2 images simultanées)
-//! cctag -i ./chantier_24mp -j 0 --max-concurrent-images 2 --stats --json > resultats.json
+//! # Lot complet en parallèle avec export CSV pour photogrammétrie
+//! cctag -i ./chantier_24mp -j 0 --max-concurrent-images 2 --csv > cibles.csv
 //!
-//! # Marqueurs 4 couronnes avec 5 niveaux de pyramide, parcours récursif
+//! # Lot JSON avec sous-dossiers récursifs
 //! cctag -i ./lot1 ./lot2 -n 4 --layers 5 --recursive --overlay ./overlays --json
+//!
+//! # Générer les 32 mires SVG 3 couronnes prêtes à imprimer (rayon 50 mm)
+//! cctag generate --n-crowns 3 --ids all --format svg --radius-mm 50 --out ./cibles
 //! ```
-//!
-//! ## Options principales
-//!
-//! - `-i, --input <CHEMIN>...` : un ou plusieurs fichiers (`png`, `jpg`, `jpeg`, `bmp`, `tif`, `tiff`) et/ou dossiers.
-//! - `-n, --n-crowns <3|4>` : type de marqueurs (`3` par défaut → IDs `0..31` ; `4` → IDs `0..127`).
-//! - `-j, --jobs <N>` *(alias `--threads`)* : `0` = auto, `1` = séquentiel, `N ≥ 2` = `N` threads.
-//! - `--max-concurrent-images <K>` *(alias `--concurrent-images`, défaut `2`)* : images décodées simultanément en batch.
-//! - `--layers <N>` : nombre de niveaux de pyramide multi-résolution (défaut `4`).
-//! - `--bank <FICHIER>` : banque personnalisée (une signature par ligne).
-//! - `--recursive`, `--json`, `--overlay <CHEMIN>`, `--all`, `--stats`.
-//!
-//! ## Dimensionnement RAM recommandé (batch haute résolution)
-//!
-//! - Machine 8 Go RAM sur photos 24 MP : `-j 0 --max-concurrent-images 1` (`~800 MiB`).
-//! - Machine 16 Go RAM sur photos 24 MP : `-j 0 --max-concurrent-images 2` *(défaut, `~2,45 GiB`)*.
-//! - Pour la documentation complète côté bibliothèque, voir [`cctag_core`].
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use cctag_core::{detect_with_bank, DetectedMarker, DetectionStatus, MarkerBank, Params};
-use clap::Parser;
+use cctag_core::overlay::{render_overlay, OverlayStyle};
+use cctag_core::{
+    detect_with_bank, render_marker_gray, render_marker_svg, DetectedMarker, DetectionStatus,
+    MarkerBank, Params,
+};
+use clap::{error::ErrorKind, CommandFactory, Parser, Subcommand, ValueEnum};
 use rayon::prelude::*;
 use serde::Serialize;
 
 #[derive(Debug, Parser)]
-#[command(name = "cctag", about = "Détection de marqueurs CCTag")]
+#[command(name = "cctag", about = "Détection et génération de marqueurs CCTag")]
 struct Args {
+    #[command(subcommand)]
+    command: Option<Command>,
+
     /// Image(s) ou dossier(s) d'entrée (PNG/JPEG/TIFF/BMP).
-    #[arg(short, long, required = true, num_args = 1..)]
+    #[arg(short, long, num_args = 1..)]
     input: Vec<PathBuf>,
 
     /// Nombre de couronnes des marqueurs (3 ou 4).
@@ -76,7 +71,11 @@ struct Args {
     #[arg(long)]
     json: bool,
 
-    /// Sauvegarde une image d'overlay (fichier en mode simple, dossier en mode batch).
+    /// Écrit les résultats au format CSV sur la sortie standard.
+    #[arg(long)]
+    csv: bool,
+
+    /// Sauvegarde une image couleur annotée (fichier en mode simple, dossier en mode batch).
     #[arg(long)]
     overlay: Option<PathBuf>,
 
@@ -89,6 +88,57 @@ struct Args {
     stats: bool,
 }
 
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Génère des mires CCTag imprimables (SVG vectoriel en mm ou PNG sur-échantillonné).
+    Generate(GenerateArgs),
+}
+
+#[derive(Copy, Clone, Debug, ValueEnum)]
+enum MarkerFormat {
+    Svg,
+    Png,
+}
+
+#[derive(Debug, Parser)]
+struct GenerateArgs {
+    /// Nombre de couronnes (3 → IDs 0..=31, 4 → IDs 0..=127).
+    #[arg(short = 'n', long, default_value_t = 3)]
+    n_crowns: usize,
+
+    /// Identifiant(s) 0-based à générer : ex. "0", "0,5,12", "0..=31", "0..8" ou "all".
+    #[arg(long, default_value = "all")]
+    ids: String,
+
+    /// Dossier de destination (créé si inexistant).
+    #[arg(short, long, default_value = ".")]
+    out: PathBuf,
+
+    /// Format de sortie (`svg` vectoriel mm ou `png` raster 8×8).
+    #[arg(long, value_enum, default_value_t = MarkerFormat::Svg)]
+    format: MarkerFormat,
+
+    /// Rayon externe en millimètres (SVG).
+    #[arg(long, default_value_t = 50.0)]
+    radius_mm: f32,
+
+    /// Marge blanche en millimètres (SVG).
+    #[arg(long, default_value_t = 15.0)]
+    margin_mm: f32,
+
+    /// Taille de l'image carrée en pixels (PNG).
+    #[arg(long, default_value_t = 512)]
+    size_px: u32,
+
+    /// Fraction de marge blanche de chaque côté (PNG, 0.0..0.45).
+    #[arg(long, default_value_t = 0.15)]
+    margin_ratio: f32,
+
+    /// Masque l'étiquette texte `#id` en marge des fichiers SVG.
+    #[arg(long)]
+    no_label: bool,
+}
+
 #[derive(Serialize)]
 struct BatchFileResult {
     path: String,
@@ -98,6 +148,65 @@ struct BatchFileResult {
     elapsed_ms: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
+}
+
+fn parse_ids_spec(spec: &str, max_id_exclusive: usize) -> std::result::Result<Vec<usize>, String> {
+    let trimmed = spec.trim();
+    if trimmed.eq_ignore_ascii_case("all") {
+        return Ok((0..max_id_exclusive).collect());
+    }
+    let mut ids = Vec::new();
+    for part in trimmed.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some((a, b)) = part.split_once("..=") {
+            let start: usize = a.parse().map_err(|_| format!("ID invalide : {a}"))?;
+            let end: usize = b.parse().map_err(|_| format!("ID invalide : {b}"))?;
+            ids.extend(start..=end);
+        } else if let Some((a, b)) = part.split_once("..") {
+            let start: usize = a.parse().map_err(|_| format!("ID invalide : {a}"))?;
+            let end: usize = b.parse().map_err(|_| format!("ID invalide : {b}"))?;
+            ids.extend(start..end);
+        } else {
+            let id: usize = part.parse().map_err(|_| format!("ID invalide : {part}"))?;
+            ids.push(id);
+        }
+    }
+    if ids.is_empty() {
+        return Err("aucun identifiant fourni".into());
+    }
+    Ok(ids)
+}
+
+fn run_generate(gen: &GenerateArgs) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    let bank = MarkerBank::new(gen.n_crowns)?;
+    let ids = parse_ids_spec(&gen.ids, bank.len()).map_err(std::io::Error::other)?;
+    fs::create_dir_all(&gen.out)?;
+
+    for id in &ids {
+        match gen.format {
+            MarkerFormat::Svg => {
+                let svg = render_marker_svg(
+                    *id,
+                    gen.n_crowns,
+                    gen.radius_mm,
+                    gen.margin_mm,
+                    !gen.no_label,
+                )?;
+                let path = gen.out.join(format!("cctag{}_{id:04}.svg", gen.n_crowns));
+                fs::write(path, svg)?;
+            }
+            MarkerFormat::Png => {
+                let img = render_marker_gray(*id, gen.n_crowns, gen.size_px, gen.margin_ratio)?;
+                let path = gen.out.join(format!("cctag{}_{id:04}.png", gen.n_crowns));
+                img.save(path)?;
+            }
+        }
+    }
+    println!(
+        "{} mire(s) générée(s) dans {}",
+        ids.len(),
+        gen.out.display()
+    );
+    Ok(())
 }
 
 fn is_supported_image(path: &Path) -> bool {
@@ -153,49 +262,64 @@ fn filter_markers(markers: Vec<DetectedMarker>, include_all: bool) -> Vec<Detect
     }
 }
 
-fn save_overlay(
-    dyn_img: &image::DynamicImage,
-    markers: &[DetectedMarker],
-    path: &Path,
-) -> std::result::Result<(), Box<dyn std::error::Error>> {
-    let mut rgb = dyn_img.to_rgb8();
-    for marker in markers {
-        let ellipse_color = if marker.status == DetectionStatus::Reliable {
-            image::Rgb([0, 255, 0])
-        } else {
-            image::Rgb([255, 165, 0])
-        };
-        for ellipse in &marker.ellipses {
-            draw_ellipse(&mut rgb, ellipse, ellipse_color);
-        }
-        let outer_a = marker.ellipses.last().map(|e| e.a).unwrap_or(40.0);
-        let cross_arm = (outer_a * 0.12).round().clamp(5.0, 18.0);
-        draw_cross(
-            &mut rgb,
-            marker.center,
-            cross_arm,
-            image::Rgb([255, 40, 40]),
-        );
-
-        let label = match marker.id {
-            Some(id) => id.to_string(),
-            None => "?".to_string(),
-        };
-        let scale = (outer_a / 20.0).round().clamp(2.0, 5.0) as i32;
-        let label_w = (label.len() as i32) * 6 * scale;
-        let label_h = 7 * scale;
-        let max_x = (rgb.width() as i32 - label_w - 2).max(0);
-        let max_y = (rgb.height() as i32 - label_h - 2).max(0);
-        let tx = ((marker.center.x + cross_arm + 4.0).round() as i32).clamp(2, max_x);
-        let ty = ((marker.center.y - label_h as f32 * 0.5).round() as i32).clamp(2, max_y);
-        draw_label(&mut rgb, tx, ty, &label, scale, image::Rgb([255, 230, 0]));
+fn status_name(status: DetectionStatus) -> &'static str {
+    match status {
+        DetectionStatus::Reliable => "Reliable",
+        DetectionStatus::Unidentified => "Unidentified",
+        DetectionStatus::NoSelectedCuts => "NoSelectedCuts",
+        DetectionStatus::Rejected => "Rejected",
     }
-    rgb.save(path)?;
-    Ok(())
+}
+
+fn csv_escape(s: &str) -> String {
+    if s.contains(',') || s.contains('"') || s.contains('\n') {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s.to_string()
+    }
+}
+
+fn print_csv_rows(image_label: &str, markers: &[DetectedMarker]) {
+    let escaped = csv_escape(image_label);
+    for m in markers {
+        let id_str = m.id.map_or_else(String::new, |v| v.to_string());
+        let (a, b, angle) = m
+            .outer_ellipse()
+            .map(|e| (e.a, e.b, e.angle))
+            .unwrap_or((0.0, 0.0, 0.0));
+        println!(
+            "{escaped},{id_str},{},{:.6},{:.6},{a:.6},{b:.6},{angle:.6},{:.6},{}",
+            status_name(m.status),
+            m.center.x,
+            m.center.y,
+            m.quality,
+            m.pyramid_level
+        );
+    }
 }
 
 fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
+    if let Some(Command::Generate(gen)) = &args.command {
+        return run_generate(gen);
+    }
+    if args.input.is_empty() {
+        Args::command()
+            .error(
+                ErrorKind::MissingRequiredArgument,
+                "l'argument '-i, --input' est requis (ou utilisez la sous-commande 'generate')",
+            )
+            .exit();
+    }
+    if args.json && args.csv {
+        Args::command()
+            .error(
+                ErrorKind::ArgumentConflict,
+                "--json et --csv sont mutuellement exclusifs",
+            )
+            .exit();
+    }
+
     let num_threads = match args.jobs {
         None | Some(0) => None,
         Some(n) => Some(n),
@@ -216,6 +340,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         Some(path) => MarkerBank::from_reader(fs::File::open(path)?)?,
         None => MarkerBank::new(params.n_crowns)?,
     };
+    let overlay_style = OverlayStyle::default();
 
     // Mode fichier unique : compatibilité stricte de sortie avec la v0.1.
     if args.input.len() == 1 && !args.input[0].is_dir() {
@@ -227,10 +352,13 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         drop(image);
 
         if let Some(path) = &args.overlay {
-            save_overlay(&dyn_img, &markers, path)?;
+            render_overlay(&dyn_img, &markers, &overlay_style).save(path)?;
         }
         if args.json {
             println!("{}", serde_json::to_string_pretty(&markers)?);
+        } else if args.csv {
+            println!("image,id,status,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level");
+            print_csv_rows(&args.input[0].display().to_string(), &markers);
         } else {
             for marker in &markers {
                 println!(
@@ -240,10 +368,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             }
         }
         if args.stats {
-            let reliable = markers
-                .iter()
-                .filter(|m| m.status == DetectionStatus::Reliable)
-                .count();
+            let reliable = markers.iter().filter(|m| m.is_reliable()).count();
             eprintln!(
                 "image=1 reliable={reliable} elapsed_ms={elapsed_ms:.1} threads={}",
                 num_threads.map_or_else(|| "auto".to_string(), |n| n.to_string())
@@ -308,7 +433,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 .unwrap_or("overlay");
             let out_path = overlay_dir.join(format!("{stem}_overlay.png"));
             if let Some(img) = dyn_img.as_ref() {
-                if let Err(err) = save_overlay(img, &detected, &out_path) {
+                if let Err(err) = render_overlay(img, &detected, &overlay_style).save(&out_path) {
                     return BatchFileResult {
                         path: path.display().to_string(),
                         markers: None,
@@ -350,6 +475,15 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 
     if args.json {
         println!("{}", serde_json::to_string_pretty(&results)?);
+    } else if args.csv {
+        println!("image,id,status,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level");
+        for item in &results {
+            if let Some(ms) = &item.markers {
+                print_csv_rows(&item.path, ms);
+            } else if let Some(err) = &item.error {
+                eprintln!("{}: ERREUR {err}", item.path);
+            }
+        }
     } else {
         for item in &results {
             if let Some(err) = &item.error {
@@ -376,7 +510,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             .iter()
             .filter_map(|r| r.markers.as_ref())
             .flat_map(|ms| ms.iter())
-            .filter(|m| m.status == DetectionStatus::Reliable)
+            .filter(|m| m.is_reliable())
             .count();
         eprintln!(
             "images={} ok={ok_count} reliable={reliable_total} wall_ms={total_ms:.1} threads={}",
@@ -385,166 +519,4 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         );
     }
     Ok(())
-}
-
-/// Trace le contour d'une ellipse sur l'image de debug.
-fn draw_ellipse(image: &mut image::RgbImage, ellipse: &cctag_core::Ellipse, color: image::Rgb<u8>) {
-    use imageproc::drawing::draw_line_segment_mut;
-    let samples = 128usize;
-    for i in 0..samples {
-        let t0 = i as f32 * std::f32::consts::TAU / samples as f32;
-        let t1 = (i + 1) as f32 * std::f32::consts::TAU / samples as f32;
-        let p0 = ellipse_point(ellipse, t0);
-        let p1 = ellipse_point(ellipse, t1);
-        draw_line_segment_mut(
-            image,
-            (p0.x.max(0.0), p0.y.max(0.0)),
-            (p1.x.max(0.0), p1.y.max(0.0)),
-            color,
-        );
-    }
-}
-
-/// Trace une croix centrée sur `center` avec un fin contour sombre pour la lisibilité.
-fn draw_cross(
-    image: &mut image::RgbImage,
-    center: cctag_core::Point2,
-    arm: f32,
-    color: image::Rgb<u8>,
-) {
-    use imageproc::drawing::draw_line_segment_mut;
-    let shadow = image::Rgb([0, 0, 0]);
-    for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
-        draw_line_segment_mut(
-            image,
-            (center.x - arm + dx, center.y + dy),
-            (center.x + arm + dx, center.y + dy),
-            shadow,
-        );
-        draw_line_segment_mut(
-            image,
-            (center.x + dx, center.y - arm + dy),
-            (center.x + dx, center.y + arm + dy),
-            shadow,
-        );
-    }
-    draw_line_segment_mut(
-        image,
-        (center.x - arm, center.y),
-        (center.x + arm, center.y),
-        color,
-    );
-    draw_line_segment_mut(
-        image,
-        (center.x, center.y - arm),
-        (center.x, center.y + arm),
-        color,
-    );
-}
-
-fn glyph_5x7(ch: char) -> [u8; 7] {
-    match ch {
-        '0' => [
-            0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110,
-        ],
-        '1' => [
-            0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110,
-        ],
-        '2' => [
-            0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111,
-        ],
-        '3' => [
-            0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110,
-        ],
-        '4' => [
-            0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010,
-        ],
-        '5' => [
-            0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110,
-        ],
-        '6' => [
-            0b00110, 0b01000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110,
-        ],
-        '7' => [
-            0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000,
-        ],
-        '8' => [
-            0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110,
-        ],
-        '9' => [
-            0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100,
-        ],
-        _ => [
-            0b01110, 0b10001, 0b00001, 0b00110, 0b00100, 0b00000, 0b00100,
-        ],
-    }
-}
-
-/// Dessine une chaîne ASCII courte (`0..9`, `?`) avec contour sombre en police bitmap 5×7.
-fn draw_label(
-    image: &mut image::RgbImage,
-    x0: i32,
-    y0: i32,
-    text: &str,
-    scale: i32,
-    color: image::Rgb<u8>,
-) {
-    let w = image.width() as i32;
-    let h = image.height() as i32;
-    let shadow = image::Rgb([0, 0, 0]);
-    let mut plot_block = |px: i32, py: i32, c: image::Rgb<u8>| {
-        for dy in 0..scale {
-            for dx in 0..scale {
-                let x = px + dx;
-                let y = py + dy;
-                if x >= 0 && x < w && y >= 0 && y < h {
-                    image.put_pixel(x as u32, y as u32, c);
-                }
-            }
-        }
-    };
-
-    for (ci, ch) in text.chars().enumerate() {
-        let rows = glyph_5x7(ch);
-        let cx = x0 + (ci as i32) * 6 * scale;
-        // Contour sombre (1 px autour de chaque bloc)
-        for (ry, &bits) in rows.iter().enumerate() {
-            for rx in 0..5 {
-                if (bits >> (4 - rx)) & 1 == 1 {
-                    let px = cx + rx * scale;
-                    let py = y0 + (ry as i32) * scale;
-                    for oy in -1..=1 {
-                        for ox in -1..=1 {
-                            if ox != 0 || oy != 0 {
-                                plot_block(px + ox, py + oy, shadow);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        // Avant-plan
-        for (ry, &bits) in rows.iter().enumerate() {
-            for rx in 0..5 {
-                if (bits >> (4 - rx)) & 1 == 1 {
-                    let px = cx + rx * scale;
-                    let py = y0 + (ry as i32) * scale;
-                    plot_block(px, py, color);
-                }
-            }
-        }
-    }
-}
-
-fn ellipse_point(ellipse: &cctag_core::Ellipse, t: f32) -> cctag_core::Point2 {
-    let ct = t.cos();
-    let st = t.sin();
-    let c = ellipse.angle.cos();
-    let s = ellipse.angle.sin();
-    let u = ellipse.a * ct;
-    let v = ellipse.b * st;
-    cctag_core::Point2::new(
-        ellipse.center.x + c * u - s * v,
-        ellipse.center.y + s * u + c * v,
-    )
 }
