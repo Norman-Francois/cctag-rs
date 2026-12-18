@@ -154,15 +154,41 @@ fn filter_markers(markers: Vec<DetectedMarker>, include_all: bool) -> Vec<Detect
 }
 
 fn save_overlay(
-    image: &image::GrayImage,
+    dyn_img: &image::DynamicImage,
     markers: &[DetectedMarker],
     path: &Path,
 ) -> std::result::Result<(), Box<dyn std::error::Error>> {
-    let mut rgb = image::DynamicImage::ImageLuma8(image.clone()).to_rgb8();
+    let mut rgb = dyn_img.to_rgb8();
     for marker in markers {
+        let ellipse_color = if marker.status == DetectionStatus::Reliable {
+            image::Rgb([0, 255, 0])
+        } else {
+            image::Rgb([255, 165, 0])
+        };
         for ellipse in &marker.ellipses {
-            draw_ellipse(&mut rgb, ellipse);
+            draw_ellipse(&mut rgb, ellipse, ellipse_color);
         }
+        let outer_a = marker.ellipses.last().map(|e| e.a).unwrap_or(40.0);
+        let cross_arm = (outer_a * 0.12).round().clamp(5.0, 18.0);
+        draw_cross(
+            &mut rgb,
+            marker.center,
+            cross_arm,
+            image::Rgb([255, 40, 40]),
+        );
+
+        let label = match marker.id {
+            Some(id) => id.to_string(),
+            None => "?".to_string(),
+        };
+        let scale = (outer_a / 20.0).round().clamp(2.0, 5.0) as i32;
+        let label_w = (label.len() as i32) * 6 * scale;
+        let label_h = 7 * scale;
+        let max_x = (rgb.width() as i32 - label_w - 2).max(0);
+        let max_y = (rgb.height() as i32 - label_h - 2).max(0);
+        let tx = ((marker.center.x + cross_arm + 4.0).round() as i32).clamp(2, max_x);
+        let ty = ((marker.center.y - label_h as f32 * 0.5).round() as i32).clamp(2, max_y);
+        draw_label(&mut rgb, tx, ty, &label, scale, image::Rgb([255, 230, 0]));
     }
     rgb.save(path)?;
     Ok(())
@@ -194,12 +220,14 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     // Mode fichier unique : compatibilité stricte de sortie avec la v0.1.
     if args.input.len() == 1 && !args.input[0].is_dir() {
         let t0 = Instant::now();
-        let image = image::open(&args.input[0])?.to_luma8();
+        let dyn_img = image::open(&args.input[0])?;
+        let image = dyn_img.to_luma8();
         let markers = filter_markers(detect_with_bank(&image, &params, &bank)?, args.all);
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        drop(image);
 
         if let Some(path) = &args.overlay {
-            save_overlay(&image, &markers, path)?;
+            save_overlay(&dyn_img, &markers, path)?;
         }
         if args.json {
             println!("{}", serde_json::to_string_pretty(&markers)?);
@@ -245,8 +273,8 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let t_total = Instant::now();
     let process_one = |path: &PathBuf| -> BatchFileResult {
         let t0 = Instant::now();
-        let loaded = match image::open(path) {
-            Ok(img) => img.to_luma8(),
+        let mut dyn_img = match image::open(path) {
+            Ok(img) => Some(img),
             Err(err) => {
                 return BatchFileResult {
                     path: path.display().to_string(),
@@ -256,6 +284,10 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 };
             }
         };
+        let loaded = dyn_img.as_ref().expect("image ouverte").to_luma8();
+        if args.overlay.is_none() {
+            dyn_img = None;
+        }
         let detected = match detect_with_bank(&loaded, &params, &bank) {
             Ok(ms) => filter_markers(ms, args.all),
             Err(err) => {
@@ -267,6 +299,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 };
             }
         };
+        drop(loaded);
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
         if let Some(overlay_dir) = &args.overlay {
             let stem = path
@@ -274,13 +307,15 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 .and_then(|s| s.to_str())
                 .unwrap_or("overlay");
             let out_path = overlay_dir.join(format!("{stem}_overlay.png"));
-            if let Err(err) = save_overlay(&loaded, &detected, &out_path) {
-                return BatchFileResult {
-                    path: path.display().to_string(),
-                    markers: None,
-                    elapsed_ms: Some(elapsed_ms),
-                    error: Some(err.to_string()),
-                };
+            if let Some(img) = dyn_img.as_ref() {
+                if let Err(err) = save_overlay(img, &detected, &out_path) {
+                    return BatchFileResult {
+                        path: path.display().to_string(),
+                        markers: None,
+                        elapsed_ms: Some(elapsed_ms),
+                        error: Some(err.to_string()),
+                    };
+                }
             }
         }
         BatchFileResult {
@@ -353,10 +388,9 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 }
 
 /// Trace le contour d'une ellipse sur l'image de debug.
-fn draw_ellipse(image: &mut image::RgbImage, ellipse: &cctag_core::Ellipse) {
+fn draw_ellipse(image: &mut image::RgbImage, ellipse: &cctag_core::Ellipse, color: image::Rgb<u8>) {
     use imageproc::drawing::draw_line_segment_mut;
     let samples = 128usize;
-    let color = image::Rgb([0, 255, 0]);
     for i in 0..samples {
         let t0 = i as f32 * std::f32::consts::TAU / samples as f32;
         let t1 = (i + 1) as f32 * std::f32::consts::TAU / samples as f32;
@@ -368,6 +402,137 @@ fn draw_ellipse(image: &mut image::RgbImage, ellipse: &cctag_core::Ellipse) {
             (p1.x.max(0.0), p1.y.max(0.0)),
             color,
         );
+    }
+}
+
+/// Trace une croix centrée sur `center` avec un fin contour sombre pour la lisibilité.
+fn draw_cross(
+    image: &mut image::RgbImage,
+    center: cctag_core::Point2,
+    arm: f32,
+    color: image::Rgb<u8>,
+) {
+    use imageproc::drawing::draw_line_segment_mut;
+    let shadow = image::Rgb([0, 0, 0]);
+    for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
+        draw_line_segment_mut(
+            image,
+            (center.x - arm + dx, center.y + dy),
+            (center.x + arm + dx, center.y + dy),
+            shadow,
+        );
+        draw_line_segment_mut(
+            image,
+            (center.x + dx, center.y - arm + dy),
+            (center.x + dx, center.y + arm + dy),
+            shadow,
+        );
+    }
+    draw_line_segment_mut(
+        image,
+        (center.x - arm, center.y),
+        (center.x + arm, center.y),
+        color,
+    );
+    draw_line_segment_mut(
+        image,
+        (center.x, center.y - arm),
+        (center.x, center.y + arm),
+        color,
+    );
+}
+
+fn glyph_5x7(ch: char) -> [u8; 7] {
+    match ch {
+        '0' => [
+            0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110,
+        ],
+        '1' => [
+            0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110,
+        ],
+        '2' => [
+            0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111,
+        ],
+        '3' => [
+            0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110,
+        ],
+        '4' => [
+            0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010,
+        ],
+        '5' => [
+            0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110,
+        ],
+        '6' => [
+            0b00110, 0b01000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110,
+        ],
+        '7' => [
+            0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000,
+        ],
+        '8' => [
+            0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110,
+        ],
+        '9' => [
+            0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100,
+        ],
+        _ => [
+            0b01110, 0b10001, 0b00001, 0b00110, 0b00100, 0b00000, 0b00100,
+        ],
+    }
+}
+
+/// Dessine une chaîne ASCII courte (`0..9`, `?`) avec contour sombre en police bitmap 5×7.
+fn draw_label(
+    image: &mut image::RgbImage,
+    x0: i32,
+    y0: i32,
+    text: &str,
+    scale: i32,
+    color: image::Rgb<u8>,
+) {
+    let w = image.width() as i32;
+    let h = image.height() as i32;
+    let shadow = image::Rgb([0, 0, 0]);
+    let mut plot_block = |px: i32, py: i32, c: image::Rgb<u8>| {
+        for dy in 0..scale {
+            for dx in 0..scale {
+                let x = px + dx;
+                let y = py + dy;
+                if x >= 0 && x < w && y >= 0 && y < h {
+                    image.put_pixel(x as u32, y as u32, c);
+                }
+            }
+        }
+    };
+
+    for (ci, ch) in text.chars().enumerate() {
+        let rows = glyph_5x7(ch);
+        let cx = x0 + (ci as i32) * 6 * scale;
+        // Contour sombre (1 px autour de chaque bloc)
+        for (ry, &bits) in rows.iter().enumerate() {
+            for rx in 0..5 {
+                if (bits >> (4 - rx)) & 1 == 1 {
+                    let px = cx + rx * scale;
+                    let py = y0 + (ry as i32) * scale;
+                    for oy in -1..=1 {
+                        for ox in -1..=1 {
+                            if ox != 0 || oy != 0 {
+                                plot_block(px + ox, py + oy, shadow);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Avant-plan
+        for (ry, &bits) in rows.iter().enumerate() {
+            for rx in 0..5 {
+                if (bits >> (4 - rx)) & 1 == 1 {
+                    let px = cx + rx * scale;
+                    let py = y0 + (ry as i32) * scale;
+                    plot_block(px, py, color);
+                }
+            }
+        }
     }
 }
 
