@@ -1,6 +1,6 @@
 # DAT — Document d'Architecture Technique
 
-**Projet** : CCTag Rust · **Version** : 0.3 · **Date** : 2026-12-18
+**Projet** : CCTag Rust · **Version** : 0.4 · **Date** : 2026-12-18
 
 ## 1. Objet et périmètre
 
@@ -54,8 +54,8 @@ image grise
 
 | crate | rôle | dépendances notables |
 |-------|------|----------------------|
-| `cctag-core` | bibliothèque : types, paramètres, banque, pipeline S1–S7 | `image`, `nalgebra`, `thiserror`, `serde`, `rayon` (optionnel) |
-| `cctag-cli` | binaire : E/S image/batch, CLI, JSON/overlay/stats | `cctag-core`, `clap`, `rayon`, `serde`, `serde_json`, `imageproc` |
+| `cctag-core` | bibliothèque : types, paramètres, banque, générateur, pipeline S1–S7 | `image`, `nalgebra`, `thiserror`, `serde`, `rayon` (optionnel) ; feature `overlay` sans dépendance |
+| `cctag-cli` | binaire : E/S image/batch, génération mires, JSON/CSV/overlay/stats | `cctag-core` (`overlay`), `clap`, `rayon`, `serde`, `serde_json` |
 
 Dépendances inter-crates : `cctag-cli → cctag-core` uniquement. Le core ne connaît pas la CLI.
 
@@ -101,10 +101,20 @@ indépendants, inspectables via l'exemple `dump_stages`.
 pub fn detect(image: &GrayImage, params: &Params) -> Result<Vec<DetectedMarker>>;
 pub fn detect_with_bank(image: &GrayImage, params: &Params, bank: &MarkerBank)
     -> Result<Vec<DetectedMarker>>;
+pub fn detect_file(path: impl AsRef<Path>, params: &Params) -> Result<Vec<DetectedMarker>>;
+pub fn detect_image(image: &DynamicImage, params: &Params) -> Result<Vec<DetectedMarker>>;
+pub fn detect_raw_gray(data: &[u8], width: u32, height: u32, stride: usize, params: &Params)
+    -> Result<Vec<DetectedMarker>>;
+pub fn detect_raw_rgb(data: &[u8], width: u32, height: u32, params: &Params)
+    -> Result<Vec<DetectedMarker>>;
 pub fn detect_batch(images: &[&GrayImage], params: &Params)
     -> Result<Vec<Result<Vec<DetectedMarker>>>>;
 pub fn detect_batch_with_bank(images: &[&GrayImage], params: &Params, bank: &MarkerBank)
     -> Result<Vec<Result<Vec<DetectedMarker>>>>;
+pub fn render_marker_gray(id: usize, n_crowns: usize, size_px: u32, margin_ratio: f32)
+    -> Result<GrayImage>;
+pub fn render_marker_svg(id: usize, n_crowns: usize, outer_radius_mm: f32, margin_mm: f32, show_id_label: bool)
+    -> Result<String>;
 ```
 
 Types publics : `Params`, `MarkerBank`, `DetectedMarker`, `DetectionStatus`, `CctagError`,

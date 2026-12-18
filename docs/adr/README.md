@@ -38,3 +38,4 @@
 | [0034](0034-validation-etape-par-etape.md) | Harnais oracle C++ autonome et validation étape par étape | Accepté |
 | [0035](0035-origine-pixel-coherente-l0.md) | Origine pixel cohérente au niveau 0 (suppression du `+0.5` à `L=0`) | Accepté |
 | [0036](0036-parallelisme-cpu-rayon.md) | Parallélisme CPU déterministe (`rayon`) et maîtrise mémoire 24 MP | Accepté |
+| [0037](0037-ergonomie-api-generateur-overlay.md) | Ergonomie API, entrées brutes, générateur SVG/PNG, CSV et feature `overlay` | Accepté |

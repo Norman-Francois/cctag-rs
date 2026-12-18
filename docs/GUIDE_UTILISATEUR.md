@@ -70,7 +70,8 @@ Lecture via la crate `image` : **PNG** (`.png`), **JPEG** (`.jpg`, `.jpeg`), **B
 | `--layers <N>` | — | `4` | Nombre de niveaux de pyramide multi-résolution construits et traités (affecte à la fois `number_of_multires_layers` et `number_of_processed_multires_layers`). |
 | `--recursive` | — | `false` | Parcourt récursivement les sous-dossiers lorsqu'une entrée `-i` est un dossier. |
 | `--json` | — | `false` | Écrit la sortie structurée au format JSON sur `stdout`. |
-| `--overlay <CHEMIN>` | — | *(aucun)* | Mode simple : chemin du fichier image d'aperçu annoté. Mode batch : chemin d'un **dossier** (créé si besoin) recevant `<nom>_overlay.png`. |
+| `--csv` | — | `false` | Écrit la sortie au format CSV (`image,id,status,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level`). |
+| `--overlay <CHEMIN>` | — | *(aucun)* | Mode simple : fichier couleur annoté (ellipses, croix au centre, ID). Mode batch : dossier recevant `<nom>_overlay.png`. |
 | `--all` | — | `false` | Inclut aussi les détections non fiables (`Unidentified`, `NoSelectedCuts`, `Rejected`). Utile pour le diagnostic. |
 | `--stats` | — | `false` | Affiche sur `stderr` le résumé d'exécution (`images`, `ok`, `reliable`, temps mur `elapsed_ms`/`wall_ms`, `threads`). |
 | `-h, --help` | — | — | Affiche l'aide synthétique. |
@@ -109,23 +110,22 @@ Toutes les ellipses détectées (`6` par marqueur 3 couronnes) sont tracées en 
 ./target/release/cctag -i ./lot_avant ./lot_apres --recursive --json > tout.json
 ```
 
-### Convertir le JSON batch en CSV pour tableur / photogrammétrie (`jq` ou Python)
-
-Avec Python (aucune dépendance externe) :
+### Exporter directement en CSV pour tableur / photogrammétrie
 
 ```bash
-python3 -c '
-import json, csv, sys
-data = json.load(open("chantier.json"))
-w = csv.writer(sys.stdout)
-w.writerow(["image", "id", "x", "y", "a_outer", "b_outer", "angle_rad", "quality", "level"])
-for item in data:
-    for m in item.get("markers") or []:
-        if m["status"] == "Reliable":
-            e = m["ellipses"][-1]
-            w.writerow([item["path"], m["id"], m["center"]["x"], m["center"]["y"],
-                        e["a"], e["b"], e["angle"], m["quality"], m["pyramid_level"]])
-' > cibles.csv
+./target/release/cctag -i ./chantier_photos -j 0 --csv > cibles.csv
+```
+
+En-tête généré : `image,id,status,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level`.
+
+### Générer des mires imprimables (SVG en millimètres ou PNG)
+
+```bash
+# Les 32 cibles SVG 3 couronnes (rayon 50 mm, marge 15 mm)
+./target/release/cctag generate --n-crowns 3 --ids all --format svg --radius-mm 50 --margin-mm 15 --out ./cibles_svg
+
+# Sous-ensemble en PNG haute définition (512×512 px)
+./target/release/cctag generate -n 3 --ids 0..=5 --format png --size-px 512 --out ./cibles_png
 ```
 
 ### Utiliser une banque personnalisée

@@ -14,13 +14,12 @@ cctag-core = { path = "crates/cctag-core" }
 image = "0.25"
 ```
 
-### Feature flag `parallel`
-
-`cctag-core` définit une feature Cargo unique :
+### Features Cargo (`parallel` et `overlay`)
 
 | Feature | Activée par défaut | Effet |
 | :--- | :---: | :--- |
 | `parallel` | **Oui** | Active `rayon` pour le parallélisme intra-image (S1, S2, S3, S7) et inter-images (`detect_batch`). |
+| `overlay` | **Non** | Active le module pur Rust `cctag_core::overlay` (`OverlayStyle`, `draw_markers`, `render_overlay`) sur `image::RgbImage` sans aucune dépendance supplémentaire. |
 
 Pour embarquer `cctag-core` sans `rayon` (cible minimale, mono-thread strict, WebAssembly/embarqué) :
 
@@ -43,8 +42,14 @@ L'API racine de `cctag_core` (`crates/cctag-core/src/lib.rs`) est volontairement
 | :--- | :--- | :--- |
 | `detect` | `(image: &GrayImage, params: &Params) -> Result<Vec<DetectedMarker>>` | Détection sur une image avec la banque intégrée (`n_crowns = 3` ou `4`). |
 | `detect_with_bank` | `(image: &GrayImage, params: &Params, bank: &MarkerBank) -> Result<Vec<DetectedMarker>>` | Détection avec une banque personnalisée ou préchargée. |
+| `detect_file` | `(path: impl AsRef<Path>, params: &Params) -> Result<Vec<DetectedMarker>>` | Charge un fichier disque (PNG/JPEG/TIFF/BMP) et détecte directement. |
+| `detect_image` | `(image: &DynamicImage, params: &Params) -> Result<Vec<DetectedMarker>>` | Détecte depuis une `DynamicImage` (convertie en luminance). |
+| `detect_raw_gray` | `(data: &[u8], width: u32, height: u32, stride: usize, params: &Params) -> Result<Vec<DetectedMarker>>` | Détection sur tampon brut 8 bits avec *stride* (caméra/GStreamer/FFI). |
+| `detect_raw_rgb` | `(data: &[u8], width: u32, height: u32, params: &Params) -> Result<Vec<DetectedMarker>>` | Détection sur tampon brut RGB24 (`width * height * 3`). |
 | `detect_batch` | `(images: &[&GrayImage], params: &Params) -> Result<Vec<Result<Vec<DetectedMarker>>>>` | Traitement par lots en parallèle borné (ordre d'entrée préservé). |
 | `detect_batch_with_bank` | `(images: &[&GrayImage], params: &Params, bank: &MarkerBank) -> Result<Vec<Result<Vec<DetectedMarker>>>>` | Traitement par lots avec banque explicite réutilisée sans rechargement. |
+| `render_marker_gray` | `(id: usize, n_crowns: usize, size_px: u32, margin_ratio: f32) -> Result<GrayImage>` | Génère une mire sur-échantillonnée `8×8`. |
+| `render_marker_svg` | `(id: usize, n_crowns: usize, outer_radius_mm: f32, margin_mm: f32, show_id_label: bool) -> Result<String>` | Génère une mire vectorielle SVG en millimètres. |
 
 ### Types publics réexportés à la racine
 
@@ -62,26 +67,17 @@ L'API racine de `cctag_core` (`crates/cctag-core/src/lib.rs`) est volontairement
 
 ## 3. Exemples pratiques
 
-### Exemple 1 : Détection simple et filtrage des marqueurs fiables
+### Exemple 1 : Détection directe depuis fichier, presets `Params` et helpers
 
 ```rust
-use cctag_core::{detect, DetectionStatus, Params};
+use cctag_core::{detect_file, Params};
 
 fn scan(path: &str) -> cctag_core::Result<()> {
-    let img = image::open(path)
-        .map_err(|e| cctag_core::CctagError::InvalidImage(e.to_string()))?
-        .to_luma8();
-
-    let params = Params {
-        n_crowns: 3,
-        ..Params::default()
-    };
-
-    let markers = detect(&img, &params)?;
-    for m in markers.into_iter().filter(|m| m.status == DetectionStatus::Reliable) {
-        let outer = m.ellipses.last().expect("un marqueur valide possède ses ellipses");
+    let params = Params::three_crowns().with_threads(Some(4));
+    for m in detect_file(path, &params)?.into_iter().filter(|m| m.is_reliable()) {
+        let outer = m.outer_ellipse().expect("marqueur valide");
         println!(
-            "id={:?} centre=({:.3}, {:.3}) a={:.2} b={:.2} lvl={} q={:.3}",
+            "id={} centre=({:.3}, {:.3}) a={:.2} b={:.2} lvl={} q={:.3}",
             m.id.unwrap(),
             m.center.x,
             m.center.y,
