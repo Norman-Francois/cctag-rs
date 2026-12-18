@@ -104,11 +104,11 @@ Pour paralléliser via `rayon` sans jamais casser le déterminisme flottant ni s
    - Grille `EdgePointCollection::grid` compactée à `4 o/px` (`u32::MAX` sentinelle) : `-96 Mo` au niveau 0.
    - Zéro `EdgeMap::clone()` ni `collections[0].clone()` dans `pipeline.rs` (`-640 Mo`).
    - Libération explicite de `map`/`stack`, `edges`, `mag`, `dx_i`/`dy_i`, `EdgeMap` (après vote), `pyramid` et `level0` (avant S7).
-   - Lot borné par `Params::max_concurrent_images` (défaut `2`) : pic RSS **`~760 MiB`** sur 1 photo 24 MP et **`~2,45 GiB`** sur un lot de 20 photos (`~1,45 s/image` sur 12 cœurs).
+   - Lot borné par `Params::max_concurrent_images` (défaut `2`) : pic RSS **`~760 MiB`** sur 1 photo 24 MP et **`~2,45 GiB`** en traitement parallèle par paquets (`~1,45 s/image` sur 12 cœurs).
 
 ---
 
 ## 5. Écarts assumés vs `alicevision/CCTag` et précision mesurée
 
 1. **Suppression du `+0.5` à `L=0` ([ADR-0035](adr/0035-origine-pixel-coherente-l0.md))** : supprime le saut systématique entre `L=0` et `L>0`, réduisant l'erreur sur vérité terrain synthétique à **`0,021–0,131 px`**.
-2. **Conditionnement du solveur `5×5` en LMeDs (`Vote.cpp:480`)** : sur des arcs bruités en `6016×4000`, `nalgebra::Matrix5::lu()` et le solveur C++ peuvent diverger d'1 ULP et décaler la séquence `Pcg32` sur les candidats suivants. Résultat mesuré sur 46 photos réelles (`269` marqueurs) : **`268/269`** appariés (`prec = 1.0000`, `rec = 0.9963`), écart médian **`0,034 px`** à niveau égal (`0,078 px` global).
+2. **Conditionnement du solveur `5×5` en LMeDs (`Vote.cpp:480`)** : sur des arcs bruités en haute résolution (`24 MP`), `nalgebra::Matrix5::lu()` et le solveur C++ peuvent diverger d'1 ULP et décaler la séquence `Pcg32` sur les candidats suivants. La parité reste complète sur les fixtures officielles (`11/11`) et la précision sur vérité terrain synthétique est de `0,021–0,131 px`.

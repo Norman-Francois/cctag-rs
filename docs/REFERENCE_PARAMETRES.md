@@ -112,7 +112,7 @@ Regroupées sur `Params` conformément à [ADR-0008](adr/0008-heuristiques-isole
 
 ### Profil 1 — Défaut photogrammétrique (24 MP, 16 Go RAM)
 - `Params::default()` : `n_crowns = 3`, `layers = 4`, `num_threads = None`, `max_concurrent_images = 2`.
-- Résultat mesuré sur 20 photos `6016×4000` : `~1,45 s/image`, pic RAM `~2,45 GiB`.
+- Ordre de grandeur en 24 MP : `~1,45 s/image`, pic RAM `~2,45 GiB` avec `max_concurrent_images = 2`.
 
 ### Profil 2 — Grands marqueurs proches de la caméra (`> 250 px` de rayon)
 ```json

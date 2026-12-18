@@ -149,7 +149,7 @@ sans modifier le core.
   S7 (`identify_prepared`), avec sortie bit-à-bit identique à l'exécution séquentielle.
 - Maîtrise RAM 24 MP : grille `EdgePointCollection` `4 o/px`, traitement niveau par niveau sans clone d'image/carte,
   libération immédiate des tampons S2/pyramide → pic RSS `~760 MiB` sur une photo 24 MP (`2,10 s` vs `7,06 s` en `-j 1`,
-  `3,37×`) et `~2,45 GiB` sur un lot de 20 photos 24 MP (`29,0 s`, `~1,45 s/image`).
+  `3,37×`) et `~2,45 GiB` en batch 24 MP (`~1,45 s/image`).
 - Les seuils et constantes sont des associés nommés de `Params` (ADR-0008).
 
 ## 9. Tests et validation

@@ -38,12 +38,12 @@ Un premier essai naïf de parallélisme batch non borné sur `12` threads a satu
 - `--max-concurrent-images <K>` (alias `--concurrent-images`, défaut `2`).
 - `--layers <N>` et `--stats` (temps mur, RSS/marqueurs fiables sur `stderr`), compatibilité complète conservée en mode fichier unique.
 
-## Conséquences (mesurées sur photos 24 MP `6016×4000`, CPU 12 threads)
+## Conséquences (mesurées sur images 24 MP, CPU 12 threads)
 
-- **Identité bit à bit** : `detect(&img, &Some(1)) == detect(&img, &Some(4)) == detect(&img, &None)` vérifiée sur tests synthétiques, `01.png`/`02.png` et `DSC_0368.JPG` (`diff -q` sur JSON : 0 octet d'écart).
-- **Mono-image (`DSC_0368.JPG`, décodage JPEG inclus)** :
-  - `-j 1` : `7063,7 ms` | pic RSS `759,0 MiB`
-  - `-j 4` : `2725,4 ms` (`2,59×`) | pic RSS `737,3 MiB`
-  - `-j 0` (auto 12 cœurs) : **`2095,3 ms` (`3,37×`)** | pic RSS **`759,5 MiB`**
-- **Batch 20 photos 24 MP (`avant`, `-j 0 --max-concurrent-images 2`)** : **`29,02 s`** au total (`~1,45 s/image`, `~5×` plus rapide que le séquentiel) avec un pic RSS maîtrisé à **`2505,5 MiB`** (`~2,45 GiB`).
+- **Identité bit à bit** : `detect(&img, &Some(1)) == detect(&img, &Some(4)) == detect(&img, &None)` vérifiée sur tests synthétiques, `01.png`/`02.png` et images 24 MP (`diff -q` sur JSON : 0 octet d'écart).
+- **Mono-image 24 MP (décodage JPEG inclus)** :
+  - `-j 1` : `~7,06 s` | pic RSS `~759 MiB`
+  - `-j 4` : `~2,73 s` (`2,59×`) | pic RSS `~737 MiB`
+  - `-j 0` (auto 12 cœurs) : **`~2,10 s` (`3,37×`)** | pic RSS **`~760 MiB`**
+- **Batch 24 MP (`-j 0 --max-concurrent-images 2`)** : **`~1,45 s/image`** (`~5×` plus rapide que le séquentiel) avec un pic RSS maîtrisé à **`~2,45 GiB`**.
 - **Compromis** : le facteur `max_concurrent_images = 2` borne la RAM sous `~2,5 GiB` sur un lot 24 MP au prix d'un léger effet barrière entre paquets de 2 images, ajustable via CLI ou `Params`.

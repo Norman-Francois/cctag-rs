@@ -107,7 +107,7 @@ Toutes les ellipses détectées (`6` par marqueur 3 couronnes) sont tracées en 
 ### Traiter plusieurs dossiers ou fichiers récursivement
 
 ```bash
-./target/release/cctag -i ./lot_avant ./lot_apres --recursive --json > tout.json
+./target/release/cctag -i ./batch_a ./batch_b --recursive --json > tout.json
 ```
 
 ### Exporter directement en CSV pour tableur / photogrammétrie
@@ -168,7 +168,7 @@ id=Some(15) status=Reliable center=(932.15, 963.59) quality=1.312
 Mode batch :
 
 ```text
-/data/avant/DSC_0368.JPG (8 marqueurs, 2086.4ms)
+/data/survey/photo_01.jpg (8 marqueurs, 2086.4ms)
   id=Some(0) status=Reliable center=(946.44, 1079.37) quality=1.574
   ...
 ```
@@ -198,12 +198,12 @@ Mode batch :
 ```json
 [
   {
-    "path": "/data/avant/DSC_0368.JPG",
+    "path": "/data/survey/photo_01.jpg",
     "markers": [ "..." ],
     "elapsed_ms": 2086.4
   },
   {
-    "path": "/data/avant/corrompue.JPG",
+    "path": "/data/survey/corrupted.jpg",
     "error": "image decode error..."
   }
 ]

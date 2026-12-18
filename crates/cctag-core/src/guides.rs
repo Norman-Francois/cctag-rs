@@ -355,21 +355,18 @@ pub mod architecture {
     //! # 2. Validation face à `alicevision/CCTag`
     //!
     //! - **S1–S3** : parité `1.0000` (pyramide, gradients Canny `dx`/`dy`, contours, `before`/`after`/`votes`/`seeds`)
-    //!   sur les fixtures officielles `01.png`, `02.png` et les photos DSLR `6016×4000`.
-    //! - **Corpus réel 46 photos (`avant` + `apres`, 24 MP, 269 cibles)** :
-    //!   `268/269` marqueurs appariés (`prec = 1.0000`, `rec = 0.9963`), écart médian **`0,034 px`**
-    //!   à niveau égal (`0,078 px` global).
+    //!   sur les fixtures officielles `01.png` et `02.png`.
     //! - **Vérité terrain synthétique (`8×8` supersampled)** : erreur centre de `0,021 px` (ellipse inclinée),
     //!   `0,054 px` (cercle centré) et `0,131 px` (cercle décentré).
     //!
-    //! # 3. Performances et RAM mesurées (24 MP `6016×4000`, CPU 12 threads)
+    //! # 3. Performances et RAM mesurées (24 MP, CPU 12 threads)
     //!
-    //! - Photo unique `DSC_0368.JPG` (décodage JPEG inclus) :
-    //!   - `-j 1` : `7063,7 ms` | pic RSS `759,0 MiB`
-    //!   - `-j 4` : `2725,4 ms` (`2,59×`) | pic RSS `737,3 MiB`
-    //!   - `-j 0` (auto) : **`2095,3 ms` (`3,37×`)** | pic RSS **`759,5 MiB`**
-    //! - Lot de 20 photos (`-j 0 --max-concurrent-images 2`) : **`29,02 s`** (`~1,45 s/image`, `~5×`),
-    //!   pic RSS **`2505,5 MiB`**.
+    //! - Image unique 24 MP (décodage JPEG inclus) :
+    //!   - `-j 1` : `~7,06 s` | pic RSS `~759 MiB`
+    //!   - `-j 4` : `~2,73 s` (`2,59×`) | pic RSS `~737 MiB`
+    //!   - `-j 0` (auto) : **`~2,10 s` (`3,37×`)** | pic RSS **`~760 MiB`**
+    //! - Traitement batch 24 MP (`-j 0 --max-concurrent-images 2`) : **`~1,45 s/image`** (`~5×`),
+    //!   pic RSS **`~2,45 GiB`**.
     //!
     //! # 4. Décisions d'architecture principales (ADR)
     //!

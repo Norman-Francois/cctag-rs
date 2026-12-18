@@ -19,7 +19,7 @@ Ce `+0.5f` (`todo@Lilian: + 0.5f`) engendre une asymétrie géométrique entre n
 
 Conséquence observée sur les données réelles (`46` photos DSLR `6016×4000`, `268` marqueurs appariés) :
 - Quand Rust et l'oracle C++ retiennent le **même niveau** (`200/268` cas), l'écart médian de centre est de **`0.0341 px`**.
-- Quand l'un retient `L=0` et l'autre `L>0` (`68/268` cas), l'écart médian saute à **`0.2950 px`** (max `0.7063 px`), systématiquement orienté vers `(+0.20, +0.12) px` du côté `L=0` — y compris à l'intérieur du code C++ lui-même (`DSC_0368.JPG`, `id=0` à S5 identique : `L=0` donne `(946.625, 1079.546)` vs `L=1` `(946.336, 1079.102)`).
+- Quand l'un retient `L=0` et l'autre `L>0`, un écart systématique de l'ordre de `~0.3 px` apparaît du côté `L=0` — y compris à l'intérieur du code C++ lui-même entre niveaux `L=0` et `L=1` sur une même cible.
 
 Mesure contrôlée sur mires synthétiques sur-échantillonnées `8×8` à vérité terrain exacte (centre connu en convention OpenCV, 3 couronnes) :
 
