@@ -1,77 +1,100 @@
 //! S6 — Rétro-projection des candidats des niveaux grossiers vers le niveau 0.
 //!
-//! Port de `selectEdgePointInEllipticHull` + `outlierRemoval(NO_WEIGHT, 20)` +
+//! Port exact de `selectEdgePointInEllipticHull` + `outlierRemoval(NO_WEIGHT, 20)` +
 //! `ellipseFitting` de `Multiresolution.cpp`.
 
-use crate::geom::{EdgeId, Ellipse, Point2};
+use crate::geom::{EdgeId, Ellipse};
 use crate::imaging::EdgePointCollection;
 use crate::params::Params;
 
-use super::fitting::{fit_ellipse, robust_outlier_removal};
+use super::fitting::{fit_ellipse, robust_outlier_removal_with_rng, Pcg32};
+use super::flow::hull;
 
-fn hull(ellipse: &Ellipse, delta: f32) -> (Ellipse, Ellipse) {
-    let inner = Ellipse::new(
-        ellipse.center,
-        (ellipse.a - delta).max(0.001),
-        (ellipse.b - delta).max(0.001),
-        ellipse.angle,
-    )
-    .unwrap_or(*ellipse);
-    let outer = Ellipse::new(
-        ellipse.center,
-        ellipse.a + delta,
-        ellipse.b + delta,
-        ellipse.angle,
-    )
-    .unwrap_or(*ellipse);
-    (inner, outer)
-}
-
-/// Points de contour du niveau 0 tombant dans le hull elliptique.
+/// Points de contour du niveau 0 tombant dans le hull elliptique (`Multiresolution.cpp:43-170`).
 pub fn select_edge_points_in_hull(
     collection: &EdgePointCollection,
     ellipse: &Ellipse,
     delta: f32,
 ) -> Vec<EdgeId> {
-    let (inner, outer) = hull(ellipse, delta);
+    let (q_in, q_out) = hull(ellipse, delta);
     let mut out = Vec::new();
-    for id in 0..collection.len() as EdgeId {
-        let point = collection.get(id);
-        let position = Point2::new(point.x, point.y);
-        if !outer.contains(position) || inner.contains(position) {
-            continue;
+    let w = collection.width as i32;
+    let h = collection.height as i32;
+
+    let mut visit_row = |y: i32| -> bool {
+        let i_out = q_out.intersect_horizontal(y as f32);
+        let i_in = q_in.intersect_horizontal(y as f32);
+        let mut push_span = |x0: i32, x1: i32| {
+            for x in x0..=x1 {
+                if x < 0 || x >= w || y < 0 || y >= h {
+                    continue;
+                }
+                if let Some(id) = collection.at(x as u32, y as u32) {
+                    let point = collection.get(id);
+                    let cx = q_in.center.x - point.x;
+                    let cy = q_in.center.y - point.y;
+                    if point.gx * cx + point.gy * cy < 0.0 {
+                        out.push(id);
+                    }
+                }
+            }
+        };
+        if i_out.len() == 2 && i_in.len() == 2 {
+            push_span((i_out[0] as i32).max(0), (i_in[0] as i32).min(w - 1));
+            push_span((i_in[1] as i32).max(0), (i_out[1] as i32).min(w - 1));
+            true
+        } else if i_out.len() == 2 && i_in.len() <= 1 {
+            push_span((i_out[0] as i32).max(0), (i_out[1] as i32).min(w - 1));
+            true
+        } else if i_out.len() == 1 && i_in.is_empty() {
+            let x = i_out[0] as i32;
+            if x >= 0 && x < w {
+                push_span(x, x);
+            }
+            true
+        } else {
+            false
         }
-        // Le gradient doit être opposé au vecteur centre → point (CCTag).
-        let dx = ellipse.center.x - point.x;
-        let dy = ellipse.center.y - point.y;
-        if point.gx * dx + point.gy * dy < 0.0 {
-            out.push(id);
+    };
+
+    let y_center = ellipse.center.y as i32;
+    let max_y = y_center.max(0);
+    let min_y = y_center.min(h - 1);
+    for y in max_y..h {
+        if !visit_row(y) {
+            break;
+        }
+    }
+    for y in (0..=min_y).rev() {
+        if !visit_row(y) {
+            break;
         }
     }
     out
 }
 
-/// Ré-ajuste l'ellipse externe sur l'image pleine résolution.
+/// Ré-ajuste l'ellipse externe et les points filtrés sur l'image pleine résolution.
 pub fn refine_outer_ellipse(
     level0: &EdgePointCollection,
     scaled_ellipse: &Ellipse,
     scale: f32,
-    params: &Params,
-) -> Option<Ellipse> {
+    rng: &mut Pcg32,
+) -> Option<(Ellipse, Vec<EdgeId>)> {
     let points = select_edge_points_in_hull(level0, scaled_ellipse, scale);
     if points.len() < 5 {
         return None;
     }
-    let (filtered, _) = robust_outlier_removal(
+    let (filtered, _) = robust_outlier_removal_with_rng(
         level0,
         &points,
         Params::RETRO_OUTLIER_THRESHOLD,
         false,
         Params::OUTLIER_MAX_ITERATIONS,
-        params.seed.wrapping_add(1),
+        rng,
     );
     if filtered.len() < 5 {
         return None;
     }
-    fit_ellipse(level0, &filtered).ok()
+    let ellipse = fit_ellipse(level0, &filtered).ok()?;
+    Some((ellipse, filtered))
 }

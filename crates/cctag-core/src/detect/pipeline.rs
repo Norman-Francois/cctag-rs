@@ -3,18 +3,23 @@
 use image::GrayImage;
 
 use crate::error::{CctagError, Result};
-use crate::geom::{EdgeId, Ellipse, Point2};
+use crate::geom::{Ellipse, Point2};
 use crate::imaging::{canny, EdgePointCollection, Pyramid};
 use crate::params::Params;
 use crate::{DetectedMarker, DetectionStatus, MarkerBank};
 
-use super::assemble::assemble;
-use super::flow::{build_candidates, Candidate};
-use super::reproject::{refine_outer_ellipse, select_edge_points_in_hull};
+use super::assemble::{finalize_level_markers_with_rng, LevelMarker};
+use super::fitting::Pcg32;
+use super::flow::build_candidates_with_rng;
+use super::reproject::refine_outer_ellipse;
 use super::vote::vote;
-use crate::identify::{identify_prepared, PreparedMarker};
+use crate::identify::{identify_prepared, OuterPoint, PreparedMarker};
 
-fn markers_overlap(a: &DetectedMarker, b: &DetectedMarker) -> bool {
+/// Test `CCTag::isEqual` (`CCTag.cpp:41-58`).
+///
+/// En Rust `a >= b` (ADR-0007), donc le demi-grand axe est `a`
+/// (équivalent à `b()` du C++ où l'axe majeur est aligné sur `y`).
+fn markers_equal(a: &DetectedMarker, b: &DetectedMarker) -> bool {
     let outer_a = match a.ellipses.last() {
         Some(ellipse) => ellipse,
         None => return false,
@@ -23,72 +28,79 @@ fn markers_overlap(a: &DetectedMarker, b: &DetectedMarker) -> bool {
         Some(ellipse) => ellipse,
         None => return false,
     };
-    let center_a = Ellipse::new(
-        outer_a.center,
-        outer_a.b * 0.5,
-        outer_a.b * 0.5,
-        outer_a.angle,
-    )
-    .unwrap_or(*outer_a);
-    let center_b = Ellipse::new(
-        outer_b.center,
-        outer_b.b * 0.5,
-        outer_b.b * 0.5,
-        outer_b.angle,
-    )
-    .unwrap_or(*outer_b);
-    center_a.contains(outer_b.center) || center_b.contains(outer_a.center)
+    let center_a = Ellipse::circle(outer_a.center, outer_a.a * 0.5).unwrap_or(*outer_a);
+    let center_b = Ellipse::circle(outer_b.center, outer_b.a * 0.5).unwrap_or(*outer_b);
+    center_a.is_in_ellipse(outer_b.center) || center_b.is_in_ellipse(outer_a.center)
+}
+
+/// Port exact de `Multiresolution.cpp::update`.
+fn update_markers(dst: &mut Vec<DetectedMarker>, marker_to_add: DetectedMarker) {
+    let mut flag = false;
+    for current in dst.iter_mut() {
+        if current.status == DetectionStatus::Reliable
+            && marker_to_add.status == DetectionStatus::Reliable
+            && markers_equal(current, &marker_to_add)
+        {
+            if marker_to_add.quality > current.quality {
+                *current = marker_to_add.clone();
+            }
+            flag = true;
+        }
+    }
+    if !flag {
+        dst.push(marker_to_add);
+    }
+}
+
+struct LevelCandidate {
+    marker: LevelMarker,
+    fallback_outer_points: Vec<OuterPoint>,
 }
 
 fn prepare_marker(
-    candidate: &Candidate,
-    collection: &EdgePointCollection,
+    candidate: LevelCandidate,
     level0: &EdgePointCollection,
-    params: &Params,
-    scale: f32,
-    level: usize,
+    rng: &mut Pcg32,
 ) -> Option<PreparedMarker> {
-    let mut ellipse = Ellipse::new(
-        candidate.ellipse.center * scale,
-        candidate.ellipse.a * scale,
-        candidate.ellipse.b * scale,
-        candidate.ellipse.angle,
-    )
-    .ok()?;
+    let level_marker = candidate.marker;
+    let mut ellipse = level_marker.rescaled_outer_ellipse;
+    let mut center_img = level_marker.center_img;
 
-    let mut ids = candidate.rings.last().cloned().unwrap_or_else(|| {
-        let mut all = candidate.filtered.clone();
-        all.extend_from_slice(&candidate.segment);
-        all.extend_from_slice(&candidate.children);
-        all.sort_unstable();
-        all.dedup();
-        all
-    });
+    let refined = if level_marker.pyramid_level > 0 {
+        refine_outer_ellipse(level0, &ellipse, level_marker.scale, rng)
+    } else {
+        None
+    };
 
-    if level > 0 {
-        if let Some(refined) = refine_outer_ellipse(level0, &ellipse, scale, params) {
-            ellipse = refined;
-        }
-        ids = select_edge_points_in_hull(level0, &ellipse, scale);
-        if ids.len() < 5 {
-            return None;
-        }
+    // En C++ (`Multiresolution.cpp:346-395`), si la rétro-projection S6 échoue,
+    // le marqueur est conservé avec son ellipse rescalée et ses points d'origine.
+    let outer_points: Vec<OuterPoint> = if let Some((refined_ellipse, filtered_ids)) = refined {
+        ellipse = refined_ellipse;
+        center_img = center_img * level_marker.scale;
+        filtered_ids
+            .iter()
+            .map(|&id| {
+                let p = level0.get(id);
+                OuterPoint {
+                    pos: Point2::new(p.x, p.y),
+                    grad: Point2::new(p.gx, p.gy),
+                }
+            })
+            .collect()
+    } else {
+        candidate.fallback_outer_points
+    };
+
+    if outer_points.len() < 5 {
+        return None;
     }
-
-    let point_collection = if level > 0 { level0 } else { collection };
-    let outer_points: Vec<Point2> = ids
-        .iter()
-        .map(|&id: &EdgeId| {
-            let p = point_collection.get(id);
-            Point2::new(p.x, p.y)
-        })
-        .collect();
 
     Some(PreparedMarker {
         ellipse,
+        initial_center: center_img,
         outer_points,
-        quality: candidate.quality,
-        scale: 1.0,
+        quality: level_marker.quality2,
+        scale: level_marker.scale,
     })
 }
 
@@ -97,120 +109,193 @@ pub fn detect_pipeline(
     params: &Params,
     bank: &MarkerBank,
 ) -> Result<Vec<DetectedMarker>> {
+    crate::parallel::run_with_threads(params.num_threads, || {
+        detect_pipeline_in_pool(image, params, bank)
+    })
+}
+
+/// Exécute le pipeline dans le pool Rayon déjà installé (évite les pools imbriqués en batch).
+pub(crate) fn detect_pipeline_in_pool(
+    image: &GrayImage,
+    params: &Params,
+    bank: &MarkerBank,
+) -> Result<Vec<DetectedMarker>> {
     let pyramid = Pyramid::build(image, params)?;
     let processed = pyramid.processed_levels(params).len();
-    let image_width = image.width() as f32;
-    let image_height = image.height() as f32;
-    let max_dimension = image_width.max(image_height);
-    let margin = max_dimension * 0.02;
-    let mut markers = Vec::new();
+    let mut rng = Pcg32::new(params.seed);
 
-    let mut maps = Vec::with_capacity(processed);
-    let mut collections: Vec<EdgePointCollection> = Vec::with_capacity(processed);
-    for level_index in 0..processed {
-        let level = pyramid.level(level_index);
-        if level.image.width() < 3 || level.image.height() < 3 {
-            maps.push(None);
-            collections.push(EdgePointCollection::from_points(
-                level.image.width(),
-                level.image.height(),
-                Vec::new(),
-            ));
-            continue;
-        }
-        let map = canny(&level.image, params)?;
-        maps.push(Some(map.clone()));
-        collections.push(EdgePointCollection::from_edge_map(&map, params.max_edges));
-    }
-    let level0 = collections[0].clone();
+    // Traitement niveau par niveau (du plus grossier au plus fin) : évite de
+    // conserver simultanément les EdgeMap et EdgePointCollection de tous les niveaux.
+    let mut level0_collection: Option<EdgePointCollection> = None;
+    let mut level_candidates: Vec<LevelCandidate> = Vec::new();
 
     for level_index in (0..processed).rev() {
         let level = pyramid.level(level_index);
-        let collection = &mut collections[level_index];
-        let map = match &maps[level_index] {
-            Some(map) => map,
-            None => continue,
-        };
-        if collection.is_empty() {
+        if level.image.width() < 3 || level.image.height() < 3 {
+            if level_index == 0 {
+                level0_collection = Some(EdgePointCollection::from_points(
+                    level.image.width(),
+                    level.image.height(),
+                    Vec::new(),
+                ));
+            }
             continue;
         }
-        let vote_result = vote(collection, map, params);
-        if vote_result.seeds.is_empty() {
-            continue;
+        let map = canny(&level.image, params)?;
+        let mut collection = EdgePointCollection::from_edge_map(&map, params.max_edges);
+        if !collection.is_empty() {
+            let vote_result = vote(&mut collection, &map, params);
+            drop(map);
+            if !vote_result.seeds.is_empty() {
+                if let Ok(candidates) =
+                    build_candidates_with_rng(&mut collection, &vote_result, params, &mut rng)
+                {
+                    let lm = finalize_level_markers_with_rng(
+                        &candidates,
+                        &collection,
+                        &vote_result,
+                        params,
+                        level.level,
+                        level.scale,
+                        &mut rng,
+                    );
+                    for marker in lm {
+                        let fallback_outer_points = marker
+                            .rings
+                            .last()
+                            .map(|ring| {
+                                ring.iter()
+                                    .map(|&id| {
+                                        let p = collection.get(id);
+                                        OuterPoint {
+                                            pos: Point2::new(p.x, p.y),
+                                            grad: Point2::new(p.gx, p.gy),
+                                        }
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        level_candidates.push(LevelCandidate {
+                            marker,
+                            fallback_outer_points,
+                        });
+                    }
+                }
+            }
+        } else {
+            drop(map);
         }
-        let mut candidates = match build_candidates(collection, &vote_result, params, level.scale) {
-            Ok(candidates) => candidates,
-            Err(_) => continue,
-        };
-        assemble(&mut candidates, collection, &vote_result, params);
 
-        for candidate in candidates {
-            let prepared = match prepare_marker(
-                &candidate,
-                collection,
-                &level0,
-                params,
-                level.scale,
-                level.level,
-            ) {
-                Some(prepared) => prepared,
-                None => continue,
-            };
-            let mut marker = match identify_prepared(&prepared, image, bank, params) {
-                Ok(marker) => marker,
-                Err(_) => continue,
-            };
-            marker.pyramid_level = level.level;
-            marker.scale = 1.0;
-
-            let center_ok = marker.center.x.is_finite()
-                && marker.center.y.is_finite()
-                && marker.center.x >= -margin
-                && marker.center.x <= image_width + margin
-                && marker.center.y >= -margin
-                && marker.center.y <= image_height + margin;
-            let axes_ok = marker.ellipses.iter().all(|ellipse| {
-                ellipse.a.is_finite()
-                    && ellipse.b.is_finite()
-                    && ellipse.a > 0.1
-                    && ellipse.b > 0.1
-                    && ellipse.a <= max_dimension * 0.5
-                    && ellipse.b <= max_dimension * 0.5
-            });
-            let outer_perimeter = marker
-                .ellipses
-                .last()
-                .map(|ellipse| ellipse.perimeter())
-                .unwrap_or(0.0);
-            let size_ok = outer_perimeter >= 40.0
-                && marker
-                    .ellipses
-                    .last()
-                    .map(|e| e.a >= 5.0 && e.b >= 5.0)
-                    .unwrap_or(false);
-            if !center_ok || !axes_ok || !size_ok {
-                continue;
-            }
-
-            if !params.do_identification {
-                marker.id = None;
-                marker.status = DetectionStatus::Unidentified;
-            }
-            markers.push(marker);
+        if level_index == 0 {
+            level0_collection = Some(collection);
         }
     }
+    drop(pyramid);
 
-    markers.sort_by(|a, b| {
-        b.quality
-            .total_cmp(&a.quality)
-            .then(a.id.cmp(&b.id))
+    let level0 =
+        level0_collection.ok_or_else(|| CctagError::InvalidImage("niveau 0 absent".into()))?;
+
+    // S6 : rétro-projection séquentielle pour préserver exactement le flux Pcg32.
+    let mut prepared_markers = Vec::with_capacity(level_candidates.len());
+    for candidate in level_candidates {
+        let pyramid_level = candidate.marker.pyramid_level;
+        let scale = candidate.marker.scale;
+        let quality2 = candidate.marker.quality2;
+        if let Some(prepared) = prepare_marker(candidate, &level0, &mut rng) {
+            prepared_markers.push((pyramid_level, scale, quality2, prepared));
+        }
+    }
+    drop(level0);
+
+    // S7 : identification pure en lecture seule, parallélisable à l'identique.
+    let identify_one =
+        |(pyramid_level, scale, quality2, prepared): &(usize, f32, f32, PreparedMarker)| {
+            let mut marker = if params.do_identification {
+                identify_prepared(prepared, image, bank, params).ok()?
+            } else {
+                DetectedMarker {
+                    id: None,
+                    center: prepared.initial_center,
+                    ellipses: vec![prepared.ellipse],
+                    homography: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+                    pyramid_level: *pyramid_level,
+                    scale: *scale,
+                    quality: *quality2,
+                    status: DetectionStatus::Unidentified,
+                }
+            };
+            marker.pyramid_level = *pyramid_level;
+            marker.scale = *scale;
+            Some(marker)
+        };
+
+    let markers: Vec<DetectedMarker> = {
+        #[cfg(feature = "parallel")]
+        if params.use_parallel() {
+            use rayon::prelude::*;
+            prepared_markers
+                .par_iter()
+                .filter_map(identify_one)
+                .collect()
+        } else {
+            prepared_markers.iter().filter_map(identify_one).collect()
+        }
+        #[cfg(not(feature = "parallel"))]
+        {
+            prepared_markers.iter().filter_map(identify_one).collect()
+        }
+    };
+
+    let mut prelim = Vec::with_capacity(markers.len());
+    for marker in markers {
+        update_markers(&mut prelim, marker);
+    }
+    let mut final_markers = Vec::with_capacity(prelim.len());
+    for marker in prelim {
+        update_markers(&mut final_markers, marker);
+    }
+    final_markers.sort_by(|a, b| {
+        a.id.cmp(&b.id)
             .then(a.center.x.total_cmp(&b.center.x))
             .then(a.center.y.total_cmp(&b.center.y))
     });
-    markers.dedup_by(|a, b| markers_overlap(a, b));
 
-    if markers.iter().any(|m| m.ellipses.is_empty()) {
+    if final_markers.iter().any(|m| m.ellipses.is_empty()) {
         return Err(CctagError::Identification("ellipse manquante".into()));
     }
-    Ok(markers)
+    Ok(final_markers)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dummy_marker(id: usize, x: f32, y: f32, a: f32, quality: f32) -> DetectedMarker {
+        DetectedMarker {
+            id: Some(id),
+            center: Point2::new(x, y),
+            ellipses: vec![Ellipse::circle(Point2::new(x, y), a).unwrap()],
+            homography: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+            pyramid_level: 0,
+            scale: 1.0,
+            quality,
+            status: DetectionStatus::Reliable,
+        }
+    }
+
+    #[test]
+    fn update_markers_deduplicates_non_adjacent_overlaps() {
+        let input = vec![
+            dummy_marker(1, 100.0, 100.0, 20.0, 0.5),
+            dummy_marker(2, 300.0, 300.0, 20.0, 0.8),
+            dummy_marker(1, 101.0, 100.0, 20.0, 1.2),
+        ];
+        let mut prelim = Vec::new();
+        for m in input {
+            update_markers(&mut prelim, m);
+        }
+        assert_eq!(prelim.len(), 2);
+        assert!((prelim[0].quality - 1.2).abs() < 1e-6);
+        assert!((prelim[0].center.x - 101.0).abs() < 1e-6);
+    }
 }

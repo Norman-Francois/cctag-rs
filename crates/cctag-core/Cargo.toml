@@ -6,12 +6,16 @@ license.workspace = true
 authors.workspace = true
 description.workspace = true
 
+[features]
+default = ["parallel"]
+parallel = ["dep:rayon"]
+
 [dependencies]
 image.workspace = true
 nalgebra.workspace = true
 thiserror.workspace = true
 serde.workspace = true
-rand.workspace = true
+rayon = { workspace = true, optional = true }
 
 [dev-dependencies]
 criterion.workspace = true

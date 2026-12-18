@@ -1,4 +1,14 @@
-//! Points 2D affines (ADR-0007 : pas de coordonnée homogène).
+//! Points 2D affines en coordonnées pixels `f32` (ADR-0007 : pas de coordonnée homogène).
+//!
+//! Convention de repère : `(0, 0)` correspond au centre du pixel en haut à gauche, `x` vers la
+//! droite et `y` vers le bas (identique à OpenCV).
+//!
+//! ```rust
+//! use cctag_core::Point2;
+//!
+//! let a = Point2::new(3.0, 4.0);
+//! assert!((a.norm() - 5.0).abs() < 1e-6);
+//! ```
 
 use std::ops::{Add, Mul, Sub};
 

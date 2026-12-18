@@ -12,6 +12,7 @@ use crate::Point2;
 mod canny_tables;
 
 const CANNY_SHIFT: i32 = 15;
+#[allow(clippy::excessive_precision)]
 const TG22: i32 =
     ((0.4142135623730950488016887242097f64 * (1i64 << CANNY_SHIFT) as f64) + 0.5f64) as i32;
 
@@ -69,58 +70,148 @@ impl EdgeMap {
     }
 }
 
-#[inline]
-fn pixel(image: &image::GrayImage, x: i32, y: i32) -> f32 {
-    let cx = x.clamp(0, image.width() as i32 - 1);
-    let cy = y.clamp(0, image.height() as i32 - 1);
-    image.get_pixel(cx as u32, cy as u32).0[0] as f32
-}
-
 /// Corrélation 9x9 avec bordure répliquée, puis saturation en i16.
-fn filter_9x9(image: &image::GrayImage, kernel: &[f32; 81]) -> Vec<i16> {
-    let (width, height) = (image.width() as i32, image.height() as i32);
-    let mut out = vec![0i16; (width * height) as usize];
-    for y in 0..height {
-        for x in 0..width {
-            let mut sum = 0.0f32;
-            for ky in -4i32..=4 {
-                for kx in -4i32..=4 {
-                    let weight = kernel[((ky + 4) * 9 + (kx + 4)) as usize];
-                    if weight != 0.0 {
-                        sum += weight * pixel(image, x + kx, y + ky);
-                    }
-                }
+///
+/// L'ordre exact `(ky in -4..=4, kx in -4..=4)` est préservé pour garantir
+/// l'identité bit à bit en flottant `f32` entre séquentiel et parallèle.
+fn filter_9x9(image: &image::GrayImage, kernel: &[f32; 81], parallel: bool) -> Vec<i16> {
+    let w = image.width() as usize;
+    let h = image.height() as usize;
+    let width = w as i32;
+    let height = h as i32;
+    let raw = image.as_raw();
+
+    let mut nz: Vec<(i32, i32, f32)> = Vec::with_capacity(81);
+    for ky in -4i32..=4 {
+        for kx in -4i32..=4 {
+            let weight = kernel[((ky + 4) * 9 + (kx + 4)) as usize];
+            if weight != 0.0 {
+                nz.push((ky, kx, weight));
             }
-            out[(y * width + x) as usize] =
-                sum.round_ties_even()
-                    .clamp(i16::MIN as f32, i16::MAX as f32) as i16;
         }
+    }
+
+    let compute_row = |y_usize: usize, row_out: &mut [i16]| {
+        let y = y_usize as i32;
+        let interior_y = y >= 4 && y < height - 4;
+        if interior_y && w > 8 {
+            // Bord gauche (x < 4)
+            for (x_usize, out_px) in row_out.iter_mut().enumerate().take(4) {
+                let x = x_usize as i32;
+                let mut sum = 0.0f32;
+                for &(ky, kx, weight) in &nz {
+                    let cx = (x + kx).clamp(0, width - 1) as usize;
+                    let cy = (y + ky) as usize;
+                    sum += weight * raw[cy * w + cx] as f32;
+                }
+                *out_px = sum
+                    .round_ties_even()
+                    .clamp(i16::MIN as f32, i16::MAX as f32) as i16;
+            }
+            // Intérieur sans bornes : accès direct au tampon brut.
+            for (x_usize, out_px) in row_out.iter_mut().enumerate().take(w - 4).skip(4) {
+                let mut sum = 0.0f32;
+                for &(ky, kx, weight) in &nz {
+                    let idx = ((y + ky) as usize) * w + (x_usize as i32 + kx) as usize;
+                    sum += weight * raw[idx] as f32;
+                }
+                *out_px = sum
+                    .round_ties_even()
+                    .clamp(i16::MIN as f32, i16::MAX as f32) as i16;
+            }
+            // Bord droit (x >= w - 4)
+            for (offset, out_px) in row_out[(w - 4)..].iter_mut().enumerate() {
+                let x = (w - 4 + offset) as i32;
+                let mut sum = 0.0f32;
+                for &(ky, kx, weight) in &nz {
+                    let cx = (x + kx).clamp(0, width - 1) as usize;
+                    let cy = (y + ky) as usize;
+                    sum += weight * raw[cy * w + cx] as f32;
+                }
+                *out_px = sum
+                    .round_ties_even()
+                    .clamp(i16::MIN as f32, i16::MAX as f32) as i16;
+            }
+        } else {
+            for (x_usize, out_px) in row_out.iter_mut().enumerate() {
+                let x = x_usize as i32;
+                let mut sum = 0.0f32;
+                for &(ky, kx, weight) in &nz {
+                    let cx = (x + kx).clamp(0, width - 1) as usize;
+                    let cy = (y + ky).clamp(0, height - 1) as usize;
+                    sum += weight * raw[cy * w + cx] as f32;
+                }
+                *out_px = sum
+                    .round_ties_even()
+                    .clamp(i16::MIN as f32, i16::MAX as f32) as i16;
+            }
+        }
+    };
+
+    let mut out = vec![0i16; w * h];
+    #[cfg(feature = "parallel")]
+    if parallel {
+        use rayon::prelude::*;
+        out.par_chunks_mut(w)
+            .enumerate()
+            .for_each(|(y, row)| compute_row(y, row));
+        return out;
+    }
+    let _ = parallel;
+    for (y, row) in out.chunks_exact_mut(w).enumerate() {
+        compute_row(y, row);
     }
     out
 }
 
 /// Deux passes de thinning par LUT, exactement comme `thin()` du C++.
-fn thin(edges: &mut [u8], width: usize, height: usize) {
+fn thin(edges: &mut [u8], width: usize, height: usize, parallel: bool) {
     let mut temp = vec![0u8; edges.len()];
-    let apply = |source: &[u8], target: &mut [u8], lut: &[u8; 512]| {
-        for y in 1..height.saturating_sub(1) {
-            for x in 1..width.saturating_sub(1) {
-                let i = y * width + x;
-                if source[i] == 0 {
-                    target[i] = 0;
-                    continue;
-                }
-                let index = ((source[i - width - 1] == 255) as usize)
-                    + ((source[i - width] == 255) as usize) * 8
-                    + ((source[i - width + 1] == 255) as usize) * 64
-                    + ((source[i - 1] == 255) as usize) * 2
-                    + ((source[i] == 255) as usize) * 16
-                    + ((source[i + 1] == 255) as usize) * 128
-                    + ((source[i + width - 1] == 255) as usize) * 4
-                    + ((source[i + width] == 255) as usize) * 32
-                    + ((source[i + width + 1] == 255) as usize) * 256;
-                target[i] = lut[index];
+    let apply_row = |source: &[u8], y: usize, target_row: &mut [u8], lut: &[u8; 512]| {
+        let row_off = y * width;
+        for (x, dst) in target_row
+            .iter_mut()
+            .enumerate()
+            .take(width.saturating_sub(1))
+            .skip(1)
+        {
+            let i = row_off + x;
+            if source[i] == 0 {
+                *dst = 0;
+                continue;
             }
+            let index = ((source[i - width - 1] == 255) as usize)
+                + ((source[i - width] == 255) as usize) * 8
+                + ((source[i - width + 1] == 255) as usize) * 64
+                + ((source[i - 1] == 255) as usize) * 2
+                + ((source[i] == 255) as usize) * 16
+                + ((source[i + 1] == 255) as usize) * 128
+                + ((source[i + width - 1] == 255) as usize) * 4
+                + ((source[i + width] == 255) as usize) * 32
+                + ((source[i + width + 1] == 255) as usize) * 256;
+            *dst = lut[index];
+        }
+    };
+
+    let apply = |source: &[u8], target: &mut [u8], lut: &[u8; 512]| {
+        if height <= 2 {
+            return;
+        }
+        #[cfg(feature = "parallel")]
+        if parallel {
+            use rayon::prelude::*;
+            target[width..(height - 1) * width]
+                .par_chunks_mut(width)
+                .enumerate()
+                .for_each(|(idx, target_row)| apply_row(source, idx + 1, target_row, lut));
+            return;
+        }
+        let _ = parallel;
+        for (idx, target_row) in target[width..(height - 1) * width]
+            .chunks_exact_mut(width)
+            .enumerate()
+        {
+            apply_row(source, idx + 1, target_row, lut);
         }
     };
     apply(edges, &mut temp, &LUT_THIN_1);
@@ -138,7 +229,8 @@ pub fn canny(image: &image::GrayImage, params: &Params) -> Result<EdgeMap> {
     }
     let w = width as usize;
     let h = height as usize;
-    let dx_i = filter_9x9(image, &KERNEL_DX);
+    let parallel = params.use_parallel();
+    let dx_i = filter_9x9(image, &KERNEL_DX, parallel);
     let mut kernel_dy = KERNEL_DX;
     // Transposée du noyau dX.
     for row in 0..9 {
@@ -146,7 +238,7 @@ pub fn canny(image: &image::GrayImage, params: &Params) -> Result<EdgeMap> {
             kernel_dy[row * 9 + column] = KERNEL_DX[column * 9 + row];
         }
     }
-    let dy_i = filter_9x9(image, &kernel_dy);
+    let dy_i = filter_9x9(image, &kernel_dy, parallel);
 
     let low = (params.canny_thr_low * 256.0).floor() as i32;
     let high = (params.canny_thr_high * 256.0).floor() as i32;
@@ -154,12 +246,36 @@ pub fn canny(image: &image::GrayImage, params: &Params) -> Result<EdgeMap> {
     // Magnitude L2 (USE_INTEGER_REP), avec une colonne de padding de chaque côté.
     let stride = w + 2;
     let mut mag = vec![0i32; (h + 2) * stride];
-    for y in 0..h {
-        for x in 0..w {
-            let i = y * w + x;
-            let gx = dx_i[i] as f32;
-            let gy = dy_i[i] as f32;
-            mag[(y + 1) * stride + x + 1] = gx.hypot(gy).round_ties_even() as i32;
+    {
+        let fill_mag_row = |y: usize, mag_row: &mut [i32]| {
+            let off = y * w;
+            for x in 0..w {
+                let gx = dx_i[off + x] as f32;
+                let gy = dy_i[off + x] as f32;
+                mag_row[x + 1] = gx.hypot(gy).round_ties_even() as i32;
+            }
+        };
+        #[cfg(feature = "parallel")]
+        if parallel {
+            use rayon::prelude::*;
+            mag[stride..(h + 1) * stride]
+                .par_chunks_mut(stride)
+                .enumerate()
+                .for_each(|(y, row)| fill_mag_row(y, row));
+        } else {
+            for (y, row) in mag[stride..(h + 1) * stride]
+                .chunks_exact_mut(stride)
+                .enumerate()
+            {
+                fill_mag_row(y, row);
+            }
+        }
+        #[cfg(not(feature = "parallel"))]
+        for (y, row) in mag[stride..(h + 1) * stride]
+            .chunks_exact_mut(stride)
+            .enumerate()
+        {
+            fill_mag_row(y, row);
         }
     }
 
@@ -248,27 +364,70 @@ pub fn canny(image: &image::GrayImage, params: &Params) -> Result<EdgeMap> {
             };
         }
     }
-    thin(&mut edges, w, h);
+    drop(map);
+    drop(stack);
+    thin(&mut edges, w, h, parallel);
 
-    let mut strong = vec![false; w * h];
     let weak = vec![false; w * h];
+    let mut strong = vec![false; w * h];
+    let mut magnitude = vec![0.0f32; w * h];
+
+    #[cfg(feature = "parallel")]
+    if parallel {
+        use rayon::prelude::*;
+        strong
+            .par_iter_mut()
+            .zip(edges.par_iter())
+            .for_each(|(dst, &value)| *dst = value == 255);
+        drop(edges);
+
+        magnitude
+            .par_chunks_mut(w)
+            .enumerate()
+            .for_each(|(y, row)| {
+                let mag_off = (y + 1) * stride + 1;
+                for (x, dst) in row.iter_mut().enumerate() {
+                    *dst = mag[mag_off + x] as f32;
+                }
+            });
+        drop(mag);
+
+        let dx: Vec<f32> = dx_i.par_iter().map(|&v| v as f32).collect();
+        drop(dx_i);
+        let dy: Vec<f32> = dy_i.par_iter().map(|&v| v as f32).collect();
+        drop(dy_i);
+
+        return Ok(EdgeMap {
+            width,
+            height,
+            strong,
+            weak,
+            dx,
+            dy,
+            magnitude,
+        });
+    }
+
     for (i, &value) in edges.iter().enumerate() {
         strong[i] = value == 255;
     }
-    let mut magnitude = vec![0.0f32; w * h];
+    drop(edges);
     for y in 0..h {
         for x in 0..w {
             magnitude[y * w + x] = mag[(y + 1) * stride + x + 1] as f32;
         }
     }
+    drop(mag);
+    let dx: Vec<f32> = dx_i.into_iter().map(|v| v as f32).collect();
+    let dy: Vec<f32> = dy_i.into_iter().map(|v| v as f32).collect();
 
     Ok(EdgeMap {
         width,
         height,
         strong,
         weak,
-        dx: dx_i.into_iter().map(|v| v as f32).collect(),
-        dy: dy_i.into_iter().map(|v| v as f32).collect(),
+        dx,
+        dy,
         magnitude,
     })
 }

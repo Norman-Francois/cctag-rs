@@ -1,5 +1,6 @@
 //! Constantes extraites du C++ de référence (cvRecode.cpp / thinning.cpp).
 // Ne pas editer : fidélite bit-à-bit de Canny et du thinning.
+#![allow(clippy::excessive_precision)]
 
 pub const KERNEL_DX: [f32; 81] = [
     -0.000000143284235,

@@ -1,7 +1,28 @@
-//! Paramètres de détection.
+//! Paramètres de détection ([`Params`]) et constantes heuristiques.
 //!
-//! Les valeurs par défaut reproduisent exactement `cctag::Parameters` (`Params.hpp`).
-//! Les heuristiques historiques sont regroupées ici et nommées (ADR-0008).
+//! Les valeurs par défaut reproduisent `cctag::Parameters` (`Params.hpp`), enrichies
+//! des réglages de parallélisme et de mémoire ([`Params::num_threads`],
+//! [`Params::max_concurrent_images`]). Aucune surcharge globale mutable n'existe (ADR-0004).
+//!
+//! Pour le détail complet des 33 champs et des profils recommandés, voir aussi le guide
+//! [`guides::parametres`](crate::guides::parametres) (en mode doc).
+//!
+//! # Exemple et validation
+//!
+//! ```rust
+//! use cctag_core::Params;
+//!
+//! let params = Params {
+//!     n_crowns: 3,
+//!     num_threads: Some(4),
+//!     max_concurrent_images: 2,
+//!     ..Params::default()
+//! };
+//! assert!(params.validate().is_ok());
+//!
+//! let invalid = Params { num_threads: Some(0), ..Params::default() };
+//! assert!(invalid.validate().is_err());
+//! ```
 
 use serde::{Deserialize, Serialize};
 
@@ -71,6 +92,10 @@ pub struct Params {
     pub max_edges: u32,
     /// Graine du RNG local : garantit le déterminisme (ADR-0005).
     pub seed: u64,
+    /// Nombre de threads CPU (`None` = automatique, `Some(1)` = séquentiel, `Some(n)` = `n` threads).
+    pub num_threads: Option<usize>,
+    /// Nombre maximal d'images décodées/traitées simultanément en mode batch (`>= 1`).
+    pub max_concurrent_images: usize,
 }
 
 impl Default for Params {
@@ -106,7 +131,9 @@ impl Default for Params {
             search_for_another_segment: true,
             do_identification: true,
             max_edges: 20_000,
-            seed: 1,
+            seed: 271_828,
+            num_threads: None,
+            max_concurrent_images: 2,
         }
     }
 }
@@ -118,8 +145,24 @@ impl Params {
         2 * self.n_crowns
     }
 
+    /// Indique si le parallélisme CPU intra-image est actif pour cette configuration.
+    #[inline]
+    pub(crate) fn use_parallel(&self) -> bool {
+        cfg!(feature = "parallel") && self.num_threads != Some(1)
+    }
+
     /// Vérifie la cohérence des paramètres.
     pub fn validate(&self) -> std::result::Result<(), crate::error::CctagError> {
+        if self.num_threads == Some(0) {
+            return Err(crate::error::CctagError::Config(
+                "num_threads doit être >= 1".into(),
+            ));
+        }
+        if self.max_concurrent_images == 0 {
+            return Err(crate::error::CctagError::Config(
+                "max_concurrent_images doit être >= 1".into(),
+            ));
+        }
         if self.n_crowns == 0 || (self.n_crowns != 3 && self.n_crowns != 4) {
             return Err(crate::error::CctagError::Config(
                 "n_crowns doit valoir 3 ou 4".into(),

@@ -268,7 +268,7 @@ fn cost_function(h: &Matrix3<f32>, cuts: &mut [ImageCut], image: &GrayImage) -> 
 /// `imageCenterOptimizationGlob`.
 fn optimize_one_step(
     h: &mut Matrix3<f32>,
-    cuts: &mut Vec<ImageCut>,
+    cuts: &mut [ImageCut],
     center: &mut Point2,
     neighbour_size: f32,
     image: &GrayImage,
@@ -309,7 +309,7 @@ fn median(values: &mut [f32]) -> f32 {
 /// du résidual par le contraste du barcode médian.
 pub(crate) fn refine_conic_family(
     ellipse: &Ellipse,
-    cuts: &mut Vec<ImageCut>,
+    cuts: &mut [ImageCut],
     image: &GrayImage,
     params: &Params,
     initial_center: Point2,

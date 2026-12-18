@@ -1,4 +1,28 @@
-//! Banque de marqueurs : tables exactes et matching euclidien (ADR-0003).
+//! Banque de marqueurs : tables officielles et matching euclidien (ADR-0003).
+//!
+//! Contient les tables intégrées issues d'`alicevision/CCTag` :
+//! - **3 couronnes** (`ID_THREE_CROWNS`) : 32 signatures de 5 ratios (`r_outer / r_i`),
+//!   identifiants **0-based** `0..=31` dans [`DetectedMarker::id`](crate::DetectedMarker::id).
+//! - **4 couronnes** (`ID_FOUR_CROWNS`) : 128 signatures de 7 ratios,
+//!   identifiants **0-based** `0..=127`.
+//!
+//! > **Note sur la convention d'indexation** : par fidélité à `CCTagMarkersBank::identify()`
+//! > du C++, [`MarkerBank::identify`] renvoie un identifiant **1-based** (`1..=32`), alors
+//! > que le pipeline complet ([`detect`](crate::detect)) renvoie `0-based` comme `CCTag::id()`.
+//!
+//! # Exemple
+//!
+//! ```rust
+//! use cctag_core::MarkerBank;
+//!
+//! let bank = MarkerBank::new(3)?;
+//! assert_eq!(bank.len(), 32);
+//!
+//! // La signature d'index 0 (0-based) s'identifie en 1 (1-based) via `identify()`.
+//! let sig0 = bank.signature(0).unwrap();
+//! assert_eq!(bank.identify(sig0)?, 1);
+//! # Ok::<(), cctag_core::CctagError>(())
+//! ```
 
 use std::io::Read;
 

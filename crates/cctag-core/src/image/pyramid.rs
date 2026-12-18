@@ -6,27 +6,76 @@ use crate::error::{CctagError, Result};
 use crate::params::Params;
 
 /// Réduction par 2 avec interpolation bilinéaire OpenCV `INTER_LINEAR`.
-///
-/// Pour une sortie `(x, y)`, OpenCV échantillonne l'entrée en `(2x + 0.5,
-/// 2y + 0.5)`, soit quatre voisins pondérés 0.25 (ADR-0014).
-fn downsample_2(source: &GrayImage) -> GrayImage {
+fn downsample_2(source: &GrayImage, parallel: bool) -> GrayImage {
+    let sw = source.width() as usize;
+    let sh = source.height() as usize;
     let width = (source.width() / 2).max(1);
     let height = (source.height() / 2).max(1);
-    let mut output = GrayImage::new(width, height);
-    for y in 0..height {
-        for x in 0..width {
-            let sx = (2 * x) as i32;
-            let sy = (2 * y) as i32;
-            let at = |xx: i32, yy: i32| -> f32 {
-                let cx = xx.clamp(0, source.width() as i32 - 1) as u32;
-                let cy = yy.clamp(0, source.height() as i32 - 1) as u32;
-                source.get_pixel(cx, cy).0[0] as f32
-            };
-            let value = 0.25 * (at(sx, sy) + at(sx + 1, sy) + at(sx, sy + 1) + at(sx + 1, sy + 1));
-            output.put_pixel(x, y, image::Luma([value.round_ties_even() as u8]));
+    let w = width as usize;
+    let h = height as usize;
+    let scale_x = sw as f64 / w as f64;
+    let scale_y = sh as f64 / h as f64;
+    let src = source.as_raw();
+
+    let fx_table: Vec<(usize, usize, f64)> = (0..w)
+        .map(|x| {
+            let mut fx = (x as f64 + 0.5) * scale_x - 0.5;
+            let mut sx = fx.floor() as i32;
+            fx -= sx as f64;
+            if sx < 0 {
+                fx = 0.0;
+                sx = 0;
+            }
+            if sx >= sw as i32 - 1 {
+                fx = 0.0;
+                sx = sw as i32 - 1;
+            }
+            let sx0 = sx as usize;
+            let sx1 = (sx0 + 1).min(sw - 1);
+            (sx0, sx1, fx)
+        })
+        .collect();
+
+    let compute_row = |y: usize, row_out: &mut [u8]| {
+        let mut fy = (y as f64 + 0.5) * scale_y - 0.5;
+        let mut sy = fy.floor() as i32;
+        fy -= sy as f64;
+        if sy < 0 {
+            fy = 0.0;
+            sy = 0;
         }
+        if sy >= sh as i32 - 1 {
+            fy = 0.0;
+            sy = sh as i32 - 1;
+        }
+        let sy0 = sy as usize;
+        let sy1 = (sy0 + 1).min(sh - 1);
+        let row0 = &src[sy0 * sw..(sy0 + 1) * sw];
+        let row1 = &src[sy1 * sw..(sy1 + 1) * sw];
+        let one_minus_fy = 1.0 - fy;
+        for (out_px, &(sx0, sx1, fx)) in row_out.iter_mut().zip(&fx_table) {
+            let one_minus_fx = 1.0 - fx;
+            let top = row0[sx0] as f64 * one_minus_fx + row0[sx1] as f64 * fx;
+            let bot = row1[sx0] as f64 * one_minus_fx + row1[sx1] as f64 * fx;
+            let value = top * one_minus_fy + bot * fy;
+            *out_px = value.round_ties_even().clamp(0.0, 255.0) as u8;
+        }
+    };
+
+    let mut out = vec![0u8; w * h];
+    #[cfg(feature = "parallel")]
+    if parallel {
+        use rayon::prelude::*;
+        out.par_chunks_mut(w)
+            .enumerate()
+            .for_each(|(y, row)| compute_row(y, row));
+        return GrayImage::from_raw(width, height, out).expect("taille tampon pyramide valide");
     }
-    output
+    let _ = parallel;
+    for (y, row) in out.chunks_exact_mut(w).enumerate() {
+        compute_row(y, row);
+    }
+    GrayImage::from_raw(width, height, out).expect("taille tampon pyramide valide")
 }
 
 /// Un niveau de la pyramide.
@@ -53,6 +102,7 @@ impl Pyramid {
         if src.width() == 0 || src.height() == 0 {
             return Err(CctagError::InvalidImage("image vide".into()));
         }
+        let parallel = params.use_parallel();
         let count = params.number_of_multires_layers.max(1);
         let mut levels = Vec::with_capacity(count);
         levels.push(PyramidLevel {
@@ -62,7 +112,7 @@ impl Pyramid {
         });
         for level in 1..count {
             let previous = &levels[level - 1].image;
-            let image = downsample_2(previous);
+            let image = downsample_2(previous, parallel);
             levels.push(PyramidLevel {
                 image,
                 level,

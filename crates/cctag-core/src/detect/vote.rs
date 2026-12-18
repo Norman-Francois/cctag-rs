@@ -35,31 +35,26 @@ fn sign(v: f32) -> i32 {
 /// Port de `updateXY` (Bresenham) : avance d'un pixel sur l'axe dominant et,
 /// selon l'erreur accumulée, d'un pixel sur l'axe secondaire.
 #[inline]
-fn update_xy(x: &mut i32, y: &mut i32, error: &mut f32, dx: f32, dy: f32) -> (i32, i32) {
-    let step_x = sign(dx);
-    let step_y = sign(dy);
-    if dy.abs() > dx.abs() {
-        *error += (dx / dy).abs();
-        *y += step_y;
-        if *error >= 0.5 {
-            *x += step_x;
-            *error -= 1.0;
-        }
-    } else {
-        *error += (dy / dx).abs();
-        *x += step_x;
-        if *error >= 0.5 {
-            *y += step_y;
-            *error -= 1.0;
-        }
+fn update_xy(
+    major: &mut i32,
+    minor: &mut i32,
+    error: &mut f32,
+    d_major: f32,
+    d_minor: f32,
+) -> (i32, i32) {
+    let a = (d_minor / d_major).abs();
+    let step_major = sign(d_major);
+    let step_minor = sign(d_minor);
+    *error += a;
+    *major += step_major;
+    if *error >= 0.5 {
+        *minor += step_minor;
+        *error -= 1.0;
     }
-    (step_x, step_y)
+    (step_major, step_minor)
 }
 
-/// Descente de champ fidèle à `gradientDirectionDescent`.
-///
-/// On suit le gradient avec une marche de Bresenham, en inversant son sens
-/// quand le champ s'oppose à la direction de référence (anneaux alternés).
+/// Descente de champ fidèle à `gradientDirectionDescent` (`Bresenham.cpp`).
 fn field_descent(
     collection: &EdgePointCollection,
     map: &EdgeMap,
@@ -70,63 +65,92 @@ fn field_descent(
 ) -> Option<EdgeId> {
     let p = *collection.get(start);
     let (px, py) = (p.x.round() as i32, p.y.round() as i32);
-    let index = |x: i32, y: i32| -> Option<usize> {
-        if x < 0 || y < 0 || x >= map.width as i32 || y >= map.height as i32 {
-            return None;
-        }
-        Some(y as usize * map.width as usize + x as usize)
-    };
-    let original = index(px, py)?;
+    let w = map.width as i32;
+    let h = map.height as i32;
+    if px < 0 || py < 0 || px >= w || py >= h {
+        return None;
+    }
+    let original = py as usize * map.width as usize + px as usize;
     let mut dx = dir as f32 * map.dx[original];
     let mut dy = dir as f32 * map.dy[original];
-    if dx * dx + dy * dy <= threshold_squared {
+    if dx == 0.0 && dy == 0.0 {
         return None;
     }
     let (dx_ref, dy_ref) = (dx, dy);
+    let adx = dx.abs();
+    let ady = dy.abs();
     let (mut x, mut y) = (px, py);
     let mut error = 0.0f32;
+    let mut n = 0usize;
 
-    // Deux premiers pas, puis contrôle de cohérence du champ (C++).
-    for _ in 0..2 {
-        let _ = update_xy(&mut x, &mut y, &mut error, dx, dy);
-        if x < 0 || y < 0 || x >= map.width as i32 || y >= map.height as i32 {
-            return None;
-        }
-        if let Some(id) = collection.at(x as u32, y as u32) {
-            if id != start {
-                return Some(id);
-            }
-        }
+    if ady > adx {
+        let _ = update_xy(&mut y, &mut x, &mut error, dy, dx);
+        n += 1;
         if dx * dx + dy * dy > threshold_squared {
-            let gx = map.dx[original];
-            let gy = map.dy[original];
-            let flip = sign(gx * dx_ref + gy * dy_ref);
-            dx = flip as f32 * gx;
-            dy = flip as f32 * gy;
+            let dx2 = map.dx[original];
+            let dy2 = map.dy[original];
+            let flip = sign(dx2 * dx_ref + dy2 * dy_ref);
+            dx = flip as f32 * dx2;
+            dy = flip as f32 * dy2;
         }
-    }
-
-    for _ in 0..max_steps {
-        let (step_x, step_y) = update_xy(&mut x, &mut y, &mut error, dx, dy);
-        if x < 0 || y < 0 || x >= map.width as i32 || y >= map.height as i32 {
+        let _ = update_xy(&mut y, &mut x, &mut error, dy, dx);
+        n += 1;
+        if x < 0 || x >= w || y < 0 || y >= h {
             return None;
         }
         if let Some(id) = collection.at(x as u32, y as u32) {
-            if id != start {
+            return Some(id);
+        }
+        while n <= max_steps {
+            let (stp_y, _) = update_xy(&mut y, &mut x, &mut error, dy, dx);
+            n += 1;
+            if x < 0 || x >= w || y < 0 || y >= h {
+                return None;
+            }
+            if let Some(id) = collection.at(x as u32, y as u32) {
+                return Some(id);
+            }
+            let ny = y - stp_y;
+            if ny < 0 || ny >= h {
+                return None;
+            }
+            if let Some(id) = collection.at(x as u32, ny as u32) {
                 return Some(id);
             }
         }
-        // Voisin de repli sur l'axe dominant, comme dans le C++.
-        let (nx, ny) = if dy.abs() > dx.abs() {
-            (x, y - step_y)
-        } else {
-            (x - step_x, y)
-        };
-        if nx >= 0 && ny >= 0 {
-            if let Some(id) = collection.at(nx as u32, ny as u32) {
-                if id != start {
-                    return Some(id);
-                }
+    } else {
+        let _ = update_xy(&mut x, &mut y, &mut error, dx, dy);
+        n += 1;
+        if dx * dx + dy * dy > threshold_squared {
+            let dx2 = map.dx[original];
+            let dy2 = map.dy[original];
+            let flip = sign(dx2 * dx_ref + dy2 * dy_ref);
+            dx = flip as f32 * dx2;
+            dy = flip as f32 * dy2;
+        }
+        let _ = update_xy(&mut x, &mut y, &mut error, dx, dy);
+        n += 1;
+        if x < 0 || x >= w || y < 0 || y >= h {
+            return None;
+        }
+        if let Some(id) = collection.at(x as u32, y as u32) {
+            return Some(id);
+        }
+        while n <= max_steps {
+            let (stp_x, _) = update_xy(&mut x, &mut y, &mut error, dx, dy);
+            n += 1;
+            if x < 0 || x >= w || y < 0 || y >= h {
+                return None;
+            }
+            if let Some(id) = collection.at(x as u32, y as u32) {
+                return Some(id);
+            }
+            let nx = x - stp_x;
+            if nx < 0 || nx >= w {
+                return None;
+            }
+            if let Some(id) = collection.at(nx as u32, y as u32) {
+                return Some(id);
             }
         }
     }
@@ -140,17 +164,11 @@ fn distance(collection: &EdgePointCollection, a: EdgeId, b: EdgeId) -> f32 {
     (pa.x - pb.x).hypot(pa.y - pb.y)
 }
 
-/// Vérifie l'angle entre deux gradients consécutifs (seuil 0 par défaut).
+/// Vérifie l'angle entre deux gradients consécutifs (`-g_a . g_b >= threshold`).
 fn angle_ok(collection: &EdgePointCollection, a: EdgeId, b: EdgeId, threshold: f32) -> bool {
     let pa: &EdgePoint = collection.get(a);
     let pb = collection.get(b);
-    if pa.magnitude <= 0.0 || pb.magnitude <= 0.0 {
-        return false;
-    }
-    // Test strict de CCTag : les gradients consécutifs sur une ligne de champ
-    // sont opposés (couronnes noires/blanches alternées). ADR-0016.
-    let cos = -(pa.gx * pb.gx + pa.gy * pb.gy) / (pa.magnitude * pb.magnitude);
-    cos >= threshold
+    -(pa.gx * pb.gx + pa.gy * pb.gy) >= threshold
 }
 
 /// Vérifie que toutes les distances partielles sont dans un facteur `ratio`.
@@ -166,46 +184,100 @@ pub fn vote(collection: &mut EdgePointCollection, map: &EdgeMap, params: &Params
     // Le seuil C++ s'applique déjà à la magnitude au carré (dx*dx + dy*dy).
     let threshold_squared = params.thr_gradient_mag_in_vote as f32;
     let max_dist = params.dist_search;
+    let parallel = params.use_parallel();
+    #[cfg(not(feature = "parallel"))]
+    let _ = parallel;
 
-    let mut before = vec![None; n];
-    let mut after = vec![None; n];
-    for id in 0..n {
-        before[id] = field_descent(
-            collection,
-            map,
-            id as EdgeId,
-            -1,
-            max_dist,
-            threshold_squared,
-        );
-        after[id] = field_descent(
-            collection,
-            map,
-            id as EdgeId,
-            1,
-            max_dist,
-            threshold_squared,
-        );
-    }
+    let (before, after): (Vec<Option<EdgeId>>, Vec<Option<EdgeId>>) = {
+        #[cfg(feature = "parallel")]
+        if parallel {
+            use rayon::prelude::*;
+            (0..n)
+                .into_par_iter()
+                .map(|id| {
+                    let b = field_descent(
+                        collection,
+                        map,
+                        id as EdgeId,
+                        -1,
+                        max_dist,
+                        threshold_squared,
+                    );
+                    let a = field_descent(
+                        collection,
+                        map,
+                        id as EdgeId,
+                        1,
+                        max_dist,
+                        threshold_squared,
+                    );
+                    (b, a)
+                })
+                .unzip()
+        } else {
+            let mut b_vec = vec![None; n];
+            let mut a_vec = vec![None; n];
+            for id in 0..n {
+                b_vec[id] = field_descent(
+                    collection,
+                    map,
+                    id as EdgeId,
+                    -1,
+                    max_dist,
+                    threshold_squared,
+                );
+                a_vec[id] = field_descent(
+                    collection,
+                    map,
+                    id as EdgeId,
+                    1,
+                    max_dist,
+                    threshold_squared,
+                );
+            }
+            (b_vec, a_vec)
+        }
+        #[cfg(not(feature = "parallel"))]
+        {
+            let mut b_vec = vec![None; n];
+            let mut a_vec = vec![None; n];
+            for id in 0..n {
+                b_vec[id] = field_descent(
+                    collection,
+                    map,
+                    id as EdgeId,
+                    -1,
+                    max_dist,
+                    threshold_squared,
+                );
+                a_vec[id] = field_descent(
+                    collection,
+                    map,
+                    id as EdgeId,
+                    1,
+                    max_dist,
+                    threshold_squared,
+                );
+            }
+            (b_vec, a_vec)
+        }
+    };
 
-    let mut voters = vec![Vec::<EdgeId>::new(); n];
-    let mut seeds = Vec::new();
-
-    for id in 0..n {
+    let vote_for_point = |id: usize| -> Option<(EdgeId, f32)> {
         let mut current = match before[id] {
-            Some(c) => c,
-            None => continue,
+            Some(c) if angle_ok(collection, id as EdgeId, c, params.angle_voting) => c,
+            _ => return None,
         };
-        let mut distances = vec![distance(collection, id as EdgeId, current)];
-        let mut total = distances[0];
+        let mut distances = Vec::with_capacity(params.n_crowns * 2 - 1);
+        let d0 = distance(collection, id as EdgeId, current);
+        distances.push(d0);
+        let mut total = d0;
         let mut chosen = None;
 
         for _ in 1..params.n_crowns {
+            chosen = None;
             // Saut vers l'extérieur.
-            let target = match after[current as usize] {
-                Some(t) => t,
-                None => break,
-            };
+            let target = after[current as usize]?;
             if !angle_ok(collection, current, target, params.angle_voting) {
                 break;
             }
@@ -218,10 +290,7 @@ pub fn vote(collection: &mut EdgePointCollection, map: &EdgeMap, params: &Params
             current = target;
 
             // Retour vers l'intérieur.
-            let target = match before[current as usize] {
-                Some(t) => t,
-                None => break,
-            };
+            let target = before[current as usize]?;
             if !angle_ok(collection, current, target, params.angle_voting) {
                 break;
             }
@@ -235,27 +304,45 @@ pub fn vote(collection: &mut EdgePointCollection, map: &EdgeMap, params: &Params
             chosen = Some(current);
         }
 
-        if let Some(chosen_id) = chosen {
+        chosen.map(|chosen_id| (chosen_id, total))
+    };
+
+    let votes_per_point: Vec<Option<(EdgeId, f32)>> = {
+        #[cfg(feature = "parallel")]
+        if parallel {
+            use rayon::prelude::*;
+            (0..n).into_par_iter().map(vote_for_point).collect()
+        } else {
+            (0..n).map(vote_for_point).collect()
+        }
+        #[cfg(not(feature = "parallel"))]
+        {
+            (0..n).map(vote_for_point).collect()
+        }
+    };
+
+    // Réduction séquentielle dans l'ordre exact 0..n : préserve l'ordre de `voters`,
+    // l'accumulation flottante de `flow_length` et l'ordre des `seeds`.
+    let mut voters = vec![Vec::<EdgeId>::new(); n];
+    let mut seeds = Vec::new();
+    for (id, vote_opt) in votes_per_point.into_iter().enumerate() {
+        if let Some((chosen_id, total)) = vote_opt {
             let index = chosen_id as usize;
             voters[index].push(id as EdgeId);
-            let count = voters[index].len() as f32;
+            let count = voters[index].len();
             let point = collection.get_mut(chosen_id);
-            point.flow_length = (point.flow_length * (count - 1.0) + total) / count;
-            point.votes = count as u32;
-            if count >= params.min_votes_to_select_candidate as f32 {
-                seeds.push(chosen_id);
+            point.flow_length = (point.flow_length * (count - 1) as f32 + total) / count as f32;
+            if count >= params.min_votes_to_select_candidate {
+                if point.votes == 0 {
+                    seeds.push(chosen_id);
+                }
+                point.votes = count as u32;
             }
         }
     }
 
-    // Ordre déterministe : votes décroissants, puis identifiant croissant (ADR-0005).
-    seeds.sort_by(|&a, &b| {
-        collection
-            .get(b)
-            .votes
-            .cmp(&collection.get(a).votes)
-            .then(a.cmp(&b))
-    });
+    // Ordre déterministe : votes décroissants, en préservant l'ordre de parcours en cas d'égalité.
+    seeds.sort_by_key(|&a| std::cmp::Reverse(collection.get(a).votes));
 
     VoteResult {
         seeds,
@@ -295,7 +382,7 @@ mod tests {
                     .min_by(|(_, a), (_, b)| (r - **a).abs().total_cmp(&(r - **b).abs()))
                     .unwrap()
                     .0;
-                let sign = if ring % 2 == 0 { 1.0 } else { -1.0 };
+                let sign = if (5 - ring) % 2 == 0 { 1.0 } else { -1.0 };
                 let i = y as usize * width as usize + x as usize;
                 dx[i] = sign * 255.0 * rx / r;
                 dy[i] = sign * 255.0 * ry / r;
@@ -364,5 +451,25 @@ mod tests {
         let mut collection = EdgePointCollection::from_points(8, 8, Vec::new());
         let result = vote(&mut collection, &map, &Params::default());
         assert!(result.seeds.is_empty());
+    }
+
+    #[test]
+    fn seeds_are_deduplicated_and_partial_chains_rejected() {
+        let (mut collection, map) = concentric();
+        let result = vote(&mut collection, &map, &Params::default());
+        let mut unique = result.seeds.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(unique.len(), result.seeds.len(), "seeds dupliqués");
+
+        // Avec n_crowns = 4 sur une cible à 3 couronnes (6 anneaux), aucune
+        // chaîne complète de 7 sauts n'existe : aucun vote ne doit être émis.
+        let params4 = Params {
+            n_crowns: 4,
+            ..Params::default()
+        };
+        let (mut col4, map4) = concentric();
+        let res4 = vote(&mut col4, &map4, &params4);
+        assert!(res4.seeds.is_empty(), "chaînes partielles acceptées à tort");
     }
 }

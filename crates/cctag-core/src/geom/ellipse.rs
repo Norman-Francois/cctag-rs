@@ -1,8 +1,25 @@
-//! Ellipse : paramètres géométriques comme source de vérité (ADR-0007).
+//! Représentation géométrique des ellipses (`a >= b > 0`, `angle ∈ (-π/2, π/2]`, ADR-0007).
+//!
+//! Contrairement à l'implémentation C++ qui stocke simultanément les paramètres et la matrice
+//! conique (en utilisant souvent l'axe `y` comme axe majeur `b >= a`), `cctag-core` stocke
+//! uniquement `(center, a, b, angle)` comme source de vérité et calcule la conique à la demande.
+//!
+//! # Exemple
+//!
+//! ```rust
+//! use cctag_core::{Ellipse, Point2};
+//!
+//! // Même si l'utilisateur passe a < b, Ellipse::new normalise a >= b et décale l'angle de π/2.
+//! let e = Ellipse::new(Point2::new(100.0, 200.0), 10.0, 25.0, 0.0)?;
+//! assert_eq!(e.a, 25.0);
+//! assert_eq!(e.b, 10.0);
+//! assert!(e.is_in_ellipse(Point2::new(100.0, 220.0)));
+//! # Ok::<(), cctag_core::CctagError>(())
+//! ```
 
 use std::f32::consts::{FRAC_PI_2, PI};
 
-use nalgebra::{Matrix2, Matrix3, SymmetricEigen};
+use nalgebra::Matrix3;
 use serde::Serialize;
 
 use super::Point2;
@@ -91,33 +108,55 @@ impl Ellipse {
     }
 
     /// Construit une ellipse à partir d'une conique 3x3 symétrique.
+    ///
+    /// Port exact de `Ellipse::computeParameters` (`Ellipse.cpp:103-156`),
+    /// invariant au facteur d'échelle et au signe de la matrice conique.
     pub fn from_conic(c: &Matrix3<f32>) -> Result<Self> {
-        let (c11, c12, c13) = (c[(0, 0)], c[(0, 1)], c[(0, 2)]);
-        let (_, c22, c23) = (c[(1, 0)], c[(1, 1)], c[(1, 2)]);
-        let denom = c11 * c22 - c12 * c12;
-        if denom.abs() < EPS {
+        let par0 = c[(0, 0)];
+        let par1 = 2.0 * c[(0, 1)];
+        let par2 = c[(1, 1)];
+        let par3 = 2.0 * c[(0, 2)];
+        let par4 = 2.0 * c[(1, 2)];
+        let par5 = c[(2, 2)];
+
+        let thetarad = 0.5 * par1.atan2(par0 - par2);
+        let cost = thetarad.cos();
+        let sint = thetarad.sin();
+        let sin_squared = sint * sint;
+        let cos_squared = cost * cost;
+        let cos_sin = sint * cost;
+
+        let ao = par5;
+        let au = par3 * cost + par4 * sint;
+        let av = -par3 * sint + par4 * cost;
+        let auu = par0 * cos_squared + par2 * sin_squared + par1 * cos_sin;
+        let avv = par0 * sin_squared + par2 * cos_squared - par1 * cos_sin;
+
+        if auu == 0.0 || avv == 0.0 || !auu.is_finite() || !avv.is_finite() {
             return Err(CctagError::EllipseFitting("conique dégénérée".into()));
         }
-        let cx = (c12 * c23 - c13 * c22) / denom;
-        let cy = (c12 * c13 - c23 * c11) / denom;
+
+        let tu_centre = -au / (2.0 * auu);
+        let tv_centre = -av / (2.0 * avv);
+        let w_centre = ao - auu * tu_centre * tu_centre - avv * tv_centre * tv_centre;
+
+        let cx = tu_centre * cost - tv_centre * sint;
+        let cy = tu_centre * sint + tv_centre * cost;
         if !cx.is_finite() || !cy.is_finite() || cx.abs() > 1e6 || cy.abs() > 1e6 {
             return Err(CctagError::EllipseFitting("centre hors limites".into()));
         }
 
-        let eigen = SymmetricEigen::new(Matrix2::new(c11, c12, c12, c22));
-        let l1 = eigen.eigenvalues[0];
-        let l2 = eigen.eigenvalues[1];
-        if l1 <= EPS || l2 <= EPS {
+        let ru = -w_centre / auu;
+        let rv = -w_centre / avv;
+        if !ru.is_finite() || !rv.is_finite() || ru <= 0.0 || rv <= 0.0 {
             return Err(CctagError::EllipseFitting(
                 "conique non définie positive".into(),
             ));
         }
-        let a = 1.0 / l1.sqrt();
-        let b = 1.0 / l2.sqrt();
-        let v = eigen.eigenvectors.column(0);
-        let angle = v[1].atan2(v[0]);
 
-        Self::new(Point2::new(cx, cy), a, b, angle)
+        let a = ru.sqrt();
+        let b = rv.sqrt();
+        Self::new(Point2::new(cx, cy), a, b, thetarad)
     }
 
     /// Rayon de l'ellipse dans la direction globale `theta`.
@@ -135,6 +174,53 @@ impl Ellipse {
         let d = p - self.center;
         let r = d.norm();
         r - self.radius_in_direction(d.angle())
+    }
+
+    /// Périmètre rastérisé (`rasterizeEllipsePerimeter`, `EllipseFromPoints.cpp:233`).
+    pub fn rasterize_perimeter(&self) -> f32 {
+        let ca = self.angle.cos();
+        let sa = self.angle.sin();
+        let pt = |theta: f32| -> (i32, i32) {
+            let x = self.a * theta.cos();
+            let y = self.b * theta.sin();
+            (
+                (x * ca - y * sa + self.center.x).round() as i32,
+                (x * sa + y * ca + self.center.y).round() as i32,
+            )
+        };
+        let a1 = -self.b * sa - self.b * ca;
+        let b1 = -self.a * ca + self.a * sa;
+        let t11 = (-a1).atan2(b1);
+        let t12 = t11 + PI;
+        let a2 = -self.b * sa + self.b * ca;
+        let b2 = -self.a * ca - self.a * sa;
+        let t21 = (-a2).atan2(b2);
+        let t22 = t21 + PI;
+
+        let pt11 = pt(t11);
+        let pt12 = pt(t12);
+        let pt22 = pt(t22);
+        let diff1 = (pt22.0 - pt11.0).abs().max((pt22.1 - pt11.1).abs()) as f32;
+        let diff2 = (pt12.0 - pt22.0).abs().max((pt12.1 - pt22.1).abs()) as f32;
+        (diff1 + diff2) * 2.0
+    }
+
+    /// Test `isInEllipse` de CCTag (`p^T Q p * p^T Q center > 0`).
+    #[inline]
+    pub fn is_in_ellipse(&self, p: Point2) -> bool {
+        let c = self.conic();
+        let eval_row = |x: f32, y: f32| {
+            (
+                c[(0, 0)] * x + c[(0, 1)] * y + c[(0, 2)],
+                c[(1, 0)] * x + c[(1, 1)] * y + c[(1, 2)],
+                c[(2, 0)] * x + c[(2, 1)] * y + c[(2, 2)],
+            )
+        };
+        let (qx, qy, qw) = eval_row(p.x, p.y);
+        let s1 = p.x * qx + p.y * qy + qw;
+        let (cx, cy, cw) = eval_row(self.center.x, self.center.y);
+        let s2 = p.x * cx + p.y * cy + cw;
+        s1 * s2 > 0.0
     }
 
     /// Périmètre (approximation de Ramanujan, suffisante pour les tests de qualité).
@@ -253,5 +339,28 @@ mod tests {
     fn rejects_degenerate() {
         assert!(Ellipse::new(Point2::default(), 0.0, 1.0, 0.0).is_err());
         assert!(Ellipse::new(Point2::default(), f32::NAN, 1.0, 0.0).is_err());
+    }
+
+    #[test]
+    fn from_conic_is_scale_and_sign_invariant() {
+        let e = Ellipse::new(Point2::new(100.0, -45.0), 30.0, 14.0, 0.4).unwrap();
+        let c = e.conic();
+        for factor in [188.5f32, -0.025f32, 1e4f32] {
+            let scaled = c * factor;
+            let back = Ellipse::from_conic(&scaled).unwrap();
+            assert!((back.center.x - e.center.x).abs() < 1e-2);
+            assert!((back.center.y - e.center.y).abs() < 1e-2);
+            assert!((back.a - e.a).abs() < 1e-2);
+            assert!((back.b - e.b).abs() < 1e-2);
+        }
+    }
+
+    #[test]
+    fn is_in_ellipse_and_rasterize_perimeter() {
+        let e = Ellipse::new(Point2::new(50.0, 50.0), 20.0, 10.0, 0.0).unwrap();
+        assert!(e.is_in_ellipse(Point2::new(55.0, 52.0)));
+        assert!(!e.is_in_ellipse(Point2::new(75.0, 50.0)));
+        let p = e.rasterize_perimeter();
+        assert!((80.0..=110.0).contains(&p), "perimeter={p}");
     }
 }

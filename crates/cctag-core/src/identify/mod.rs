@@ -1,8 +1,9 @@
-//! S7 — Identification par rectification conique et signaux 1D (CCTag/CVPR 2016).
+//! S7 — Identification par rectification conique, coupes radiales et distance d'Orazio.
 //!
-//! Port de l'étape d'identification du C++ : sélection des coupes radiales,
-//! optimisation conjointe du centre imagé et de l'homographie, puis
-//! identification par distance d'Orazio et vote des coupes.
+//! 1. Sous-échantillonnage angulaire des [`OuterPoint`] (avec leurs vrais gradients Canny).
+//! 2. Affinement sous-pixel des bords externes et sélection des coupes radiales.
+//! 3. Optimisation conjointe du centre imagé et de l'homographie plan → image sur grille conditionnée.
+//! 4. Vote des coupes par distance d'Orazio asymétrique (`log-sum-exp`) et rétro-projection des `2N` ellipses.
 
 mod cut;
 mod optimize;
@@ -16,18 +17,20 @@ use crate::geom::{Ellipse, Point2};
 use crate::params::Params;
 use crate::{DetectedMarker, DetectionStatus, MarkerBank};
 
+pub use cut::OuterPoint;
+
 /// Données d'identification préparées en pleine résolution (S6).
 #[derive(Clone, Debug)]
 pub struct PreparedMarker {
     /// Ellipse externe ré-ajustée au niveau 0.
     pub ellipse: Ellipse,
+    /// Centre initial (`centerImg` du C++, sans le décalage `+0.5` de l'ellipse).
+    pub initial_center: Point2,
     /// Points de contour sur l'ellipse externe, en coordonnées image d'origine.
-    pub outer_points: Vec<Point2>,
+    pub outer_points: Vec<OuterPoint>,
     /// Qualité du candidat initial.
     pub quality: f32,
-    /// Facteur d'échelle entre le niveau de détection et l'image d'origine.
-    /// Utilisé par l'affinement sous-pixel du bord externe
-    /// (`3 * sqrt(2) * scale`).
+    /// Facteur d'échelle entre le niveau de détection et l'image d'origine (`2^level`).
     pub scale: f32,
 }
 
@@ -95,16 +98,20 @@ pub fn identify_prepared(
     }
 
     // C. Optimisation du centre imagé et de l'homographie.
-    let (center, homography, residual) =
-        optimize::refine_conic_family(&ellipse, &mut selected, image, params, ellipse.center)
-            .ok_or_else(|| CctagError::Identification("optimisation du centre échouée".into()))?;
+    let (center, homography, residual) = optimize::refine_conic_family(
+        &ellipse,
+        &mut selected,
+        image,
+        params,
+        prepared.initial_center,
+    )
+    .ok_or_else(|| CctagError::Identification("optimisation du centre échouée".into()))?;
 
-    // D. Distance d'Orazio : chaque coupe vote pour un ID, le gagnant est
-    // celui qui rassemble le plus de voix.
+    // D. Distance d'Orazio : chaque coupe vote pour un ID (0-based, comme CCTag::id()).
     let (index, score) = orazio::vote(&selected, bank, params, begin_sig)
         .ok_or_else(|| CctagError::Identification("aucun vote d'identification".into()))?;
     let id = if score > params.min_ident_proba {
-        Some(index + 1)
+        Some(index)
     } else {
         None
     };
@@ -152,7 +159,11 @@ mod tests {
     fn prepared_marker_keeps_scale() {
         let prepared = PreparedMarker {
             ellipse: Ellipse::circle(Point2::new(1.0, 1.0), 10.0).unwrap(),
-            outer_points: vec![Point2::new(11.0, 1.0)],
+            initial_center: Point2::new(1.0, 1.0),
+            outer_points: vec![OuterPoint {
+                pos: Point2::new(11.0, 1.0),
+                grad: Point2::new(1.0, 0.0),
+            }],
             quality: 0.5,
             scale: 2.0,
         };

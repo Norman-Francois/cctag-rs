@@ -9,9 +9,11 @@ fn benchmark_detect(c: &mut Criterion) {
         let color = if i % 2 == 0 { 255 } else { 0 };
         imageproc::drawing::draw_filled_circle_mut(&mut image, (128, 128), radius, Luma([color]));
     }
-    let mut params = cctag_core::Params::default();
-    params.number_of_multires_layers = 2;
-    params.number_of_processed_multires_layers = 2;
+    let params = cctag_core::Params {
+        number_of_multires_layers: 2,
+        number_of_processed_multires_layers: 2,
+        ..cctag_core::Params::default()
+    };
     c.bench_function("detect_256x256", |b| {
         b.iter(|| black_box(cctag_core::detect(black_box(&image), &params).unwrap()))
     });

@@ -11,6 +11,13 @@ use crate::params::Params;
 /// Nombre d'échantillons par coupe rectifiée (`_sampleCutLength`).
 pub(crate) const SIGNAL_LENGTH: usize = 100;
 
+/// Point du contour externe avec son gradient Canny.
+#[derive(Copy, Clone, Debug)]
+pub struct OuterPoint {
+    pub pos: Point2,
+    pub grad: Point2,
+}
+
 /// Coupe image de `start` (centre) vers `stop` (point du contour externe).
 #[derive(Clone, Debug)]
 pub(crate) struct ImageCut {
@@ -20,13 +27,19 @@ pub(crate) struct ImageCut {
     pub end_sig: f32,
     pub signal: Vec<f32>,
     pub out_of_bounds: bool,
-    /// Gradient unitaire reconstruit à partir de l'ellipse (le C++ le porte
-    /// directement sur ses `DirectedPoint2d`).
+    /// Gradient Canny `(dX, dY)` du point de contour.
     pub gradient: Option<Point2>,
 }
 
 impl ImageCut {
-    fn new(start: Point2, stop: Point2, begin_sig: f32, end_sig: f32, samples: usize) -> Self {
+    fn new(
+        start: Point2,
+        stop: Point2,
+        gradient: Option<Point2>,
+        begin_sig: f32,
+        end_sig: f32,
+        samples: usize,
+    ) -> Self {
         Self {
             start,
             stop,
@@ -34,27 +47,26 @@ impl ImageCut {
             end_sig,
             signal: vec![0.0; samples],
             out_of_bounds: false,
-            gradient: None,
+            gradient,
         }
     }
 }
 
-/// Interpolation bilinéaire. `min_coord` reproduit la différence entre
-/// `cutInterpolated` (bornes >= 1) et `extractSignalUsingHomography` (>= 0).
+/// Interpolation bilinéaire (`Identification.hpp:195-220`, division par 2 incluse).
 pub(crate) fn bilinear(image: &GrayImage, x: f32, y: f32, min_coord: f32) -> Option<f32> {
     let width = image.width() as f32;
     let height = image.height() as f32;
     if !(x >= min_coord && y >= min_coord && x < width - 1.0 && y < height - 1.0) {
         return None;
     }
-    let x0 = x.floor() as u32;
-    let y0 = y.floor() as u32;
+    let x0 = x as u32;
+    let y0 = y as u32;
     let at = |xx: u32, yy: u32| image.get_pixel(xx, yy).0[0] as f32;
     let fx = x - x0 as f32;
     let fy = y - y0 as f32;
     let top = at(x0, y0) * (1.0 - fx) + at(x0 + 1, y0) * fx;
     let bottom = at(x0, y0 + 1) * (1.0 - fx) + at(x0 + 1, y0 + 1) * fx;
-    Some(top * (1.0 - fy) + bottom * fy)
+    Some((top * (1.0 - fy) + bottom * fy) / 2.0)
 }
 
 /// `cutInterpolated` : échantillonnage dans le plan image (pas d'homographie).
@@ -100,17 +112,17 @@ fn cut_interpolated(cut: &mut ImageCut, image: &GrayImage) {
 
 /// `getSortedOuterPoints` : tri par angle puis sous-échantillonnage uniforme.
 pub(crate) fn sorted_outer_points(
-    points: &[Point2],
+    points: &[OuterPoint],
     center: Point2,
     requested: usize,
-) -> Vec<Point2> {
+) -> Vec<OuterPoint> {
     if points.is_empty() || requested == 0 {
         return Vec::new();
     }
     let mut angles: Vec<(f32, usize)> = points
         .iter()
         .enumerate()
-        .map(|(i, p)| ((*p - center).angle(), i))
+        .map(|(i, p)| ((p.pos - center).angle(), i))
         .collect();
     angles.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
 
@@ -136,42 +148,43 @@ pub(crate) fn sorted_outer_points(
     out
 }
 
-/// `pointOnEllipse` : projection radiale sur l'ellipse (direction globale).
+/// `pointOnEllipse` : projection sur l'ellipse (`EllipseFromPoints.cpp:29-49`).
 pub(crate) fn point_on_ellipse(ellipse: &Ellipse, p: Point2) -> Point2 {
-    let d = p - ellipse.center;
-    if d.norm_squared() <= f32::EPSILON {
-        return ellipse.center + Point2::new(ellipse.a, 0.0);
+    let x = p.x - ellipse.center.x;
+    let y = p.y - ellipse.center.y;
+    let ca = ellipse.angle.cos();
+    let sa = ellipse.angle.sin();
+    let tx = x * ca + y * sa;
+    let ty = -x * sa + y * ca;
+    let cs = ((tx * tx) / (ellipse.a * ellipse.a) + (ty * ty) / (ellipse.b * ellipse.b)).sqrt();
+    if !cs.is_finite() || cs <= f32::EPSILON {
+        return ellipse.center + Point2::new(ellipse.a * ca, ellipse.a * sa);
     }
-    let theta = d.angle();
-    let radius = ellipse.radius_in_direction(theta);
-    ellipse.center + Point2::new(theta.cos(), theta.sin()) * radius
-}
-
-/// Normale extérieure de la conique en un point du contour. Les points de
-/// contour du C++ portent un gradient normalisé ; ici on le reconstruit
-/// depuis l'ellipse (les positions seules sont disponibles).
-fn ellipse_normal(ellipse: &Ellipse, p: Point2) -> Option<Point2> {
-    let conic = ellipse.conic();
-    let gx = conic[(0, 0)] * p.x + conic[(0, 1)] * p.y + conic[(0, 2)];
-    let gy = conic[(1, 0)] * p.x + conic[(1, 1)] * p.y + conic[(1, 2)];
-    let norm = gx.hypot(gy);
-    if !norm.is_finite() || norm <= f32::EPSILON {
-        None
-    } else {
-        Some(Point2::new(gx / norm, gy / norm))
-    }
+    let ux = tx / cs;
+    let uy = ty / cs;
+    Point2::new(
+        ux * ca - uy * sa + ellipse.center.x,
+        ux * sa + uy * ca + ellipse.center.y,
+    )
 }
 
 /// `collectCuts` : signaux initiaux dans le plan image, utilisés pour la variance.
 pub(crate) fn collect_cuts(
     image: &GrayImage,
     center: Point2,
-    outer: &[Point2],
+    outer: &[OuterPoint],
     begin_sig: f32,
 ) -> Vec<ImageCut> {
     let mut cuts = Vec::with_capacity(outer.len());
     for &point in outer {
-        let mut cut = ImageCut::new(center, point, begin_sig, 1.0, SIGNAL_LENGTH);
+        let mut cut = ImageCut::new(
+            center,
+            point.pos,
+            Some(point.grad),
+            begin_sig,
+            1.0,
+            SIGNAL_LENGTH,
+        );
         cut_interpolated(&mut cut, image);
         if !cut.out_of_bounds {
             cuts.push(cut);
@@ -224,19 +237,26 @@ fn outer_edge_refinement(
     scale: f32,
     samples: usize,
 ) -> bool {
-    let grad = match cut.gradient {
+    let raw_grad = match cut.gradient {
         Some(g) => g,
         None => return false,
     };
-    if samples < 2 || !scale.is_finite() || scale <= 0.0 {
+    let g_norm = raw_grad.norm();
+    if samples < 2
+        || !scale.is_finite()
+        || scale <= 0.0
+        || !g_norm.is_finite()
+        || g_norm <= f32::EPSILON
+    {
         return false;
     }
+    let grad = Point2::new(raw_grad.x / g_norm, raw_grad.y / g_norm);
 
     let cut_length = 3.0 * 2.0_f32.sqrt() * scale;
     let half_width = cut_length / 2.0;
     let start = cut.stop - grad * half_width;
     let stop = cut.stop + grad * half_width;
-    let mut normal_cut = ImageCut::new(start, stop, 0.0, 1.0, samples);
+    let mut normal_cut = ImageCut::new(start, stop, cut.gradient, 0.0, 1.0, samples);
     cut_interpolated(&mut normal_cut, image);
     if normal_cut.out_of_bounds {
         return false;
@@ -286,7 +306,6 @@ pub(crate) fn select_cuts(
     let mut indices = Vec::with_capacity(cuts.len());
     for (i, cut) in cuts.iter_mut().enumerate() {
         cut.stop = point_on_ellipse(ellipse, cut.stop);
-        cut.gradient = ellipse_normal(ellipse, cut.stop);
         if outer_edge_refinement(
             cut,
             image,
@@ -326,19 +345,22 @@ mod tests {
     #[test]
     fn sorted_points_are_uniform_in_angle() {
         let center = Point2::new(0.0, 0.0);
-        let points: Vec<Point2> = (0..10)
+        let points: Vec<OuterPoint> = (0..10)
             .map(|i| {
                 let a = i as f32 * 0.1;
-                Point2::new(a.cos(), a.sin())
+                OuterPoint {
+                    pos: Point2::new(a.cos(), a.sin()),
+                    grad: Point2::new(a.cos(), a.sin()),
+                }
             })
             .collect();
         // pas = 10 / (5-1) = 2.5 -> indices 0, 2, 5, 7 puis sortie.
         let out = sorted_outer_points(&points, center, 5);
         assert_eq!(out.len(), 4);
-        assert_eq!(out[0], points[0]);
-        assert_eq!(out[1], points[2]);
-        assert_eq!(out[2], points[5]);
-        assert_eq!(out[3], points[7]);
+        assert_eq!(out[0].pos, points[0].pos);
+        assert_eq!(out[1].pos, points[2].pos);
+        assert_eq!(out[2].pos, points[5].pos);
+        assert_eq!(out[3].pos, points[7].pos);
     }
 
     #[test]

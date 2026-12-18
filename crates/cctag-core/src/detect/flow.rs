@@ -1,9 +1,9 @@
 //! S4 — Flow components : liage convexe, enfants, robustesse, ellipse externe.
 //!
-//! Les copies inutiles et les mutex globaux du C++ ne sont pas reproduits
-//! (voir ADR-0005, ADR-0010 et ADR-0013).
+//! Port fidèle de `Vote.cpp::edgeLinking*`, `Vote.cpp::childrenOf`,
+//! `EllipseGrowing.cpp` et `Detection.cpp`.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::f32::consts::{FRAC_PI_4, TAU};
 
 use crate::error::{CctagError, Result};
@@ -11,11 +11,10 @@ use crate::geom::{EdgeId, Ellipse, Point2};
 use crate::imaging::EdgePointCollection;
 use crate::params::Params;
 
-use super::fitting::{fit_circle, fit_ellipse, is_good_eg_points, median, robust_outlier_removal};
+use super::fitting::{
+    fit_circle, fit_ellipse, is_good_eg_points, median_ref, robust_outlier_removal_with_rng, Pcg32,
+};
 use super::vote::VoteResult;
-
-/// Tolérance radiale au carré (en pixels du niveau) pour `isInEllipse`.
-const RING_RADIAL_TOLERANCE_SQUARED: f32 = 400.0;
 
 /// Un composant de flux, candidat à être un marqueur.
 #[derive(Clone, Debug)]
@@ -35,7 +34,7 @@ pub struct Candidate {
     pub score: usize,
     /// Étiquette de segment partagé.
     pub label: Option<usize>,
-    /// Fraction du périmètre de l'ellipse couverte.
+    /// Fraction du périmètre rastérisé couverte.
     pub quality: f32,
     /// Points des `2N` anneaux concentriques, du plus interne au plus externe.
     pub rings: Vec<Vec<EdgeId>>,
@@ -47,99 +46,130 @@ fn position(collection: &EdgePointCollection, id: EdgeId) -> Point2 {
     Point2::new(p.x, p.y)
 }
 
-/// Liage convexe dans une direction (adapté de `edgeLinkingDir`).
+/// Liage convexe dans une direction (`Vote.cpp::edgeLinkingDir`).
 #[allow(clippy::too_many_arguments)]
 fn link_direction(
     collection: &EdgePointCollection,
-    processed: &mut [bool],
+    processed_in: &mut [bool],
+    local_processed: &mut HashSet<(i32, i32)>,
     seed: EdgeId,
     dir: i32,
     window: usize,
     average_vote_min: f32,
     voter_counts: &[usize],
-    segment: &mut Vec<EdgeId>,
+    segment: &mut VecDeque<EdgeId>,
 ) {
     const XOFF: [i32; 8] = [1, 1, 0, -1, -1, -1, 0, 1];
     const YOFF: [i32; 8] = [0, -1, -1, -1, 0, 1, 1, 1];
+    const MAX_LENGTH: usize = 100;
 
     let mut current = seed;
     let mut phi: VecDeque<f32> = VecDeque::with_capacity(window + 1);
     let mut average_vote = voter_counts[current as usize] as f32;
     let mut found = true;
     let mut iterations = 0usize;
+    let mut stop = 0i32;
 
-    while iterations < 100 && found && average_vote >= average_vote_min {
-        let p = collection.get(current);
-        let angle = p.gy.atan2(p.gx).rem_euclid(TAU);
+    while iterations < MAX_LENGTH && found && average_vote >= average_vote_min {
+        let p = *collection.get(current);
+        let angle = (p.gy.atan2(p.gx) + TAU).rem_euclid(TAU);
         phi.push_back(angle);
         if phi.len() > window {
             phi.pop_front();
         }
-        let shifting = ((angle + FRAC_PI_4) / TAU * 8.0).round() as i32 - 1;
+        let shifting = (((angle + FRAC_PI_4) / TAU) * 8.0).round() as i32 - 1;
 
-        let mut stop = 0i32;
-        for j in 0..8i32 {
-            let k = if dir == 1 {
-                (8 - shifting + j).rem_euclid(8) as usize
+        let mut j = 0i32;
+        stop = 0;
+        while stop == 0 {
+            if j >= 8 {
+                stop = -1; // EDGE_NOT_FOUND
             } else {
-                (shifting + j).rem_euclid(8) as usize
-            };
-            let sx = p.x as i32 + XOFF[k];
-            let sy = p.y as i32 + dir * YOFF[k];
-            if sx < 0 || sy < 0 || sx >= collection.width as i32 || sy >= collection.height as i32 {
-                continue;
-            }
-            let id = match collection.at(sx as u32, sy as u32) {
-                Some(id) => id,
-                None => continue,
-            };
-            if processed[id as usize] {
-                continue;
-            }
-            let delta = phi.back().copied().unwrap_or(0.0) - phi.front().copied().unwrap_or(0.0);
-            if phi.len() == window {
-                if dir as f32 * delta.sin() < 0.0 {
-                    stop = -2; // convexité perdue
-                }
-            } else {
-                let s = dir as f32 * delta.sin();
-                let c = delta.cos();
-                if (s < -0.707 && c > 0.0) || (s < 0.0 && c < 0.0) {
-                    stop = -2;
-                }
-            }
-            if stop == 0 {
-                processed[id as usize] = true;
-                current = id;
-                if dir > 0 {
-                    segment.push(id);
+                let k = if dir == 1 {
+                    (8 - shifting + j).rem_euclid(8) as usize
                 } else {
-                    segment.insert(0, id);
+                    (shifting + j).rem_euclid(8) as usize
+                };
+                let sx = p.x as i32 + XOFF[k];
+                let sy = p.y as i32 + dir * YOFF[k];
+                if sx >= 0
+                    && sx < collection.width as i32
+                    && sy >= 0
+                    && sy < collection.height as i32
+                {
+                    if let Some(nid) = collection.at(sx as u32, sy as u32) {
+                        if !local_processed.contains(&(sx, sy)) {
+                            let delta = phi.back().copied().unwrap_or(0.0)
+                                - phi.front().copied().unwrap_or(0.0);
+                            if phi.len() == window {
+                                if dir as f32 * delta.sin() < 0.0 {
+                                    stop = -2; // CONVEXITY_LOST
+                                }
+                            } else {
+                                let s = dir as f32 * delta.sin();
+                                let c = delta.cos();
+                                if (s < -0.707 && c > 0.0) || (s < 0.0 && c < 0.0) {
+                                    stop = -2;
+                                }
+                            }
+                            if stop == 0 {
+                                let cur_p = collection.get(current);
+                                local_processed.insert((cur_p.x as i32, cur_p.y as i32));
+                                current = nid;
+                                if dir > 0 {
+                                    segment.push_back(current);
+                                } else {
+                                    segment.push_front(current);
+                                }
+                                average_vote = (average_vote * segment.len() as f32
+                                    + voter_counts[current as usize] as f32)
+                                    / (segment.len() as f32 + 1.0);
+                                stop = 1;
+                            }
+                            let cur_p = collection.get(current);
+                            local_processed.insert((cur_p.x as i32, cur_p.y as i32));
+                        }
+                    }
                 }
-                average_vote = (average_vote * segment.len() as f32
-                    + voter_counts[id as usize] as f32)
-                    / (segment.len() as f32 + 1.0);
-                stop = 1;
             }
+            j += 1;
         }
         found = stop == 1;
         iterations += 1;
     }
+
+    if iterations == MAX_LENGTH || stop == -2 {
+        if segment.len() > window {
+            for &id in segment.iter().take(segment.len() - window) {
+                processed_in[id as usize] = true;
+            }
+        }
+    } else if stop == -1 {
+        for &id in segment.iter() {
+            processed_in[id as usize] = true;
+        }
+    }
 }
 
-/// Construit le segment convexe passant par un seed.
+/// Construit le segment convexe passant par un seed (`Vote.cpp::edgeLinking`).
 fn edge_linking(
     collection: &EdgePointCollection,
-    processed: &mut [bool],
+    processed_in: &mut [bool],
     seed: EdgeId,
     params: &Params,
     voter_counts: &[usize],
 ) -> Vec<EdgeId> {
-    let mut segment = vec![seed];
-    processed[seed as usize] = true;
+    let mut local_processed = HashSet::new();
+    let mut segment = VecDeque::new();
+    segment.push_back(seed);
+    processed_in[seed as usize] = true;
+    let sp = collection.get(seed);
+    local_processed.insert((sp.x as i32, sp.y as i32));
+
     link_direction(
         collection,
-        processed,
+        processed_in,
+        &mut local_processed,
         seed,
         1,
         params.window_size_on_inner_elliptic_segment,
@@ -149,7 +179,8 @@ fn edge_linking(
     );
     link_direction(
         collection,
-        processed,
+        processed_in,
+        &mut local_processed,
         seed,
         -1,
         params.window_size_on_inner_elliptic_segment,
@@ -157,30 +188,29 @@ fn edge_linking(
         voter_counts,
         &mut segment,
     );
-    segment
+    segment.into_iter().collect()
 }
 
-/// Récupère les points votants des points du segment (enfants).
+/// Récupère les points votants des points du segment dans l'ordre du C++ (`Vote.cpp::childrenOf`).
 fn children_of(segment: &[EdgeId], vote: &VoteResult) -> Vec<EdgeId> {
     let vote_max = segment
         .iter()
         .map(|&id| vote.voters[id as usize].len())
         .max()
-        .unwrap_or(0);
+        .unwrap_or(1)
+        .max(1);
     let threshold = vote_max / 14;
     let mut children = Vec::new();
     for &id in segment {
         let voters = &vote.voters[id as usize];
-        if voters.len() >= threshold {
+        if !voters.is_empty() && voters.len() >= threshold {
             children.extend_from_slice(voters);
         }
     }
-    children.sort_unstable();
-    children.dedup();
     children
 }
 
-fn hull(ellipse: &Ellipse, delta: f32) -> (Ellipse, Ellipse) {
+pub(crate) fn hull(ellipse: &Ellipse, delta: f32) -> (Ellipse, Ellipse) {
     let inner = Ellipse::new(
         ellipse.center,
         (ellipse.a - delta).max(0.001),
@@ -199,11 +229,12 @@ fn hull(ellipse: &Ellipse, delta: f32) -> (Ellipse, Ellipse) {
 }
 
 /// `isInHull` du C++ : le point doit être entre les deux coniques.
-fn is_in_hull(inner: &Ellipse, outer: &Ellipse, point: Point2) -> bool {
+#[inline]
+pub(crate) fn is_in_hull(inner: &Ellipse, outer: &Ellipse, point: Point2) -> bool {
     inner.conic_value(point) * outer.conic_value(point) < 0.0
 }
 
-/// Parcours en profondeur des points connectés dans le hull (ADR-0025).
+/// Parcours récursif/DFS des points connectés dans le hull (`EllipseGrowing.cpp::connectedPoint`).
 fn connected_points(
     collection: &EdgePointCollection,
     processed: &mut [u64],
@@ -261,13 +292,11 @@ fn grow_hull(
     let initial_len = points.len();
     for index in 0..initial_len {
         let id = points[index];
-        let p = collection.get(id);
         connected_points(collection, processed, mask, &inner, &outer, id, points);
-        let _ = p;
     }
 }
 
-/// Port de `ellipseGrowingInit` + `ellipseGrowing2`.
+/// Port exact de `ellipseGrowingInit` + `ellipseGrowing2` (`EllipseGrowing.cpp:301-509`).
 fn ellipse_growing(
     collection: &EdgePointCollection,
     filtered: &[EdgeId],
@@ -277,7 +306,7 @@ fn ellipse_growing(
     let mask = 1u64 << (run_id % 64);
     let good_init = is_good_eg_points(collection, filtered);
     let mut ellipse = if good_init {
-        fit_ellipse(collection, filtered).or_else(|_| fit_circle(collection, filtered))?
+        fit_ellipse(collection, filtered)?
     } else {
         fit_circle(collection, filtered)?
     };
@@ -288,25 +317,23 @@ fn ellipse_growing(
     }
 
     if !good_init {
-        let mut sets: Vec<Vec<EdgeId>> = vec![points.clone()];
-        let mut ellipses: Vec<Ellipse> = vec![ellipse];
-        let mut max_points = points.len();
+        let mut last_size = 0isize;
+        let mut new_size = points.len() as isize;
+        let mut max_points = new_size;
         let mut best_iteration = 0usize;
-        let mut previous_count = 0usize;
+        let mut sets: Vec<Vec<EdgeId>> = vec![points.clone()];
         let mut iteration = 1usize;
-        loop {
+
+        while new_size - last_size > 0 {
             let (inner, outer) = hull(&ellipse, params.ellipse_growing_elliptic_hull_width);
-            let local_count = points
+            last_size = points
                 .iter()
                 .filter(|&&id| {
                     let p = collection.get(id);
                     is_in_hull(&inner, &outer, Point2::new(p.x, p.y))
                 })
-                .count();
-            if local_count == previous_count {
-                break;
-            }
-            previous_count = local_count;
+                .count() as isize;
+
             grow_hull(
                 collection,
                 &mut points,
@@ -316,30 +343,35 @@ fn ellipse_growing(
                 &mut processed,
             );
             sets.push(points.clone());
-            ellipses.push(ellipse);
+
             ellipse = fit_circle(collection, &points)?;
             let (new_inner, new_outer) = hull(&ellipse, params.ellipse_growing_elliptic_hull_width);
-            let new_count = points
+            new_size = points
                 .iter()
                 .filter(|&&id| {
                     let p = collection.get(id);
                     is_in_hull(&new_inner, &new_outer, Point2::new(p.x, p.y))
                 })
-                .count();
-            if new_count > max_points {
-                max_points = new_count;
+                .count() as isize;
+            if new_size > max_points {
+                max_points = new_size;
                 best_iteration = iteration;
             }
             iteration += 1;
-            if iteration > 6 || new_count <= previous_count {
-                break;
-            }
         }
         points = sets[best_iteration].clone();
-        ellipse = ellipses[best_iteration];
+        for set in &sets {
+            for &id in set {
+                processed[id as usize] &= !mask;
+            }
+        }
+        for &id in &points {
+            processed[id as usize] |= mask;
+        }
     }
 
     let mut previous_len = 0usize;
+    let mut ellipse = fit_ellipse(collection, &points)?;
     while points.len() > previous_len {
         previous_len = points.len();
         grow_hull(
@@ -350,204 +382,190 @@ fn ellipse_growing(
             mask,
             &mut processed,
         );
-        ellipse = fit_ellipse(collection, &points).unwrap_or(ellipse);
+        ellipse = fit_ellipse(collection, &points)?;
     }
     Ok((points, ellipse))
 }
 
-/// Construit les `2N` anneaux de points en suivant les liens `before`/`after`
-/// depuis l'ellipse externe (port de `addCandidateFlowtoCCTag`).
-pub(crate) fn build_rings(
+/// Port exact de `addCandidateFlowtoCCTag` (`EllipseGrowing.cpp:79-202`).
+pub(crate) fn add_candidate_flow_to_cctag(
     collection: &EdgePointCollection,
     vote: &VoteResult,
-    candidate: &mut Candidate,
-    params: &Params,
-    strict: bool,
+    filtered: &[EdgeId],
+    outer_points: &[EdgeId],
+    outer_ellipse: &Ellipse,
+    rings: &mut Vec<Vec<EdgeId>>,
+    num_circles: usize,
 ) -> bool {
-    let circles = params.n_circles();
-    let mut rings: Vec<Vec<EdgeId>> = vec![Vec::new(); circles];
-    rings[circles - 1] = candidate.outer_points.clone();
-    if rings[circles - 1].is_empty() {
-        return false;
+    if rings.len() != num_circles {
+        rings.resize_with(num_circles, Vec::new);
     }
+    rings[num_circles - 1].extend_from_slice(outer_points);
 
     let mut processed_aux = vec![false; collection.len()];
-    let mut gradient_out = 0usize;
-    let mut gradient_checked = 0usize;
+    let mut n_grad_out = 0usize;
+    let mut n_added = 0usize;
 
-    for &outer_id in &candidate.outer_points {
-        let outer = *collection.get(outer_id);
-        let ax = outer.x - candidate.ellipse.center.x;
-        let ay = outer.y - candidate.ellipse.center.y;
-        let outer_side = ax * outer.x + ay * outer.y
-            - ax * candidate.ellipse.center.x
-            - ay * candidate.ellipse.center.y;
-        if outer_side <= 0.0 {
-            continue;
-        }
-        let mut current = outer_id;
-        let mut inward = true;
+    for &pid in filtered {
+        let outer = *collection.get(pid);
+        let la = outer.x - outer_ellipse.center.x;
+        let lb = outer.y - outer_ellipse.center.y;
+        let lc = -la * outer_ellipse.center.x - lb * outer_ellipse.center.y;
+        let s1 = la * outer.x + lb * outer.y + lc;
 
-        for j in 1..circles {
-            current = if inward {
-                match vote.before[current as usize] {
-                    Some(id) => id,
-                    None => {
-                        if strict {
-                            return false;
-                        }
-                        break;
-                    }
-                }
+        let mut current = pid;
+        let mut dir = -1i32;
+
+        for j in 1..num_circles {
+            let next = if dir == -1 {
+                vote.before[current as usize]
             } else {
-                match vote.after[current as usize] {
-                    Some(id) => id,
-                    None => {
-                        if strict {
-                            return false;
-                        }
-                        break;
-                    }
-                }
+                vote.after[current as usize]
             };
-            // Le C++ inverse `dir` après chaque pas.
-            let step_dir = if inward { -1.0f32 } else { 1.0f32 };
-            inward = !inward;
+            let Some(next_id) = next else {
+                rings.clear();
+                return false;
+            };
+            current = next_id;
 
-            let point = *collection.get(current);
             if !processed_aux[current as usize] {
                 processed_aux[current as usize] = true;
-                let position = Point2::new(point.x, point.y);
-                let side = ax * point.x + ay * point.y
-                    - ax * candidate.ellipse.center.x
-                    - ay * candidate.ellipse.center.y;
-                if side * outer_side <= 0.0
-                    || candidate.ellipse.polar_distance(position) > RING_RADIAL_TOLERANCE_SQUARED
-                {
-                    if strict {
-                        return false;
-                    }
-                    break;
-                }
-                if j >= circles.saturating_sub(2) && point.magnitude > 1e-3 {
-                    let to_center = candidate.ellipse.center - position;
-                    let norm = to_center.norm();
-                    if norm > 1e-3 {
-                        let alignment = (point.gx * to_center.x + point.gy * to_center.y)
-                            / (point.magnitude * norm);
-                        gradient_checked += 1;
-                        // Exact C++ : `-dir * dot < -0.5`.
-                        if -step_dir * alignment < -0.5 {
-                            gradient_out += 1;
+                let point = *collection.get(current);
+                let norm_grad = point.magnitude;
+                let to_center = outer_ellipse.center - Point2::new(point.x, point.y);
+                let dist_center = to_center.norm();
+                let s2 = la * point.x + lb * point.y + lc;
+
+                if outer_ellipse.is_in_ellipse(Point2::new(point.x, point.y)) && (s1 * s2 > 0.0) {
+                    if j >= num_circles.saturating_sub(2) && norm_grad > 0.0 && dist_center > 0.0 {
+                        let dot = (point.gx * to_center.x + point.gy * to_center.y)
+                            / (norm_grad * dist_center);
+                        if (-dir as f32) * dot < -0.5 {
+                            n_grad_out += 1;
                         }
                     }
+                    rings[num_circles - j - 1].push(current);
+                    if j >= num_circles.saturating_sub(2) {
+                        n_added += 1;
+                    }
+                } else {
+                    rings.clear();
+                    return false;
                 }
             }
-            rings[circles - j - 1].push(current);
+            dir = -dir;
         }
     }
-    if strict && gradient_checked > 0 && gradient_out * 2 > gradient_checked {
+
+    if n_added > 0 && (n_grad_out as f32 / n_added as f32) > 0.5 {
+        rings.clear();
         return false;
     }
-    let nonempty = rings.iter().filter(|ring| !ring.is_empty()).count();
-    if strict {
-        if nonempty != circles {
-            return false;
-        }
-    } else if nonempty < 2 {
-        return false;
-    }
-    candidate.rings = rings.into_iter().filter(|ring| !ring.is_empty()).collect();
     true
 }
 
-/// Construit les candidats à partir des seeds du vote.
-pub fn build_candidates(
+/// Construit les candidats des boucles 1 et 2 (`Detection.cpp:68-266, 596-655`).
+pub fn build_candidates_with_rng(
     collection: &mut EdgePointCollection,
     vote: &VoteResult,
     params: &Params,
-    scale: f32,
+    rng: &mut Pcg32,
 ) -> Result<Vec<Candidate>> {
+    if vote.seeds.is_empty() {
+        return Err(CctagError::Identification("aucun seed".into()));
+    }
     let n = collection.len();
     let voter_counts: Vec<usize> = vote.voters.iter().map(Vec::len).collect();
-    let mut processed = vec![false; n];
+    let mut processed_in = vec![false; n];
+
+    let max_seeds = (collection.height as usize / 2).max(params.maximum_nb_seeds);
+    let n_seeds = vote.seeds.len().min(max_seeds);
 
     let mut first_pass: Vec<(f32, EdgeId, Vec<EdgeId>)> = Vec::new();
-    for &seed in &vote.seeds {
-        let index = seed as usize;
-        if processed[index] {
+    for &seed in &vote.seeds[..n_seeds] {
+        if processed_in[seed as usize] {
             continue;
         }
-        let segment = edge_linking(collection, &mut processed, seed, params, &voter_counts);
-        if segment.len() < params.min_points_segment_candidate {
-            continue;
-        }
-        let received: f32 = segment
+        let segment = edge_linking(collection, &mut processed_in, seed, params, &voter_counts);
+        let received: i32 = segment
             .iter()
-            .map(|&id| voter_counts[id as usize] as f32)
+            .map(|&id| voter_counts[id as usize] as i32)
             .sum();
         let voted = segment
             .iter()
             .filter(|&&id| voter_counts[id as usize] > 0)
-            .count() as f32;
-        let average = if voted > 0.0 {
-            received * received / voted
+            .count();
+        let average = if voted > 0 {
+            (received * received) as f32 / voted as f32
         } else {
             0.0
         };
-        first_pass.push((average, seed, segment));
+        // Insertion triée décroissante (`std::lower_bound(..., c1 > c2)` de `Detection.cpp:107`).
+        let pos = first_pass
+            .iter()
+            .position(|entry| average >= entry.0)
+            .unwrap_or(first_pass.len());
+        first_pass.insert(pos, (average, seed, segment));
     }
-    // Ordre déterministe (ADR-0005).
-    first_pass.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
     first_pass.truncate(params.maximum_nb_candidates_loop_two);
 
     let mut candidates = Vec::new();
+    let mut n_segment_out = vec![-1isize; n];
     let mut next_label = 0usize;
-    for (_, seed, segment) in first_pass {
+
+    for (run_id, (_, seed, segment)) in first_pass.into_iter().enumerate() {
         let children = children_of(&segment, vote);
         if children.len() < params.min_points_segment_candidate {
             continue;
         }
-        let (filtered, _) = robust_outlier_removal(
+        let score = children.len();
+        let (filtered, _) = robust_outlier_removal_with_rng(
             collection,
             &children,
             params.thresh_robust_estimation_of_outer_ellipse,
             true,
             Params::OUTLIER_MAX_ITERATIONS,
-            params.seed,
+            rng,
         );
         if filtered.len() < 5 {
             continue;
         }
 
-        let (outer_points, mut ellipse) =
-            match ellipse_growing(collection, &filtered, params, next_label) {
-                Ok(result) => result,
-                Err(_) => continue,
-            };
-        // Ajustement final sur l'ellipse growing (C++ `ellipseFitting`).
-        if let Ok(e) = fit_ellipse(collection, &outer_points) {
-            ellipse = e;
+        let common = filtered
+            .iter()
+            .map(|&id| n_segment_out[id as usize])
+            .find(|&lbl| lbl != -1);
+        let label = match common {
+            Some(lbl) => lbl as usize,
+            None => {
+                let lbl = next_label;
+                next_label += 1;
+                lbl
+            }
+        };
+        for &id in &filtered {
+            n_segment_out[id as usize] = label as isize;
         }
 
-        let distances: Vec<f32> = outer_points
+        let (outer_points, ellipse) = match ellipse_growing(collection, &filtered, params, run_id) {
+            Ok(result) => result,
+            Err(_) => continue,
+        };
+
+        let mut distances: Vec<f32> = outer_points
             .iter()
             .map(|&id| ellipse.polar_distance(position(collection, id)))
             .collect();
-        let sm_final = median(&distances);
+        let sm_final = median_ref(&mut distances);
         if sm_final > params.thr_median_distance_ellipse {
             continue;
         }
-        let perimeter = ellipse.perimeter();
+        let perimeter = ellipse.rasterize_perimeter();
         if perimeter <= 0.0 {
             continue;
         }
         let quality = outer_points.len() as f32 / perimeter;
-        let real_size = quality * perimeter * scale;
-        if quality <= 0.0
-            || quality > 1.1
-            || Params::rejects_for_insufficient_outer_points(quality, real_size)
-        {
+        if quality > 1.1 {
             continue;
         }
         let ratio = ellipse.a / ellipse.b;
@@ -555,29 +573,33 @@ pub fn build_candidates(
             continue;
         }
 
-        let score = children.len();
-        let mut candidate = Candidate {
+        candidates.push(Candidate {
             seed,
             segment,
             children,
             filtered,
-            outer_points: outer_points.clone(),
+            outer_points,
             ellipse,
             score,
-            label: Some(next_label),
+            label: Some(label),
             quality,
             rings: Vec::new(),
-        };
-        if !build_rings(collection, vote, &mut candidate, params, true)
-            && !build_rings(collection, vote, &mut candidate, params, false)
-        {
-            continue;
-        }
-        candidates.push(candidate);
-        next_label += 1;
+        });
     }
+
     if candidates.is_empty() {
         return Err(CctagError::Identification("aucun candidat valide".into()));
     }
     Ok(candidates)
+}
+
+/// Construit les candidats avec un RNG initialisé par `params.seed`.
+pub fn build_candidates(
+    collection: &mut EdgePointCollection,
+    vote: &VoteResult,
+    params: &Params,
+    _scale: f32,
+) -> Result<Vec<Candidate>> {
+    let mut rng = Pcg32::new(params.seed);
+    build_candidates_with_rng(collection, vote, params, &mut rng)
 }

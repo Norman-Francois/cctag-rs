@@ -3,14 +3,16 @@
 use super::canny::EdgeMap;
 use crate::geom::{EdgeId, EdgePoint};
 
+const EMPTY_CELL: u32 = u32::MAX;
+
 /// Points de contour stockés dans un `Vec` contigu, adressés par `EdgeId`.
 #[derive(Clone, Debug)]
 pub struct EdgePointCollection {
     pub width: u32,
     pub height: u32,
     pub points: Vec<EdgePoint>,
-    /// Grille image → identifiant, pour un accès O(1).
-    grid: Vec<Option<EdgeId>>,
+    /// Grille image → identifiant (`EMPTY_CELL` si vide), pour un accès O(1) compact (4 o/px).
+    grid: Vec<u32>,
 }
 
 impl EdgePointCollection {
@@ -18,7 +20,7 @@ impl EdgePointCollection {
     /// Les points sont ajoutés dans l'ordre de lecture, donc de façon déterministe.
     pub fn from_edge_map(map: &EdgeMap, max_edges: u32) -> Self {
         let n = map.width as usize * map.height as usize;
-        let mut grid = vec![None; n];
+        let mut grid = vec![EMPTY_CELL; n];
         let mut points = Vec::new();
         let _ = max_edges; // limite mémoire du C++, pas une limite de lecture.
         for y in 0..map.height {
@@ -29,7 +31,7 @@ impl EdgePointCollection {
                 }
                 let id = points.len() as EdgeId;
                 points.push(EdgePoint::new(x as f32, y as f32, map.dx[i], map.dy[i]));
-                grid[i] = Some(id);
+                grid[i] = id;
             }
         }
         Self {
@@ -42,12 +44,12 @@ impl EdgePointCollection {
 
     /// Construit une collection à partir de points déjà calculés (utile pour les tests).
     pub fn from_points(width: u32, height: u32, points: Vec<EdgePoint>) -> Self {
-        let mut grid = vec![None; width as usize * height as usize];
+        let mut grid = vec![EMPTY_CELL; width as usize * height as usize];
         for (i, p) in points.iter().enumerate() {
             let x = p.x.round().max(0.0) as u32;
             let y = p.y.round().max(0.0) as u32;
             if x < width && y < height {
-                grid[y as usize * width as usize + x as usize] = Some(i as EdgeId);
+                grid[y as usize * width as usize + x as usize] = i as EdgeId;
             }
         }
         Self {
@@ -74,7 +76,8 @@ impl EdgePointCollection {
         if x >= self.width || y >= self.height {
             return None;
         }
-        self.grid[y as usize * self.width as usize + x as usize]
+        let v = self.grid[y as usize * self.width as usize + x as usize];
+        (v != EMPTY_CELL).then_some(v)
     }
 
     #[inline]
