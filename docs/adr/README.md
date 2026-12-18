@@ -14,20 +14,27 @@
 | [0010](0010-collection-indexee.md) | Collection de points indexée au lieu de pointeurs nus | Accepté |
 | [0011](0011-pas-de-gpu-v1.md) | Pas de GPU en v1, architecture découplée | Accepté |
 | [0012](0012-strategie-tests.md) | Tests synthétiques + oracle C++ hors production | Accepté |
-| [0013](0013-ecarts-assumes.md) | Écarts assumés (fitting, identification, polarité) | Accepté |
+| [0013](0013-ecarts-assumes.md) | Écarts assumés (fitting, identification, polarité) | Remplacé (0016, 0029, 0031, 0032) |
 | [0014](0014-canny-exact.md) | Canny exact 9x9 (remplace 0006) | Accepté |
 | [0015](0015-oracle-harness.md) | Banc de comparaison piloté par l'oracle | Accepté |
 | [0016](0016-vote-exact.md) | Vote fidèle (remplace l'approximation 0013) | Accepté |
 | [0017](0017-lmeds-deterministe.md) | LMeDs déterministe pour outliers | Accepté |
-| [0018](0018-circle-growing-fallback.md) | Secours de croissance circulaire | Accepté |
+| [0018](0018-circle-growing-fallback.md) | Secours de croissance circulaire | Remplacé (0032) |
 | [0019](0019-homographie-exacte.md) | Homographie exacte pour les coupes | Accepté |
 | [0020](0020-dedup-isoident.md) | Déduplication par recouvrement | Accepté |
 | [0021](0021-edge-points-no-truncation.md) | Pas de troncature des points de contour | Accepté |
 | [0022](0022-grid-search-no-lm.md) | Grille CCTag réelle, pas de LM | Accepté |
-| [0023](0023-orazio-probabiliste.md) | Décision Orazio probabiliste | Accepté |
+| [0023](0023-orazio-probabiliste.md) | Décision Orazio probabiliste | Remplacé (0029) |
 | [0024](0024-cli-reliable-only.md) | CLI fiable par défaut | Accepté |
 | [0025](0025-ellipse-growing-strict.md) | Ellipse growing strict | Accepté |
 | [0026](0026-assembly-strict.md) | Assemblage et anneaux stricts | Accepté |
 | [0027](0027-golden-officiel.md) | Fixtures officielles versionnées | Accepté |
-| [0028](0028-strict-first-ring-fallback.md) | Anneaux stricts puis repli numérique | Accepté |
+| [0028](0028-strict-first-ring-fallback.md) | Anneaux stricts puis repli numérique | Remplacé (0032) |
 | [0029](0029-identification-exacte.md) | Identification exacte (remplace 0023) | Accepté |
+| [0030](0030-conique-normalisee.md) | Normalisation conique complète dans `Ellipse::from_conic` | Accepté |
+| [0031](0031-fitzgibbon-et-pcg32.md) | Ajustement direct de Fitzgibbon et PRNG `Pcg32` local | Accepté |
+| [0032](0032-parite-vote-flow-dedup.md) | Parité exacte vote, flow components, assemblage et déduplication | Accepté |
+| [0033](0033-convention-id-zero-based.md) | Convention d'identifiants 0-based pour `DetectedMarker::id` | Accepté |
+| [0034](0034-validation-etape-par-etape.md) | Harnais oracle C++ autonome et validation étape par étape | Accepté |
+| [0035](0035-origine-pixel-coherente-l0.md) | Origine pixel cohérente au niveau 0 (suppression du `+0.5` à `L=0`) | Accepté |
+| [0036](0036-parallelisme-cpu-rayon.md) | Parallélisme CPU déterministe (`rayon`) et maîtrise mémoire 24 MP | Accepté |
