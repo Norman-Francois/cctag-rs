@@ -121,12 +121,14 @@ En-tête généré : `image,id,status,x,y,a_outer,b_outer,angle_rad,quality,pyra
 ### Générer des mires imprimables (SVG en millimètres ou PNG)
 
 ```bash
-# Les 32 cibles SVG 3 couronnes (rayon 50 mm, marge 15 mm)
-./target/release/cctag generate --n-crowns 3 --ids all --format svg --radius-mm 50 --margin-mm 15 --out ./cibles_svg
+# Les 32 cibles SVG 3 couronnes (rayon 50 mm, marge 15 mm) avec croix grise centrale
+./target/release/cctag generate --n-crowns 3 --ids all --format svg --radius-mm 50 --margin-mm 15 --add-cross --out ./cibles_svg
 
 # Sous-ensemble en PNG haute définition (512×512 px)
 ./target/release/cctag generate -n 3 --ids 0..=5 --format png --size-px 512 --out ./cibles_png
 ```
+
+Options disponibles pour `cctag generate` : `--n-crowns` (`3` ou `4`), `--ids` (`all`, `0,5,12` ou `0..=5`), `--format` (`svg` ou `png`), `--radius-mm` / `--margin-mm` / `--no-label` (SVG), `--size-px` / `--margin-ratio` (PNG), `--add-cross` (ajoute une petite croix grise centrée dans le disque blanc, équivalent à `--addCross` d'`alicevision/CCTag`, sans perturber la détection) et `--out`.
 
 ### Utiliser une banque personnalisée
 

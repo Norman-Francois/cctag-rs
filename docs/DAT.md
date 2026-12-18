@@ -1,6 +1,6 @@
 # DAT — Document d'Architecture Technique
 
-**Projet** : CCTag Rust · **Version** : 0.4 · **Date** : 2026-12-18
+**Projet** : CCTag Rust · **Version** : 0.5 · **Date** : 2026-12-18
 
 ## 1. Objet et périmètre
 
@@ -10,8 +10,7 @@ données du pipeline de détection S1–S7, les structures de données, la strat
 la validation étape par étape à ≥ 99,9 %. Les décisions ponctuelles sont détaillées dans les
 [ADR](adr/README.md).
 
-**Hors périmètre v1** : bindings Python/R (l'API est conçue pour les accueillir), support
-CUDA/GPU, lecture vidéo temps réel.
+**Hors périmètre v1** : support CUDA/GPU, lecture vidéo temps réel (les bindings Python `cctag-py` / `cctag-rs` sont désormais fournis séparément hors workspace Cargo par défaut, cf. ADR-0038).
 
 ## 2. Contexte
 
@@ -56,8 +55,9 @@ image grise
 |-------|------|----------------------|
 | `cctag-core` | bibliothèque : types, paramètres, banque, générateur, pipeline S1–S7 | `image`, `nalgebra`, `thiserror`, `serde`, `rayon` (optionnel) ; feature `overlay` sans dépendance |
 | `cctag-cli` | binaire : E/S image/batch, génération mires, JSON/CSV/overlay/stats | `cctag-core` (`overlay`), `clap`, `rayon`, `serde`, `serde_json` |
+| `cctag-py` *(exclu du workspace par défaut)* | bindings Python `cctag` (PyO3 + `rust-numpy`, `abi3-py39`) | `cctag-core` (`parallel`, `overlay`), `pyo3`, `numpy`, `image` |
 
-Dépendances inter-crates : `cctag-cli → cctag-core` uniquement. Le core ne connaît pas la CLI.
+Dépendances inter-crates : `cctag-cli → cctag-core` et `cctag-py → cctag-core`. Le core ne connaît ni la CLI ni Python.
 
 ## 5. Architecture en couches
 
@@ -107,13 +107,25 @@ pub fn detect_raw_gray(data: &[u8], width: u32, height: u32, stride: usize, para
     -> Result<Vec<DetectedMarker>>;
 pub fn detect_raw_rgb(data: &[u8], width: u32, height: u32, params: &Params)
     -> Result<Vec<DetectedMarker>>;
+pub fn detect_raw_bgr(data: &[u8], width: u32, height: u32, params: &Params)
+    -> Result<Vec<DetectedMarker>>;
+pub fn detect_raw_rgba(data: &[u8], width: u32, height: u32, params: &Params)
+    -> Result<Vec<DetectedMarker>>;
+pub fn detect_raw_bgra(data: &[u8], width: u32, height: u32, params: &Params)
+    -> Result<Vec<DetectedMarker>>;
+pub fn color_buffer_to_gray(data: &[u8], width: u32, height: u32, channels: usize, bgr: bool)
+    -> Result<GrayImage>;
 pub fn detect_batch(images: &[&GrayImage], params: &Params)
     -> Result<Vec<Result<Vec<DetectedMarker>>>>;
 pub fn detect_batch_with_bank(images: &[&GrayImage], params: &Params, bank: &MarkerBank)
     -> Result<Vec<Result<Vec<DetectedMarker>>>>;
 pub fn render_marker_gray(id: usize, n_crowns: usize, size_px: u32, margin_ratio: f32)
     -> Result<GrayImage>;
+pub fn render_marker_gray_with_cross(id: usize, n_crowns: usize, size_px: u32, margin_ratio: f32, add_cross: bool)
+    -> Result<GrayImage>;
 pub fn render_marker_svg(id: usize, n_crowns: usize, outer_radius_mm: f32, margin_mm: f32, show_id_label: bool)
+    -> Result<String>;
+pub fn render_marker_svg_with_cross(id: usize, n_crowns: usize, outer_radius_mm: f32, margin_mm: f32, show_id_label: bool, add_cross: bool)
     -> Result<String>;
 ```
 
@@ -160,10 +172,9 @@ sans modifier le core.
 
 ## 10. Évolutions futures
 
-1. `cctag-ffi` : API C abstraite → PyO3/maturin (Python) et extendr (R).
+1. Bindings `cctag-ffi` (C) / `extendr` (R), en complément du binding Python `cctag-py` (ADR-0038).
 2. Paramètres de détection exposés via `serde` (CLI → fichier de config).
 3. Backend GPU optionnel, branché derrière le module `image/` sans toucher au pipeline.
-4. Générateur de marqueurs (impression) réutilisant la banque.
 
 ## 11. Feuille de route de fidélisation
 
@@ -184,6 +195,7 @@ sans modifier le core.
 - Index des décisions d'architecture : [docs/adr/README.md](adr/README.md).
 - Documentation utilisateur & CLI : [docs/GUIDE_UTILISATEUR.md](GUIDE_UTILISATEUR.md).
 - Guide développeur Rust : [docs/GUIDE_API_RUST.md](GUIDE_API_RUST.md).
+- Guide développeur Python : [docs/GUIDE_API_PYTHON.md](GUIDE_API_PYTHON.md).
 - Référence des 33 paramètres : [docs/REFERENCE_PARAMETRES.md](REFERENCE_PARAMETRES.md).
 - Détail mathématique & ingénierie S1–S7 : [docs/ALGORITHME_ET_TECHNIQUE.md](ALGORITHME_ET_TECHNIQUE.md).
 - Documentation web générable via `cargo doc --no-deps --workspace --open`.

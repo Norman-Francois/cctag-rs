@@ -1,48 +1,53 @@
 # CCTag Rust
 
-Portage **100 % Rust**, déterministe et parallélisé de [alicevision/CCTag](https://github.com/alicevision/CCTag) — détecteur et identificateur de marqueurs fiduciaires circulaires concentriques pour la photogrammétrie, la robotique et la métrologie (Calvet et al., CVPR 2016).
+**100% pure-Rust**, deterministic, and parallelized port of [alicevision/CCTag](https://github.com/alicevision/CCTag) — concentric circular fiducial marker detector and identifier for photogrammetry, robotics, and metrology (Calvet et al., CVPR 2016).
 
-## Pourquoi CCTag Rust ?
+## Why CCTag Rust?
 
-- **Zéro dépendance native C++** : ni OpenCV, ni Eigen, ni Boost, ni CUDA requis à la compilation ou à l'exécution.
-- **Fidélité algorithmique vérifiée** : pipeline complet S1–S7 validé étape par étape face à `alicevision/CCTag` (`76f79a21`), avec en plus une correction d'origine pixel cohérente au niveau 0 ([ADR-0035](docs/adr/0035-origine-pixel-coherente-l0.md)).
-- **Déterminisme bit à bit** : résultats strictement identiques en séquentiel (`-j 1`), multi-thread (`-j 4`, `-j 0`) et en lot (`detect_batch`).
-- **Rapide et sobre en mémoire** : traitement d'une photo 24 MP en **~2,1 s** (gain `3,37×` sur CPU 12 cœurs) et d'un lot de 20 photos 24 MP en **29 s** avec pic RAM borné à **~2,45 GiB** ([ADR-0036](docs/adr/0036-parallelisme-cpu-rayon.md)).
-- **Conçu pour tous les usages** : binaire CLI prêt pour les dossiers de photogrammétrie, bibliothèque `cctag-core` à API plate adaptée aux futurs bindings FFI (Python, C, R).
+- **Zero C++ native dependencies**: no OpenCV, Eigen, Boost, or CUDA required at build time or runtime.
+- **Verified algorithmic fidelity**: full S1–S7 pipeline validated step-by-step against `alicevision/CCTag` (`76f79a21`), plus a consistent level-0 pixel origin fix ([ADR-0035](docs/adr/0035-origine-pixel-coherente-l0.md)).
+- **Bit-for-bit determinism**: identical results across sequential (`-j 1`), multi-threaded (`-j 4`, `-j 0`), and batch (`detect_batch`) runs.
+- **Fast and memory-bounded**: processes a 24 MP DSLR photo in **~2.1 s** (`3.37×` speedup on 12 threads) and a 20-photo 24 MP batch in **29 s** with peak RSS capped at **~2.45 GiB** ([ADR-0036](docs/adr/0036-parallelisme-cpu-rayon.md)).
+- **Ready for every workflow**: standalone CLI binary for photogrammetry folders, flat-API Rust crate `cctag-core`, and Python bindings `cctag-rs` (`PyO3` + NumPy, native OpenCV `BGR`, GIL released).
 
 ---
 
-## Démarrage rapide (2 minutes)
+## Quick Start
 
-### Prérequis
+### 1. CLI (`cctag`)
 
-- Chaîne Rust stable (`rustup` / `cargo`, édition 2021).
-
-### 1. Compiler le binaire CLI
+Install from prebuilt GitHub Releases, or build from source (Rust 1.88+):
 
 ```bash
+cargo install --path crates/cctag-cli
+# Or build locally:
 cargo build --release -p cctag-cli
-# Binaire généré : ./target/release/cctag
+# Binary: ./target/release/cctag
 ```
 
-*(Option sans `rayon`, purement mono-thread : `cargo check -p cctag-core --no-default-features`.)*
-
-### 2. Détecter les marqueurs avec la CLI
+Run detection or generate printable targets:
 
 ```bash
-# Image unique + aperçu annoté
-./target/release/cctag -i fixtures/golden/01.png --overlay /tmp/overlay.png
+# Single image + annotated color overlay
+cctag -i fixtures/golden/01.png --overlay /tmp/overlay.png --stats
 
-# Dossier complet de photogrammétrie (multi-cœur borné en RAM + stats)
-./target/release/cctag -i /chemin/vers/photos -j 0 --max-concurrent-images 2 --stats --json > resultats.json
+# Photogrammetry folder (bounded RAM, all cores, CSV file output)
+cctag -i /path/to/photos -j 0 --max-concurrent-images 2 --csv -o results.csv
+
+# Low-contrast preset or custom JSON Params file
+cctag -i photo.jpg --preset low-contrast --json
+cctag -i photo.jpg --config params.json --json
+
+# Generate all 32 printable 3-crown SVG targets (50 mm outer radius)
+cctag generate --n-crowns 3 --ids all --format svg --radius-mm 50 --out ./targets
 ```
 
-### 3. Utiliser la bibliothèque en Rust
+### 2. Rust Library (`cctag-core`)
 
 ```toml
 # Cargo.toml
 [dependencies]
-cctag-core = { path = "crates/cctag-core" }
+cctag-core = "0.1"
 image = "0.25"
 ```
 
@@ -54,11 +59,11 @@ fn main() -> cctag_core::Result<()> {
         .map_err(|e| cctag_core::CctagError::InvalidImage(e.to_string()))?
         .to_luma8();
 
-    let params = Params::default(); // 3 couronnes, tous les cœurs auto
+    let params = Params::default(); // 3 crowns, auto threads
     for marker in detect(&img, &params)? {
         if marker.status == DetectionStatus::Reliable {
             println!(
-                "ID {:?} en ({:.2}, {:.2}) | qualité={:.3}",
+                "ID {:?} at ({:.2}, {:.2}) | quality={:.3}",
                 marker.id, marker.center.x, marker.center.y, marker.quality
             );
         }
@@ -67,52 +72,81 @@ fn main() -> cctag_core::Result<()> {
 }
 ```
 
----
+*(Single-threaded build without `rayon`: `cargo check -p cctag-core --no-default-features`.)*
 
-## Performances et précision vérifiées
+### 3. Python (`cctag-rs` / NumPy / OpenCV)
 
-### Fidélité et précision
-
-| Jeu de validation | Résultat | Précision / Écart observé |
-| :--- | :---: | :--- |
-| Fixtures officielles `01.png` & `02.png` (`1920×1440`, 11 marqueurs) | **11/11** (`prec=1.0000`, `rec=1.0000`) | S1/S2/S3 = `1.0000`, max `0,35 px` (`01.png`) / `0,38 px` (`02.png`, dont décalage volontaire ADR-0035 à `L=0`) |
-| Mires synthétiques sur-échantillonnées `8×8` (vérité terrain exacte) | **3/3** (à `L=0` et multi-niveaux) | Erreur centre `0,021 px` (ellipse inclinée), `0,054 px` (cercle), `0,131 px` (cercle décentré) |
-| Corpus réel DSLR `avant` + `apres` (`46` photos `6016×4000`, `269` cibles) | **`268/269`** (`prec=1.0000`, `rec=0.9963`) | Écart médian `0,034 px` à niveau égal (`0,078 px` global) face à l'oracle C++ |
-
-### Vitesse et empreinte mémoire (photos DSLR 24 MP `6016×4000`, CPU 12 threads)
-
-| Scénario | Temps d'exécution | Pic RAM (RSS) |
-| :--- | :---: | :---: |
-| `DSC_0368.JPG` — séquentiel (`-j 1`, JPEG inclus) | `7063,7 ms` | `759,0 MiB` |
-| `DSC_0368.JPG` — 4 threads (`-j 4`, JPEG inclus) | `2725,4 ms` (`2,59×`) | `737,3 MiB` |
-| `DSC_0368.JPG` — auto 12 threads (`-j 0`, JPEG inclus) | **`2095,3 ms` (`3,37×`)** | **`759,5 MiB`** |
-| Lot de 20 photos `avant` (`-j 0 --max-concurrent-images 2`) | **`29,02 s`** (`~1,45 s/image`, `~5×`) | **`2505,5 MiB`** (`~2,45 GiB`) |
-
----
-
-## Documentation complète
-
-| Document | Public visé | Contenu |
-| :--- | :--- | :--- |
-| [Guide utilisateur & CLI](docs/GUIDE_UTILISATEUR.md) | Techniciens, photogrammètres, utilisateurs | Marqueurs 3/4 couronnes, prises de vue terrain, toutes les options CLI, recettes batch/overlay/CSV, dimensionnement RAM/CPU, dépannage |
-| [Guide API Rust](docs/GUIDE_API_RUST.md) | Développeurs Rust | Intégration `cctag-core`, `detect`, `detect_batch`, banques personnalisées, ellipses, homographie, gestion d'erreurs, FFI |
-| [Référence des paramètres](docs/REFERENCE_PARAMETRES.md) | Utilisateurs avancés, intégrateurs | Les 33 champs de `Params`, seuils heuristiques, règles de validation, profils prêts à l'emploi |
-| [Algorithme & Architecture interne](docs/ALGORITHME_ET_TECHNIQUE.md) | Chercheurs, contributeurs | Pipeline mathématique S1–S7, équations, conventions géométriques, déterminisme Rayon, gestion mémoire 24 MP |
-| [DAT](docs/DAT.md) & [ADR](docs/adr/README.md) | Architectes | Document d'Architecture Technique (v0.3) et les 36 enregistrements de décisions d'architecture |
-| [Oracle & validation](docs/ORACLE.md) | Mainteneurs | Protocole de comparaison étape par étape face à `alicevision/CCTag` (`scripts/compare_stages.py`, `scripts/compare.py`) |
-
----
-
-## Structure du dépôt
-
-```text
-crates/cctag-core/       Bibliothèque pure Rust (détection S1–S7, banque, paramètres, batch)
-crates/cctag-cli/        Binaire CLI `cctag` (image unique et mode dossier parallèle)
-docs/                    Guides utilisateur/API, référence paramètres, DAT, ADR, oracle
-fixtures/                Images de test et fixtures officielles CCTag
-scripts/                 Scripts de comparaison oracle C++ / Rust (S1–S7 et final)
+```bash
+pip install cctag-rs
 ```
 
-## Licence
+Or build locally from source with `maturin`:
 
-MPL-2.0 (identique au projet `alicevision/CCTag` d'origine).
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install maturin numpy
+maturin develop -m crates/cctag-py/Cargo.toml --release
+```
+
+```python
+import cctag
+
+markers = cctag.detect("fixtures/golden/01.png", reliable_only=True)
+# Or directly from OpenCV (native BGR without Python-side channel copy):
+# markers = cctag.detect(frame_bgr, color_order="bgr", reliable_only=True)
+print(markers.centers())
+```
+
+---
+
+## Verified Accuracy and Performance
+
+### Accuracy & Fidelity
+
+| Validation Set | Result | Precision / Observed Deviation |
+| :--- | :---: | :--- |
+| Official fixtures `01.png` & `02.png` (`1920×1440`, 11 markers) | **11/11** (`prec=1.0000`, `rec=1.0000`) | S1/S2/S3 = `1.0000`, max `0.35 px` (`01.png`) / `0.38 px` (`02.png`, incl. intentional ADR-0035 `L=0` offset) |
+| `8×8` oversampled synthetic targets (exact ground truth) | **3/3** (`L=0` & multi-level) | Center error `0.021 px` (tilted ellipse), `0.054 px` (circle), `0.131 px` (off-center circle) |
+| Real DSLR corpus `avant` + `apres` (`46` photos `6016×4000`, `269` targets) | **`268/269`** (`prec=1.0000`, `rec=0.9963`) | Median error `0.034 px` at equal pyramid level (`0.078 px` overall) vs C++ oracle |
+
+### Speed & Memory Footprint (24 MP DSLR `6016×4000`, 12-thread CPU)
+
+| Scenario | Wall Time | Peak RAM (RSS) |
+| :--- | :---: | :---: |
+| `DSC_0368.JPG` — sequential (`-j 1`, JPEG decode incl.) | `7063.7 ms` | `759.0 MiB` |
+| `DSC_0368.JPG` — 4 threads (`-j 4`, JPEG decode incl.) | `2725.4 ms` (`2.59×`) | `737.3 MiB` |
+| `DSC_0368.JPG` — auto 12 threads (`-j 0`, JPEG decode incl.) | **`2095.3 ms` (`3.37×`)** | **`759.5 MiB`** |
+| 20-photo batch (`-j 0 --max-concurrent-images 2`) | **`29.02 s`** (`~1.45 s/image`, `~5×`) | **`2505.5 MiB`** (`~2.45 GiB`) |
+
+---
+
+## Documentation (Detailed Guides in French)
+
+| Document | Audience | Contents |
+| :--- | :--- | :--- |
+| [User & CLI Guide](docs/GUIDE_UTILISATEUR.md) | Operators, photogrammetry users | 3/4-crown markers, field capture tips, CLI options, RAM/CPU sizing, troubleshooting |
+| [Rust API Guide](docs/GUIDE_API_RUST.md) | Rust developers | `cctag-core` integration, `detect`, `detect_batch`, raw RGB/BGR buffers, custom banks, geometry, generator, overlay |
+| [Python API Guide](docs/GUIDE_API_PYTHON.md) | Python / Data / OpenCV developers | `maturin` setup, NumPy/OpenCV `BGR`/PIL inputs, `Params` presets, `DetectionResult` (CSV/JSON/Pandas/Polars), GIL & batch, `mypy --strict` |
+| [Parameter Reference](docs/REFERENCE_PARAMETRES.md) | Advanced users, integrators | All 33 `Params` fields, heuristic thresholds, validation rules, ready-to-use profiles |
+| [Algorithm & Internals](docs/ALGORITHME_ET_TECHNIQUE.md) | Researchers, contributors | S1–S7 mathematical pipeline, equations, geometric conventions, Rayon determinism, 24 MP memory management |
+| [DAT](docs/DAT.md) & [ADRs](docs/adr/README.md) | Architects | Technical Architecture Document and 38 Architecture Decision Records |
+| [Oracle & Validation](docs/ORACLE.md) | Maintainers | Step-by-step comparison protocol against `alicevision/CCTag` (`scripts/compare_stages.py`, `scripts/compare.py`) |
+
+---
+
+## Repository Structure
+
+```text
+crates/cctag-core/       Pure-Rust library (S1–S7 detection, marker bank, generator, overlay, batch)
+crates/cctag-cli/        `cctag` CLI binary (single/batch detection, JSON/CSV/overlay, generator)
+crates/cctag-py/         `cctag-rs` Python bindings (PyO3 + rust-numpy, abi3, PEP 561 stubs)
+docs/                    Guides, parameter reference, DAT, ADRs, and oracle protocol
+fixtures/                Test images and official CCTag golden fixtures
+scripts/                 C++ / Rust oracle comparison scripts
+```
+
+## Contributing & License
+
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Licensed under **MPL-2.0** ([LICENSE](LICENSE)), matching the upstream `alicevision/CCTag` project.

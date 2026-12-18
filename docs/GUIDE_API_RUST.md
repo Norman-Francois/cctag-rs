@@ -45,11 +45,14 @@ L'API racine de `cctag_core` (`crates/cctag-core/src/lib.rs`) est volontairement
 | `detect_file` | `(path: impl AsRef<Path>, params: &Params) -> Result<Vec<DetectedMarker>>` | Charge un fichier disque (PNG/JPEG/TIFF/BMP) et détecte directement. |
 | `detect_image` | `(image: &DynamicImage, params: &Params) -> Result<Vec<DetectedMarker>>` | Détecte depuis une `DynamicImage` (convertie en luminance). |
 | `detect_raw_gray` | `(data: &[u8], width: u32, height: u32, stride: usize, params: &Params) -> Result<Vec<DetectedMarker>>` | Détection sur tampon brut 8 bits avec *stride* (caméra/GStreamer/FFI). |
-| `detect_raw_rgb` | `(data: &[u8], width: u32, height: u32, params: &Params) -> Result<Vec<DetectedMarker>>` | Détection sur tampon brut RGB24 (`width * height * 3`). |
+| `detect_raw_rgb` | `(data: &[u8], width: u32, height: u32, params: &Params) -> Result<Vec<DetectedMarker>>` | Détection sur tampon brut RGB24 (`width * height * 3`, luminance BT.601 sans copie couleur). |
+| `detect_raw_bgr` | `(data: &[u8], width: u32, height: u32, params: &Params) -> Result<Vec<DetectedMarker>>` | Détection sur tampon brut BGR24 (ordre OpenCV, sans copie couleur). |
+| `detect_raw_rgba` / `detect_raw_bgra` | `(data: &[u8], width: u32, height: u32, params: &Params) -> Result<Vec<DetectedMarker>>` | Détection sur tampons 4 canaux (`width * height * 4`, alpha ignoré). |
+| `color_buffer_to_gray` | `(data: &[u8], width: u32, height: u32, channels: usize, bgr: bool) -> Result<GrayImage>` | Conversion directe `1\|3\|4` canaux (RGB ou BGR) vers luminance BT.601. |
 | `detect_batch` | `(images: &[&GrayImage], params: &Params) -> Result<Vec<Result<Vec<DetectedMarker>>>>` | Traitement par lots en parallèle borné (ordre d'entrée préservé). |
 | `detect_batch_with_bank` | `(images: &[&GrayImage], params: &Params, bank: &MarkerBank) -> Result<Vec<Result<Vec<DetectedMarker>>>>` | Traitement par lots avec banque explicite réutilisée sans rechargement. |
-| `render_marker_gray` | `(id: usize, n_crowns: usize, size_px: u32, margin_ratio: f32) -> Result<GrayImage>` | Génère une mire sur-échantillonnée `8×8`. |
-| `render_marker_svg` | `(id: usize, n_crowns: usize, outer_radius_mm: f32, margin_mm: f32, show_id_label: bool) -> Result<String>` | Génère une mire vectorielle SVG en millimètres. |
+| `render_marker_gray` / `_with_cross` | `(id, n_crowns, size_px, margin_ratio[, add_cross]) -> Result<GrayImage>` | Génère une mire sur-échantillonnée `8×8` (avec croix grise centrale optionnelle). |
+| `render_marker_svg` / `_with_cross` | `(id, n_crowns, outer_radius_mm, margin_mm, show_id_label[, add_cross]) -> Result<String>` | Génère une mire vectorielle SVG en millimètres (avec croix grise centrale optionnelle). |
 
 ### Types publics réexportés à la racine
 

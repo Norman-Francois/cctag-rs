@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    name: Rust (fmt, clippy, test, doc)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run tests
+        run: cargo test --workspace
+
+      - name: Check docs (default & all features)
+        run: |
+          cargo doc -p cctag-core --no-deps
+          cargo doc -p cctag-core --all-features --no-deps
+
+  python:
+    name: Python (${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.9", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/cctag-py
+
+      - name: Install build & test dependencies
+        run: pip install maturin numpy pytest ruff mypy
+
+      - name: Build extension
+        run: maturin develop -m crates/cctag-py/Cargo.toml --release
+
+      - name: Run pytest
+        run: pytest crates/cctag-py/tests
+
+      - name: Lint & typecheck
+        run: |
+          ruff check crates/cctag-py
+          mypy --config-file crates/cctag-py/pyproject.toml crates/cctag-py/python crates/cctag-py/tests
