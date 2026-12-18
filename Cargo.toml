@@ -15,7 +15,7 @@ rust-version = "1.88"
 license = "MPL-2.0"
 authors = ["CCTag Rust contributors"]
 description = "Robust, pure-Rust port of the CCTag concentric fiducial marker detector"
-repository = "https://github.com/YOUR_ORG/CCTag_Rust"
+repository = "https://github.com/YOUR_ORG/cctag-rs"
 keywords = ["cctag", "fiducial", "photogrammetry", "computer-vision", "marker"]
 categories = ["computer-vision", "science", "multimedia::images"]
 

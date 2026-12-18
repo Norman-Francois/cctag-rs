@@ -1,4 +1,4 @@
-# CCTag Rust
+# cctag-rs
 
 **100% pure-Rust**, deterministic, and parallelized port of [alicevision/CCTag](https://github.com/alicevision/CCTag) — concentric circular fiducial marker detector and identifier for photogrammetry, robotics, and metrology (Calvet et al., CVPR 2016).
 

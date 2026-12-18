@@ -1,6 +1,6 @@
-# Contributing to CCTag Rust
+# Contributing to cctag-rs
 
-Thank you for your interest in contributing to **CCTag Rust**!
+Thank you for your interest in contributing to **cctag-rs**!
 
 ## Repository Structure
 

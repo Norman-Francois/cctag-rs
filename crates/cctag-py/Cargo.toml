@@ -5,7 +5,7 @@ edition = "2021"
 rust-version = "1.88"
 license = "MPL-2.0"
 description = "Python bindings (PyO3 + NumPy) for the pure-Rust CCTag fiducial marker detector"
-repository = "https://github.com/YOUR_ORG/CCTag_Rust"
+repository = "https://github.com/YOUR_ORG/cctag-rs"
 readme = "README.md"
 
 [lib]
