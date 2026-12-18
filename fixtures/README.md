@@ -1,8 +1,8 @@
 # Fixtures
 
-- `sample.png` : marqueur 3 couronnes synthétique généré à partir de la
-  signature ID 1 de la banque (`[2.0, 1.666667, 1.428571, 1.25, 1.111111]`),
-  centré en (128, 128), rayon intérieur 12 px.
+- `sample.png` : marqueur 3 couronnes synthétique historique (smoke test). Les tests
+  synthétiques exacts sont générés dynamiquement dans `crates/cctag-core/tests/synthetic.rs`
+  avec la convention `r_i = r_outer / ratio` (IDs 0-based `0..31`).
 
 Utilisation :
 
