@@ -50,9 +50,12 @@
 
 pub mod bank;
 pub mod error;
+pub mod generator;
 pub mod geom;
 #[cfg(doc)]
 pub mod guides;
+#[cfg(feature = "overlay")]
+pub mod overlay;
 mod parallel;
 pub mod params;
 
@@ -68,6 +71,7 @@ pub mod identify;
 
 pub use bank::{MarkerBank, MAX_IDENTIFICATION_DISTANCE};
 pub use error::{CctagError, Result};
+pub use generator::{render_marker_gray, render_marker_svg};
 pub use geom::{EdgeId, EdgePoint, Ellipse, Point2};
 pub use params::Params;
 
@@ -110,6 +114,69 @@ pub struct DetectedMarker {
     pub status: DetectionStatus,
 }
 
+impl DetectedMarker {
+    /// Vrai si le marqueur a été identifié de façon fiable (`DetectionStatus::Reliable`).
+    #[inline]
+    pub fn is_reliable(&self) -> bool {
+        self.status == DetectionStatus::Reliable
+    }
+
+    /// Ellipse la plus externe (cercle frontière de référence).
+    #[inline]
+    pub fn outer_ellipse(&self) -> Option<&Ellipse> {
+        self.ellipses.last()
+    }
+
+    /// Ellipse la plus interne détectée ou rétro-projetée.
+    #[inline]
+    pub fn inner_ellipse(&self) -> Option<&Ellipse> {
+        self.ellipses.first()
+    }
+
+    /// Projette un point image `(x, y)` (pixels) dans le plan normalisé du marqueur
+    /// (où l'ellipse externe devient le cercle unité centré en `(0, 0)`).
+    pub fn image_to_plane(&self, p: Point2) -> Option<Point2> {
+        let h = &self.homography;
+        let x = h[0] * p.x + h[1] * p.y + h[2];
+        let y = h[3] * p.x + h[4] * p.y + h[5];
+        let w = h[6] * p.x + h[7] * p.y + h[8];
+        if !w.is_finite() || w.abs() <= f32::EPSILON {
+            None
+        } else {
+            Some(Point2::new(x / w, y / w))
+        }
+    }
+
+    /// Projette un point du plan du marqueur vers les coordonnées image (pixels).
+    pub fn plane_to_image(&self, p: Point2) -> Option<Point2> {
+        let h = nalgebra::Matrix3::from_row_slice(&self.homography);
+        let inv = h.try_inverse()?;
+        let x = inv[(0, 0)] * p.x + inv[(0, 1)] * p.y + inv[(0, 2)];
+        let y = inv[(1, 0)] * p.x + inv[(1, 1)] * p.y + inv[(1, 2)];
+        let w = inv[(2, 0)] * p.x + inv[(2, 1)] * p.y + inv[(2, 2)];
+        if !w.is_finite() || w.abs() <= f32::EPSILON {
+            None
+        } else {
+            Some(Point2::new(x / w, y / w))
+        }
+    }
+
+    /// Projette les 4 coins du carré circonscrit `[-1, 1]²` du plan marqueur vers l'image.
+    pub fn quad_corners(&self) -> Option<[Point2; 4]> {
+        Some([
+            self.plane_to_image(Point2::new(-1.0, -1.0))?,
+            self.plane_to_image(Point2::new(1.0, -1.0))?,
+            self.plane_to_image(Point2::new(1.0, 1.0))?,
+            self.plane_to_image(Point2::new(-1.0, 1.0))?,
+        ])
+    }
+
+    /// Boîte englobante alignée aux axes de l'ellipse externe : `(min, max)`.
+    pub fn bounding_box(&self) -> Option<(Point2, Point2)> {
+        self.outer_ellipse().map(Ellipse::bounding_box)
+    }
+}
+
 /// Point d'entrée principal : détecte les marqueurs d'une image en niveaux de gris.
 ///
 /// La banque utilisée est celle intégrée pour `params.n_crowns`.
@@ -129,6 +196,91 @@ pub fn detect_with_bank(
         return Err(CctagError::Bank("banque vide".into()));
     }
     detection::detect_pipeline(image, params, bank)
+}
+
+/// Charge une image depuis un fichier disque (PNG, JPEG, TIFF, BMP) et détecte les marqueurs.
+pub fn detect_file(
+    path: impl AsRef<std::path::Path>,
+    params: &Params,
+) -> Result<Vec<DetectedMarker>> {
+    params.validate()?;
+    let img = image::open(path.as_ref())
+        .map_err(|e| CctagError::InvalidImage(e.to_string()))?
+        .to_luma8();
+    detect(&img, params)
+}
+
+/// Détecte les marqueurs depuis une [`image::DynamicImage`] (convertie en luminance).
+pub fn detect_image(image: &image::DynamicImage, params: &Params) -> Result<Vec<DetectedMarker>> {
+    detect(&image.to_luma8(), params)
+}
+
+/// Détecte les marqueurs depuis un tampon brut 8 bits par pixel (`u8`), en gérant le `stride`
+/// (nombre d'octets entre deux lignes consécutives, utile pour caméras/GStreamer/FFI).
+pub fn detect_raw_gray(
+    data: &[u8],
+    width: u32,
+    height: u32,
+    stride: usize,
+    params: &Params,
+) -> Result<Vec<DetectedMarker>> {
+    params.validate()?;
+    let w = width as usize;
+    let h = height as usize;
+    if w == 0 || h == 0 {
+        return Err(CctagError::InvalidImage("dimensions nulles".into()));
+    }
+    if stride < w {
+        return Err(CctagError::InvalidImage(format!(
+            "stride ({stride}) inférieur à la largeur ({w})"
+        )));
+    }
+    let required = (h - 1)
+        .checked_mul(stride)
+        .and_then(|off| off.checked_add(w))
+        .ok_or_else(|| CctagError::InvalidImage("dépassement de taille tampon".into()))?;
+    if data.len() < required {
+        return Err(CctagError::InvalidImage(format!(
+            "tampon trop petit ({} octets < {required} requis)",
+            data.len()
+        )));
+    }
+    let gray = if stride == w {
+        image::GrayImage::from_raw(width, height, data[..w * h].to_vec())
+    } else {
+        let mut buf = Vec::with_capacity(w * h);
+        for row in 0..h {
+            let start = row * stride;
+            buf.extend_from_slice(&data[start..start + w]);
+        }
+        image::GrayImage::from_raw(width, height, buf)
+    }
+    .ok_or_else(|| CctagError::InvalidImage("tampon gris invalide".into()))?;
+    detect(&gray, params)
+}
+
+/// Détecte les marqueurs depuis un tampon brut RGB24 (`width * height * 3` octets).
+pub fn detect_raw_rgb(
+    data: &[u8],
+    width: u32,
+    height: u32,
+    params: &Params,
+) -> Result<Vec<DetectedMarker>> {
+    params.validate()?;
+    let expected = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|px| px.checked_mul(3))
+        .ok_or_else(|| CctagError::InvalidImage("dépassement de taille RGB".into()))?;
+    if width == 0 || height == 0 || data.len() != expected {
+        return Err(CctagError::InvalidImage(format!(
+            "tampon RGB invalide ({} octets pour {width}x{height}x3)",
+            data.len()
+        )));
+    }
+    let rgb = image::RgbImage::from_raw(width, height, data.to_vec())
+        .ok_or_else(|| CctagError::InvalidImage("tampon RGB invalide".into()))?;
+    let gray = image::DynamicImage::ImageRgb8(rgb).to_luma8();
+    detect(&gray, params)
 }
 
 /// Détecte les marqueurs sur un lot d'images en parallèle (ordre d'entrée préservé).
@@ -210,5 +362,46 @@ mod tests {
         };
         assert!(zero_concurrent.validate().is_err());
         assert!(detect(&img, &zero_concurrent).is_err());
+    }
+
+    #[test]
+    fn raw_gray_and_rgb_and_marker_helpers_work() {
+        let gray = render_marker_gray(5, 3, 256, 0.15).unwrap();
+        let params = Params::three_crowns().with_layers(2);
+
+        // Stride avec padding explicite
+        let w = gray.width() as usize;
+        let h = gray.height() as usize;
+        let stride = w + 17;
+        let mut padded = vec![123u8; h * stride];
+        for y in 0..h {
+            padded[y * stride..y * stride + w].copy_from_slice(&gray.as_raw()[y * w..(y + 1) * w]);
+        }
+        let m_stride = detect_raw_gray(&padded, w as u32, h as u32, stride, &params).unwrap();
+        let m_ref = detect(&gray, &params).unwrap();
+        assert_eq!(m_stride, m_ref);
+
+        // Tampon RGB24 (R=G=B=gray)
+        let mut rgb_buf = Vec::with_capacity(w * h * 3);
+        for &px in gray.as_raw() {
+            rgb_buf.extend_from_slice(&[px, px, px]);
+        }
+        let m_rgb = detect_raw_rgb(&rgb_buf, w as u32, h as u32, &params).unwrap();
+        assert_eq!(m_rgb, m_ref);
+
+        // Helpers DetectedMarker
+        let marker = m_ref.iter().find(|m| m.is_reliable()).unwrap();
+        assert_eq!(marker.id, Some(5));
+        assert!(marker.outer_ellipse().is_some());
+        assert!(marker.inner_ellipse().is_some());
+        let p_plane = marker.image_to_plane(marker.center).unwrap();
+        assert!(p_plane.norm() < 0.05);
+        let p_back = marker.plane_to_image(p_plane).unwrap();
+        assert!((p_back - marker.center).norm() < 1e-3);
+        assert!(marker.quad_corners().is_some());
+        let (bmin, bmax) = marker.bounding_box().unwrap();
+        assert!(bmin.x < marker.center.x && bmax.x > marker.center.x);
+        assert!(detect_raw_gray(&[0u8; 4], 4, 4, 4, &params).is_err());
+        assert!(detect_raw_rgb(&[0u8; 4], 4, 4, &params).is_err());
     }
 }

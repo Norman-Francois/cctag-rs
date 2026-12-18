@@ -139,6 +139,94 @@ impl Default for Params {
 }
 
 impl Params {
+    /// Crée une configuration standard pour `n_crowns` couronnes (`3` ou `4`).
+    pub fn new(n_crowns: usize) -> Self {
+        Self {
+            n_crowns,
+            ..Self::default()
+        }
+    }
+
+    /// Configuration par défaut pour marqueurs 3 couronnes (`32` IDs `0..=31`).
+    pub fn three_crowns() -> Self {
+        Self::new(3)
+    }
+
+    /// Configuration par défaut pour marqueurs 4 couronnes (`128` IDs `0..=127`).
+    pub fn four_crowns() -> Self {
+        Self::new(4)
+    }
+
+    /// Profil pour très grands marqueurs proches de la caméra (`5` niveaux de pyramide).
+    pub fn for_large_markers(n_crowns: usize) -> Self {
+        Self {
+            n_crowns,
+            number_of_multires_layers: 5,
+            number_of_processed_multires_layers: 5,
+            ..Self::default()
+        }
+    }
+
+    /// Profil pour images faiblement contrastées ou sous-exposées (seuils Canny abaissés).
+    pub fn for_low_contrast(n_crowns: usize) -> Self {
+        Self {
+            n_crowns,
+            canny_thr_low: 0.005,
+            canny_thr_high: 0.02,
+            thr_gradient_mag_in_vote: 1200,
+            ..Self::default()
+        }
+    }
+
+    /// Profil sobre en RAM (`max_concurrent_images = 1`) pour machines contraintes.
+    pub fn low_memory(n_crowns: usize) -> Self {
+        Self {
+            n_crowns,
+            max_concurrent_images: 1,
+            ..Self::default()
+        }
+    }
+
+    /// Profil de localisation géométrique pure sans identification Orazio.
+    pub fn localize_only(n_crowns: usize) -> Self {
+        Self {
+            n_crowns,
+            do_identification: false,
+            ..Self::default()
+        }
+    }
+
+    /// Définit le nombre de threads CPU (`None` = auto, `Some(1)` = séquentiel).
+    pub fn with_threads(mut self, num_threads: Option<usize>) -> Self {
+        self.num_threads = num_threads;
+        self
+    }
+
+    /// Définit le nombre maximal d'images traitées simultanément en mode batch.
+    pub fn with_max_concurrent_images(mut self, max_concurrent_images: usize) -> Self {
+        self.max_concurrent_images = max_concurrent_images;
+        self
+    }
+
+    /// Définit le nombre de niveaux construits et traités dans la pyramide.
+    pub fn with_layers(mut self, layers: usize) -> Self {
+        self.number_of_multires_layers = layers;
+        self.number_of_processed_multires_layers = layers;
+        self
+    }
+
+    /// Définit la graine du PRNG local `Pcg32`.
+    pub fn with_seed(mut self, seed: u64) -> Self {
+        self.seed = seed;
+        self
+    }
+
+    /// Active ou désactive l'étape d'identification Orazio.
+    pub fn with_identification(mut self, do_identification: bool) -> Self {
+        self.do_identification = do_identification;
+        self
+    }
+
     /// Nombre de cercles concentriques = 2 × couronnes.
     #[inline]
     pub fn n_circles(&self) -> usize {
@@ -265,5 +353,25 @@ mod tests {
         let json = serde_json::to_string(&p).unwrap();
         let back: Params = serde_json::from_str(&json).unwrap();
         assert_eq!(p, back);
+    }
+
+    #[test]
+    fn presets_and_builders_validate_cleanly() {
+        for p in [
+            Params::three_crowns(),
+            Params::four_crowns(),
+            Params::for_large_markers(3),
+            Params::for_low_contrast(3),
+            Params::low_memory(4),
+            Params::localize_only(3),
+            Params::three_crowns()
+                .with_threads(Some(2))
+                .with_max_concurrent_images(1)
+                .with_layers(5)
+                .with_seed(42)
+                .with_identification(false),
+        ] {
+            assert!(p.validate().is_ok());
+        }
     }
 }

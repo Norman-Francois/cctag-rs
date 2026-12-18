@@ -9,6 +9,7 @@ description.workspace = true
 [features]
 default = ["parallel"]
 parallel = ["dep:rayon"]
+overlay = []
 
 [dependencies]
 image.workspace = true

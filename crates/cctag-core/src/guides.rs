@@ -63,7 +63,8 @@ pub mod utilisateur {
     //! | `--layers <N>` | — | `4` | Niveaux de pyramide multi-résolution construits et traités. |
     //! | `--recursive` | — | `false` | Parcourt récursivement les sous-dossiers. |
     //! | `--json` | — | `false` | Sortie JSON sur `stdout`. |
-    //! | `--overlay <CHEMIN>` | — | *(aucun)* | Fichier image annoté (mode simple) ou dossier `<stem>_overlay.png` (mode batch). |
+    //! | `--csv` | — | `false` | Sortie CSV (`image,id,status,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level`). |
+    //! | `--overlay <CHEMIN>` | — | *(aucun)* | Image couleur annotée (ellipses, croix, ID) ou dossier `<stem>_overlay.png` en batch. |
     //! | `--all` | — | `false` | Inclut les candidats non fiables (`Unidentified`, `NoSelectedCuts`, `Rejected`). |
     //! | `--stats` | — | `false` | Affiche le nombre d'images, le total de cibles fiables et le temps mur sur `stderr`. |
     //!
@@ -74,9 +75,14 @@ pub mod utilisateur {
     //! ./target/release/cctag -i photo.jpg --overlay controle.png --stats
     //! ```
     //!
-    //! **Chantier complet 24 MP (rapide et sobre en RAM) :**
+    //! **Chantier complet 24 MP (CSV ou JSON, sobre en RAM) :**
     //! ```text
-    //! ./target/release/cctag -i ./photos_24mp -j 0 --max-concurrent-images 2 --stats --json > chantier.json
+    //! ./target/release/cctag -i ./photos_24mp -j 0 --max-concurrent-images 2 --stats --csv > cibles.csv
+    //! ```
+    //!
+    //! **Générer les 32 mires SVG prêtes à imprimer (rayon 50 mm) :**
+    //! ```text
+    //! ./target/release/cctag generate --n-crowns 3 --ids all --format svg --radius-mm 50 --out ./cibles
     //! ```
     //!
     //! **Diagnostic d'un marqueur difficile :**
@@ -107,7 +113,7 @@ pub mod utilisateur {
 pub mod api_rust {
     //! Guide d'intégration Rust pour les développeurs utilisant `cctag-core`.
     //!
-    //! # 1. Cargo et feature `parallel`
+    //! # 1. Cargo et features (`parallel`, `overlay`)
     //!
     //! ```toml
     //! [dependencies]
@@ -115,17 +121,18 @@ pub mod api_rust {
     //! image = "0.25"
     //! ```
     //!
-    //! La feature `parallel` est activée par défaut (dépend de `rayon`).
-    //! Pour une compilation purement mono-thread sans `rayon` :
+    //! - `parallel` *(activée par défaut)* : parallélisme Rayon (désactivable via `default-features = false`).
+    //! - `overlay` *(optionnelle)* : rendu couleur pur Rust [`overlay`](crate::overlay) sans dépendance externe.
     //!
-    //! ```toml
-    //! cctag-core = { path = "crates/cctag-core", default-features = false }
-    //! ```
+    //! # 2. Points d'entrée principaux et presets [`Params`](crate::Params)
     //!
-    //! # 2. Points d'entrée principaux
-    //!
-    //! - Mono-image : [`detect`](crate::detect) et [`detect_with_bank`](crate::detect_with_bank).
+    //! - Entrées flexibles : [`detect`](crate::detect), [`detect_with_bank`](crate::detect_with_bank),
+    //!   [`detect_file`](crate::detect_file), [`detect_image`](crate::detect_image),
+    //!   [`detect_raw_gray`](crate::detect_raw_gray), [`detect_raw_rgb`](crate::detect_raw_rgb).
     //! - Multi-images (batch) : [`detect_batch`](crate::detect_batch) et [`detect_batch_with_bank`](crate::detect_batch_with_bank).
+    //! - Générateur : [`render_marker_gray`](crate::render_marker_gray) et [`render_marker_svg`](crate::render_marker_svg).
+    //! - Presets fluides : `Params::three_crowns().with_threads(Some(4))`, `Params::for_large_markers(3)`,
+    //!   `Params::for_low_contrast(3)`, `Params::low_memory(4)`, `Params::localize_only(3)`.
     //!
     //! Les deux fonctions batch conservent strictement l'ordre du slice d'entrée `&[&GrayImage]`,
     //! bornent le nombre d'images traitées en parallèle à [`Params::max_concurrent_images`](crate::Params::max_concurrent_images),

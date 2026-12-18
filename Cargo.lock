@@ -141,7 +141,6 @@ dependencies = [
  "cctag-core",
  "clap",
  "image",
- "imageproc",
  "rayon",
  "serde",
  "serde_json",

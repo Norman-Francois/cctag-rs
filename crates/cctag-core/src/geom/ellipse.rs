@@ -306,6 +306,51 @@ impl Ellipse {
     pub fn scaled(&self, scale: f32) -> Result<Self> {
         Self::new(self.center, self.a * scale, self.b * scale, self.angle)
     }
+
+    /// Aire géométrique : `π · a · b`.
+    #[inline]
+    pub fn area(&self) -> f32 {
+        PI * self.a * self.b
+    }
+
+    /// Excentricité dans `[0, 1)` : `sqrt(1 - (b/a)²)`.
+    #[inline]
+    pub fn eccentricity(&self) -> f32 {
+        (1.0 - (self.b * self.b) / (self.a * self.a))
+            .max(0.0)
+            .sqrt()
+    }
+
+    /// Échantillonne `n` points uniformément répartis en paramètre angulaire sur le contour.
+    pub fn sample_points(&self, n: usize) -> Vec<Point2> {
+        if n == 0 {
+            return Vec::new();
+        }
+        let (ca, sa) = (self.angle.cos(), self.angle.sin());
+        let step = std::f32::consts::TAU / n as f32;
+        (0..n)
+            .map(|i| {
+                let t = i as f32 * step;
+                let u = self.a * t.cos();
+                let v = self.b * t.sin();
+                Point2::new(
+                    self.center.x + ca * u - sa * v,
+                    self.center.y + sa * u + ca * v,
+                )
+            })
+            .collect()
+    }
+
+    /// Boîte englobante analytique alignée aux axes : `(min, max)`.
+    pub fn bounding_box(&self) -> (Point2, Point2) {
+        let (ca, sa) = (self.angle.cos(), self.angle.sin());
+        let dx = (self.a * ca).hypot(self.b * sa);
+        let dy = (self.a * sa).hypot(self.b * ca);
+        (
+            Point2::new(self.center.x - dx, self.center.y - dy),
+            Point2::new(self.center.x + dx, self.center.y + dy),
+        )
+    }
 }
 
 #[cfg(test)]
@@ -362,5 +407,18 @@ mod tests {
         assert!(!e.is_in_ellipse(Point2::new(75.0, 50.0)));
         let p = e.rasterize_perimeter();
         assert!((80.0..=110.0).contains(&p), "perimeter={p}");
+    }
+
+    #[test]
+    fn geometry_helpers_are_exact() {
+        let e = Ellipse::new(Point2::new(10.0, 20.0), 8.0, 4.0, 0.0).unwrap();
+        assert!((e.area() - PI * 32.0).abs() < 1e-4);
+        assert!((e.eccentricity() - 0.75f32.sqrt()).abs() < 1e-5);
+        let pts = e.sample_points(16);
+        assert_eq!(pts.len(), 16);
+        assert!(pts.iter().all(|&pt| e.radial_distance(pt).abs() < 1e-4));
+        let (bmin, bmax) = e.bounding_box();
+        assert!((bmin.x - 2.0).abs() < 1e-5 && (bmax.x - 18.0).abs() < 1e-5);
+        assert!((bmin.y - 16.0).abs() < 1e-5 && (bmax.y - 24.0).abs() < 1e-5);
     }
 }

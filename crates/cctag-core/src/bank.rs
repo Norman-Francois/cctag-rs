@@ -125,6 +125,12 @@ impl MarkerBank {
         Ok(index + 1)
     }
 
+    /// Variante **0-based** de [`MarkerBank::identify`] (`0..len`), cohérente avec
+    /// [`DetectedMarker::id`](crate::DetectedMarker::id).
+    pub fn identify_zero_based(&self, marker: &[f32]) -> Result<usize> {
+        self.identify(marker).map(|id| id - 1)
+    }
+
     /// Distance euclidienne minimale à une signature de la banque.
     pub fn distance(&self, marker: &[f32]) -> (f32, usize) {
         if marker.is_empty() {
@@ -164,7 +170,9 @@ mod tests {
         let bank = MarkerBank::new(3).unwrap();
         assert_eq!(bank.len(), 32);
         assert_eq!(bank.identify(&ID_THREE_CROWNS[0]).unwrap(), 1);
+        assert_eq!(bank.identify_zero_based(&ID_THREE_CROWNS[0]).unwrap(), 0);
         assert_eq!(bank.identify(&ID_THREE_CROWNS[31]).unwrap(), 32);
+        assert_eq!(bank.identify_zero_based(&ID_THREE_CROWNS[31]).unwrap(), 31);
         assert!(bank.identify(&[9.0, 9.0, 9.0, 9.0, 9.0]).is_err());
     }
 
