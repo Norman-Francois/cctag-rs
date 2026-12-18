@@ -5,3 +5,16 @@
 fixtures/output/
 *.png.debug
 .Rhistory
+
+# Python & Maturin
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+crates/cctag-py/target/
+crates/cctag-py/python/cctag/*.so
+crates/cctag-py/python/cctag/*.pyd
+crates/cctag-py/dist/

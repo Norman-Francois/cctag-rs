@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+import cctag
+import pytest
+
+
+def test_params_defaults_and_presets() -> None:
+    p3 = cctag.Params.three_crowns()
+    assert p3.n_crowns == 3
+    assert p3.n_circles == 6
+    assert p3.num_threads is None
+
+    p4 = cctag.Params.four_crowns()
+    assert p4.n_crowns == 4
+    assert p4.n_circles == 8
+
+    large = cctag.Params.for_large_markers(3)
+    assert large.number_of_multires_layers == 5
+    assert large.number_of_processed_multires_layers == 5
+
+    low_c = cctag.Params.for_low_contrast(3)
+    assert low_c.canny_thr_low == pytest.approx(0.005)
+    assert low_c.canny_thr_high == pytest.approx(0.02)
+    assert low_c.thr_gradient_mag_in_vote == 1200
+
+    low_m = cctag.Params.low_memory(4)
+    assert low_m.n_crowns == 4
+    assert low_m.max_concurrent_images == 1
+
+    loc = cctag.Params.localize_only(3)
+    assert loc.do_identification is False
+
+
+def test_params_all_fields_copy_and_dict() -> None:
+    p = cctag.Params(
+        n_crowns=3,
+        canny_thr_low=0.015,
+        canny_thr_high=0.05,
+        num_threads=2,
+        max_concurrent_images=4,
+        seed=42,
+    )
+    assert p.canny_thr_low == pytest.approx(0.015)
+    assert p.num_threads == 2
+    assert p.max_concurrent_images == 4
+    assert p.seed == 42
+
+    d = p.to_dict()
+    assert len(d) == 33
+    assert d["seed"] == 42
+
+    c = p.copy()
+    assert c == p
+    c.seed = 99
+    assert p.seed == 42
+    assert c != p
+
+
+def test_params_validation_errors() -> None:
+    with pytest.raises(cctag.InvalidParamsError):
+        cctag.Params(n_crowns=5)
+
+    with pytest.raises(cctag.InvalidParamsError):
+        cctag.Params(num_threads=0)
+
+    with pytest.raises(cctag.InvalidParamsError):
+        cctag.Params(max_concurrent_images=0)
+
+    with pytest.raises(cctag.InvalidParamsError):
+        cctag.Params(imaged_center_n_grid_sample=4)
+
+    with pytest.raises(cctag.InvalidParamsError):
+        cctag.Params(canny_thr_low=0.05, canny_thr_high=0.01)
+
+    p = cctag.Params()
+    p.n_crowns = 2
+    with pytest.raises(cctag.InvalidParamsError):
+        p.validate()

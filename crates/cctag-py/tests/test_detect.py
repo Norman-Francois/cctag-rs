@@ -1,0 +1,131 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import cctag
+import numpy as np
+import pytest
+
+FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "golden"
+
+
+class _FakePILImage:
+    """Objet minimal imitant une PIL.Image sans nécessiter Pillow en test."""
+
+    def __init__(self, arr: np.ndarray, mode: str) -> None:
+        self._arr = arr
+        self.mode = mode
+        h, w = arr.shape[:2]
+        self.size = (w, h)
+
+    def convert(self, mode: str) -> _FakePILImage:
+        if mode == "RGB" and self._arr.ndim == 2:
+            rgb = np.repeat(self._arr[:, :, None], 3, axis=2)
+            return _FakePILImage(rgb, "RGB")
+        return self
+
+    def __array__(self) -> np.ndarray:
+        return self._arr
+
+
+def _make_tinted_rgb(gray: np.ndarray) -> np.ndarray:
+    """Construit une image couleur asymétrique (R != G != B) pour tester RGB vs BGR."""
+    r = gray
+    g = (gray.astype(np.float32) * 0.90).astype(np.uint8)
+    b = (gray.astype(np.float32) * 0.55).astype(np.uint8)
+    return np.stack([r, g, b], axis=-1)
+
+
+def test_detect_three_and_four_crowns_gray() -> None:
+    img3 = cctag.generate(marker_id=5, crowns=3, size=256)
+    res3 = cctag.detect(img3, crowns=3)
+    rel3 = res3.reliable
+    assert len(rel3) == 1
+    assert rel3[0].id == 5
+    assert rel3[0].is_reliable
+    assert abs(rel3[0].x - 128.0) < 0.25
+    assert abs(rel3[0].y - 128.0) < 0.25
+
+    img4 = cctag.generate(marker_id=42, crowns=4, size=320)
+    res4 = cctag.detect(img4, crowns=4)
+    rel4 = res4.reliable
+    assert len(rel4) == 1
+    assert rel4[0].id == 42
+
+
+def test_detect_golden_file() -> None:
+    p01 = FIXTURES / "01.png"
+    res = cctag.detect(p01, threads=2, reliable_only=True)
+    ids = sorted(m.id for m in res if m.id is not None)
+    assert ids == [0, 15, 16, 19, 20]
+
+
+def test_detect_rgb_bgr_rgba_bgra_parity() -> None:
+    gray = cctag.generate(marker_id=3, crowns=3, size=256)
+    rgb = _make_tinted_rgb(gray)
+    bgr = rgb[:, :, ::-1].copy()
+    alpha = np.full((256, 256, 1), 200, dtype=np.uint8)
+    rgba = np.concatenate([rgb, alpha], axis=-1)
+    bgra = np.concatenate([bgr, alpha], axis=-1)
+
+    res_rgb = cctag.detect(rgb, color_order="rgb", reliable_only=True)
+    res_bgr = cctag.detect(bgr, color_order="bgr", reliable_only=True)
+    res_rgba = cctag.detect(rgba, color_order="rgb", reliable_only=True)
+    res_bgra = cctag.detect(bgra, color_order="bgr", reliable_only=True)
+
+    assert len(res_rgb) == 1
+    for other in (res_bgr, res_rgba, res_bgra):
+        assert len(other) == 1
+        assert other[0].id == res_rgb[0].id == 3
+        assert other[0].center == pytest.approx(res_rgb[0].center, abs=1e-6)
+        assert other[0].quality == pytest.approx(res_rgb[0].quality, abs=1e-6)
+
+
+def test_detect_non_contiguous_and_channel_last_1() -> None:
+    gray = cctag.generate(marker_id=7, crowns=3, size=256)
+    rgb = _make_tinted_rgb(gray)
+
+    # Vue non contiguë BGR obtenue par inversion des canaux sans .copy()
+    bgr_view = rgb[:, :, ::-1]
+    assert not bgr_view.flags.c_contiguous
+
+    # ROI décalée non contiguë sur un grand canvas
+    canvas = np.full((320, 320, 3), 255, dtype=np.uint8)
+    canvas[30:286, 40:296] = bgr_view
+    roi = canvas[30:286, 40:296]
+    assert not roi.flags.c_contiguous
+
+    res_roi = cctag.detect(roi, color_order="bgr", reliable_only=True)
+    assert len(res_roi) == 1
+    assert res_roi[0].id == 7
+
+    # Forme (H, W, 1)
+    gray_3d = gray[:, :, None]
+    res_1ch = cctag.detect(gray_3d, reliable_only=True)
+    assert len(res_1ch) == 1
+    assert res_1ch[0].id == 7
+
+
+def test_detect_pil_duck_typing() -> None:
+    gray = cctag.generate(marker_id=2, crowns=3, size=256)
+    pil_like = _FakePILImage(gray, mode="L")
+    res = cctag.detect(pil_like, reliable_only=True)
+    assert len(res) == 1
+    assert res[0].id == 2
+
+
+def test_detect_invalid_inputs_raise_clean_errors() -> None:
+    with pytest.raises(cctag.InvalidImageError):
+        cctag.detect(np.zeros((64, 64), dtype=np.float32))
+
+    with pytest.raises(cctag.InvalidImageError):
+        cctag.detect(np.zeros((64,), dtype=np.uint8))
+
+    with pytest.raises(cctag.InvalidImageError):
+        cctag.detect(np.zeros((64, 64, 2), dtype=np.uint8))
+
+    with pytest.raises(cctag.InvalidImageError):
+        cctag.detect(np.zeros((64, 64, 3), dtype=np.uint8), color_order="hsv")  # type: ignore[arg-type]
+
+    with pytest.raises(cctag.InvalidImageError):
+        cctag.detect(Path("/chemin/inexistant/image_absente.png"))
