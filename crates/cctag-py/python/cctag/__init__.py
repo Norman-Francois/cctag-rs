@@ -23,6 +23,7 @@ from ._cctag import (
     Status,
     __version__,
     generate,
+    generate_pdf_sheet,
     generate_svg,
 )
 from ._cctag import Detector as _NativeDetector
@@ -329,6 +330,7 @@ __all__ = [
     "detect_batch",
     "draw_overlay",
     "generate",
+    "generate_pdf_sheet",
     "generate_svg",
     "iter_detect_batch",
 ]

@@ -22,7 +22,8 @@ const PRESETS: &[&str] = &[
     "localize-only",
 ];
 const OUTPUT_FORMATS: &[&str] = &["text", "json", "csv", "metashape", "meshroom", "colmap"];
-const MARKER_FORMATS: &[&str] = &["svg", "png"];
+const MARKER_FORMATS: &[&str] = &["svg", "png", "pdf"];
+const PAPER_SIZES: &[&str] = &["a4", "letter", "a3"];
 const SHELLS: &[&str] = &["bash", "zsh", "fish", "powershell"];
 const CROWNS: &[&str] = &["3", "4"];
 
@@ -65,6 +66,7 @@ const GENERATE_FLAGS: &[&str] = &[
     "-o",
     "--out",
     "--format",
+    "--paper",
     "--radius-mm",
     "--margin-mm",
     "--size-px",
@@ -102,6 +104,7 @@ fn generate_bash() -> String {
     let presets = PRESETS.join(" ");
     let output_formats = OUTPUT_FORMATS.join(" ");
     let marker_formats = MARKER_FORMATS.join(" ");
+    let paper_sizes = PAPER_SIZES.join(" ");
     let shells = SHELLS.join(" ");
     let crowns = CROWNS.join(" ");
     let detect_flags = DETECT_FLAGS.join(" ");
@@ -142,6 +145,10 @@ _cctag() {{
             else
                 COMPREPLY=( $(compgen -W "{output_formats}" -- "$cur") )
             fi
+            return 0
+            ;;
+        --paper)
+            COMPREPLY=( $(compgen -W "{paper_sizes}" -- "$cur") )
             return 0
             ;;
         -i|--input|--config|--bank|--from-file|-o|--output|--overlay|--out|--debug-dir)
@@ -186,6 +193,7 @@ fn generate_zsh() -> String {
     let presets = PRESETS.join(" ");
     let output_formats = OUTPUT_FORMATS.join(" ");
     let marker_formats = MARKER_FORMATS.join(" ");
+    let paper_sizes = PAPER_SIZES.join(" ");
     let shells = SHELLS.join(" ");
     let crowns = CROWNS.join(" ");
 
@@ -220,7 +228,7 @@ _cctag() {{
     local -a commands
     commands=(
         'detect:Detect CCTag markers in images or directories'
-        'generate:Generate printable SVG or PNG CCTag targets'
+        'generate:Generate printable SVG, PNG, or PDF CCTag targets'
         'init-config:Print or write a starter JSON Params configuration'
         'completions:Generate shell completions'
     )
@@ -247,8 +255,9 @@ _cctag() {{
                 '--ids[Marker ID spec (e.g. all, 0,5,12, 0..=31)]:ids:' \
                 '(-o --out)'{{-o,--out}}'[Destination directory]:dir:_files -/' \
                 '--format[Output marker format]:format:({marker_formats})' \
-                '--radius-mm[Outer marker radius in mm (SVG)]:mm:' \
-                '--margin-mm[White margin in mm (SVG)]:mm:' \
+                '--paper[Paper size for PDF sheets]:paper:({paper_sizes})' \
+                '--radius-mm[Outer marker radius in mm (SVG/PDF)]:mm:' \
+                '--margin-mm[White margin in mm (SVG/PDF)]:mm:' \
                 '--size-px[Square image size in px (PNG)]:px:' \
                 '--margin-ratio[White margin ratio (PNG)]:ratio:' \
                 '--no-label[Hide #id label in SVG margins]' \
@@ -284,6 +293,7 @@ fn generate_fish() -> String {
     let presets = PRESETS.join(" ");
     let output_formats = OUTPUT_FORMATS.join(" ");
     let marker_formats = MARKER_FORMATS.join(" ");
+    let paper_sizes = PAPER_SIZES.join(" ");
     let shells = SHELLS.join(" ");
     let crowns = CROWNS.join(" ");
     let subcommands = SUBCOMMANDS.join(" ");
@@ -347,8 +357,9 @@ fn generate_fish() -> String {
         "-l ids -r -d 'Marker IDs (e.g. all, 0,5,12, 0..=31)'".to_string(),
         "-s o -l out -rF -d 'Destination directory'".to_string(),
         format!("-l format -r -a '{marker_formats}' -d 'Output marker format'"),
-        "-l radius-mm -r -d 'Outer marker radius in mm (SVG)'".to_string(),
-        "-l margin-mm -r -d 'White margin in mm (SVG)'".to_string(),
+        format!("-l paper -r -a '{paper_sizes}' -d 'Paper size for PDF sheets'"),
+        "-l radius-mm -r -d 'Outer marker radius in mm (SVG/PDF)'".to_string(),
+        "-l margin-mm -r -d 'White margin in mm (SVG/PDF)'".to_string(),
         "-l size-px -r -d 'Square image size in px (PNG)'".to_string(),
         "-l margin-ratio -r -d 'White margin ratio (PNG)'".to_string(),
         "-l no-label -d 'Hide #id label in SVG margins'".to_string(),
@@ -394,6 +405,7 @@ fn generate_powershell() -> String {
     let presets = quote_list(PRESETS);
     let output_formats = quote_list(OUTPUT_FORMATS);
     let marker_formats = quote_list(MARKER_FORMATS);
+    let paper_sizes = quote_list(PAPER_SIZES);
     let shells = quote_list(SHELLS);
     let crowns = quote_list(CROWNS);
     let detect_flags = quote_list(DETECT_FLAGS);
@@ -432,6 +444,7 @@ Register-ArgumentCompleter -Native -CommandName cctag -ScriptBlock {{
         '--format' {{
             if ($cmd -eq 'generate') {{ @({marker_formats}) }} else {{ @({output_formats}) }}
         }}
+        '--paper' {{ @({paper_sizes}) }}
         default {{
             switch ($cmd) {{
                 'detect' {{ @({detect_flags}) }}

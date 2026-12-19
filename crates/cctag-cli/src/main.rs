@@ -25,6 +25,9 @@
 //!
 //! # Generate all 32 printable 3-crown SVG targets (50 mm radius)
 //! cctag generate --n-crowns 3 --ids all --format svg --radius-mm 50 --out ./targets
+//!
+//! # Generate a printable A4 PDF marker sheet
+//! cctag generate --n-crowns 3 --ids 0..=8 --format pdf --paper a4 --out ./targets
 //! ```
 
 #![forbid(unsafe_code)]
@@ -43,8 +46,9 @@ use std::time::Instant;
 
 use cctag_core::overlay::{render_overlay, OverlayStyle};
 use cctag_core::{
-    detect_with_bank, render_marker_gray_with_cross, render_marker_svg_with_cross, DetectedMarker,
-    DetectionStatus, Detector, MarkerBank, Params,
+    detect_with_bank, render_marker_gray_with_cross, render_marker_sheet_pdf,
+    render_marker_svg_with_cross, DetectedMarker, DetectionStatus, Detector, MarkerBank, PaperSize,
+    Params, PdfSheetOptions,
 };
 use clap::{error::ErrorKind, CommandFactory, Parser, Subcommand, ValueEnum};
 use image::DynamicImage;
@@ -166,7 +170,7 @@ struct DetectArgs {
 enum Command {
     /// Detect CCTag markers in image(s), directory(ies), or a path list file.
     Detect(DetectArgs),
-    /// Generate printable CCTag targets (vector SVG in mm or oversampled raster PNG).
+    /// Generate printable CCTag targets (vector SVG in mm, raster PNG, or multi-page PDF sheet).
     Generate(GenerateArgs),
     /// Print or save an editable starter `params.json` configuration.
     InitConfig(InitConfigArgs),
@@ -178,6 +182,24 @@ enum Command {
 enum MarkerFormat {
     Svg,
     Png,
+    Pdf,
+}
+
+#[derive(Copy, Clone, Debug, ValueEnum)]
+enum PaperArg {
+    A4,
+    Letter,
+    A3,
+}
+
+impl PaperArg {
+    fn into_paper_size(self) -> PaperSize {
+        match self {
+            Self::A4 => PaperSize::A4,
+            Self::Letter => PaperSize::Letter,
+            Self::A3 => PaperSize::A3,
+        }
+    }
 }
 
 #[derive(Debug, Parser)]
@@ -194,17 +216,21 @@ struct GenerateArgs {
     #[arg(short, long, default_value = ".")]
     out: PathBuf,
 
-    /// Output format (`svg` vector in mm or `png` 8x8 oversampled raster).
+    /// Output format (`svg` vector in mm, `png` 8x8 oversampled raster, or `pdf` marker sheet).
     #[arg(long, value_enum, default_value_t = MarkerFormat::Svg)]
     format: MarkerFormat,
 
-    /// Outer marker radius in millimeters (SVG).
-    #[arg(long, default_value_t = 50.0)]
-    radius_mm: f32,
+    /// Paper format for PDF marker sheets (`a4`, `letter`, or `a3`).
+    #[arg(long, value_enum, default_value_t = PaperArg::A4)]
+    paper: PaperArg,
 
-    /// White margin around the marker in millimeters (SVG).
-    #[arg(long, default_value_t = 15.0)]
-    margin_mm: f32,
+    /// Outer marker radius in millimeters (default: 50 for SVG, 35 for PDF).
+    #[arg(long)]
+    radius_mm: Option<f32>,
+
+    /// White margin around each marker in millimeters (default: 15 for SVG, 12 for PDF).
+    #[arg(long)]
+    margin_mm: Option<f32>,
 
     /// Square image size in pixels (PNG).
     #[arg(long, default_value_t = 512)]
@@ -214,7 +240,7 @@ struct GenerateArgs {
     #[arg(long, default_value_t = 0.15)]
     margin_ratio: f32,
 
-    /// Hide the `#id` text label in SVG margins.
+    /// Hide the `#id` text label in SVG/PDF margins.
     #[arg(long)]
     no_label: bool,
 
@@ -289,14 +315,41 @@ fn run_generate(gen: &GenerateArgs) -> Result<(), Box<dyn std::error::Error>> {
     let ids = parse_ids_spec(&gen.ids, bank.len()).map_err(io::Error::other)?;
     fs::create_dir_all(&gen.out)?;
 
+    if matches!(gen.format, MarkerFormat::Pdf) {
+        let paper = gen.paper.into_paper_size();
+        let defaults = PdfSheetOptions::default();
+        let options = PdfSheetOptions {
+            paper,
+            outer_radius_mm: gen.radius_mm.unwrap_or(defaults.outer_radius_mm),
+            cell_margin_mm: gen.margin_mm.unwrap_or(defaults.cell_margin_mm),
+            show_id_label: !gen.no_label,
+            add_cross: gen.add_cross,
+            ..defaults
+        };
+        let pdf = render_marker_sheet_pdf(&ids, gen.n_crowns, &options)?;
+        let paper_slug = paper.label().to_ascii_lowercase();
+        let path = gen
+            .out
+            .join(format!("cctag{}_sheet_{paper_slug}.pdf", gen.n_crowns));
+        fs::write(&path, pdf)?;
+        println!(
+            "Generated PDF sheet with {} marker(s) at {}",
+            ids.len(),
+            path.display()
+        );
+        return Ok(());
+    }
+
+    let radius_mm = gen.radius_mm.unwrap_or(50.0);
+    let margin_mm = gen.margin_mm.unwrap_or(15.0);
     for id in &ids {
         match gen.format {
             MarkerFormat::Svg => {
                 let svg = render_marker_svg_with_cross(
                     *id,
                     gen.n_crowns,
-                    gen.radius_mm,
-                    gen.margin_mm,
+                    radius_mm,
+                    margin_mm,
                     !gen.no_label,
                     gen.add_cross,
                 )?;
@@ -314,6 +367,7 @@ fn run_generate(gen: &GenerateArgs) -> Result<(), Box<dyn std::error::Error>> {
                 let path = gen.out.join(format!("cctag{}_{id:04}.png", gen.n_crowns));
                 img.save(path)?;
             }
+            MarkerFormat::Pdf => unreachable!("handled above"),
         }
     }
     println!("Generated {} marker(s) in {}", ids.len(), gen.out.display());
@@ -970,6 +1024,8 @@ mod tests {
                 "--normalize-16bit",
                 "--debug-dir",
                 "--quiet",
+                "--paper",
+                "pdf",
                 "powershell",
             ] {
                 let needle = if shell == CompletionShell::Fish {

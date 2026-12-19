@@ -415,3 +415,40 @@ fn debug_dir_writes_summary_json_and_all_candidates_overlay_and_quiet_silences_s
         String::from_utf8_lossy(&quiet_out.stderr)
     );
 }
+
+#[test]
+fn generate_pdf_sheet_creates_valid_multipage_a4_pdf() {
+    let tmp = TempDir::new("pdf_sheet");
+    let out = cctag_cmd()
+        .args([
+            "generate",
+            "--format",
+            "pdf",
+            "--paper",
+            "a4",
+            "--ids",
+            "0..=8",
+            "--out",
+            tmp.path().to_str().unwrap(),
+        ])
+        .output()
+        .expect("run cctag generate --format pdf");
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let pdf_path = tmp.path().join("cctag3_sheet_a4.pdf");
+    assert!(pdf_path.is_file(), "expected PDF at {}", pdf_path.display());
+    let bytes = fs::read(&pdf_path).expect("read generated PDF");
+    assert!(bytes.starts_with(b"%PDF-1.4\n"));
+    assert!(bytes.ends_with(b"%%EOF\n"));
+
+    let text = String::from_utf8_lossy(&bytes);
+    assert!(text.contains("/MediaBox [0 0 595.2756 841.8898]"));
+    assert!(text.matches("/Type /Page ").count() > 1);
+    assert!(text.contains("Verify print scale: 50 mm"));
+    assert!(text.contains("CCTag3 #0"));
+    assert!(text.contains("CCTag3 #8"));
+}
