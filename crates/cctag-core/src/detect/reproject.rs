@@ -59,15 +59,17 @@ pub fn select_edge_points_in_hull(
 
     let y_center = ellipse.center.y as i32;
     let max_y = y_center.max(0);
-    let min_y = y_center.min(h - 1);
+    let min_y = if y_center < h { y_center - 1 } else { h - 1 };
     for y in max_y..h {
         if !visit_row(y) {
             break;
         }
     }
-    for y in (0..=min_y).rev() {
-        if !visit_row(y) {
-            break;
+    if min_y >= 0 {
+        for y in (0..=min_y).rev() {
+            if !visit_row(y) {
+                break;
+            }
         }
     }
     out
@@ -97,4 +99,31 @@ pub fn refine_outer_ellipse(
     }
     let ellipse = fit_ellipse(level0, &filtered).ok()?;
     Some((ellipse, filtered))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geom::{EdgePoint, Point2};
+
+    #[test]
+    fn select_edge_points_in_hull_does_not_duplicate_center_row() {
+        let ellipse = Ellipse::circle(Point2::new(32.0, 32.0), 10.0).unwrap();
+        let collection = EdgePointCollection::from_points(
+            64,
+            64,
+            vec![
+                EdgePoint::new(22.0, 32.0, -1.0, 0.0),
+                EdgePoint::new(42.0, 32.0, 1.0, 0.0),
+                EdgePoint::new(32.0, 22.0, 0.0, -1.0),
+                EdgePoint::new(32.0, 42.0, 0.0, 1.0),
+            ],
+        );
+        let selected = select_edge_points_in_hull(&collection, &ellipse, 2.0);
+        assert_eq!(selected.len(), 4, "duplicate points returned: {selected:?}");
+        let mut unique = selected.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(unique.len(), selected.len(), "duplicate IDs: {selected:?}");
+    }
 }

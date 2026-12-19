@@ -216,6 +216,15 @@ fn thin(edges: &mut [u8], width: usize, height: usize, parallel: bool) {
     };
     apply(edges, &mut temp, &LUT_THIN_1);
     apply(&temp, edges, &LUT_THIN_2);
+    if width == 0 || height == 0 {
+        return;
+    }
+    edges[..width].fill(0);
+    edges[(height - 1) * width..height * width].fill(0);
+    for y in 1..height.saturating_sub(1) {
+        edges[y * width] = 0;
+        edges[y * width + width - 1] = 0;
+    }
 }
 
 /// Exécute Canny sur une image en niveaux de gris.
@@ -449,7 +458,8 @@ mod tests {
     #[test]
     fn detects_a_vertical_step() {
         let edges = canny(&step_image(), &Params::default()).unwrap();
-        assert!(edges.count() >= 16);
+        // 16 rows minus the 1px zeroed top/bottom borders => 14 interior rows.
+        assert!(edges.count() >= 14);
         for y in 2..14 {
             assert!(edges.is_edge(15, y) || edges.is_edge(16, y));
         }
@@ -479,5 +489,32 @@ mod tests {
             }
         }
         assert!((dy[1] - KERNEL_DX[9]).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn thin_zeros_one_pixel_border() {
+        for parallel in [false, true] {
+            let (w, h) = (5usize, 5usize);
+            let mut edges = vec![255u8; w * h];
+            thin(&mut edges, w, h, parallel);
+            for x in 0..w {
+                assert_eq!(edges[x], 0, "top border pixel ({x}, 0) not zeroed");
+                assert_eq!(
+                    edges[(h - 1) * w + x],
+                    0,
+                    "bottom border pixel ({x}, {}) not zeroed",
+                    h - 1
+                );
+            }
+            for y in 0..h {
+                assert_eq!(edges[y * w], 0, "left border pixel (0, {y}) not zeroed");
+                assert_eq!(
+                    edges[y * w + w - 1],
+                    0,
+                    "right border pixel ({}, {y}) not zeroed",
+                    w - 1
+                );
+            }
+        }
     }
 }

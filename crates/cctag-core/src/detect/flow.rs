@@ -66,6 +66,7 @@ fn link_direction(
     let mut current = seed;
     let mut phi: VecDeque<f32> = VecDeque::with_capacity(window + 1);
     let mut average_vote = voter_counts[current as usize] as f32;
+    let mut branch_len = 1usize;
     let mut found = true;
     let mut iterations = 0usize;
     let mut stop = 0i32;
@@ -121,9 +122,10 @@ fn link_direction(
                                 } else {
                                     segment.push_front(current);
                                 }
-                                average_vote = (average_vote * segment.len() as f32
+                                average_vote = (average_vote * branch_len as f32
                                     + voter_counts[current as usize] as f32)
-                                    / (segment.len() as f32 + 1.0);
+                                    / (branch_len as f32 + 1.0);
+                                branch_len += 1;
                                 stop = 1;
                             }
                             let cur_p = collection.get(current);
@@ -140,8 +142,14 @@ fn link_direction(
 
     if iterations == MAX_LENGTH || stop == -2 {
         if segment.len() > window {
-            for &id in segment.iter().take(segment.len() - window) {
-                processed_in[id as usize] = true;
+            if dir > 0 {
+                for &id in segment.iter().take(segment.len() - window) {
+                    processed_in[id as usize] = true;
+                }
+            } else {
+                for &id in segment.iter().skip(window) {
+                    processed_in[id as usize] = true;
+                }
             }
         }
     } else if stop == -1 {
@@ -487,16 +495,13 @@ pub fn build_candidates_with_rng(
             continue;
         }
         let segment = edge_linking(collection, &mut processed_in, seed, params, &voter_counts);
-        let received: i32 = segment
-            .iter()
-            .map(|&id| voter_counts[id as usize] as i32)
-            .sum();
+        let received: usize = segment.iter().map(|&id| voter_counts[id as usize]).sum();
         let voted = segment
             .iter()
             .filter(|&&id| voter_counts[id as usize] > 0)
             .count();
         let average = if voted > 0 {
-            (received * received) as f32 / voted as f32
+            (received as f32) * (received as f32) / voted as f32
         } else {
             0.0
         };
@@ -602,4 +607,94 @@ pub fn build_candidates(
 ) -> Result<Vec<Candidate>> {
     let mut rng = Pcg32::new(params.seed);
     build_candidates_with_rng(collection, vote, params, &mut rng)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geom::EdgePoint;
+
+    #[test]
+    fn link_direction_uses_branch_len_for_average_vote() {
+        let collection = EdgePointCollection::from_points(
+            16,
+            16,
+            vec![
+                EdgePoint::new(2.0, 5.0, 0.0, 1.0),
+                EdgePoint::new(3.0, 5.0, 0.0, 1.0),
+                EdgePoint::new(4.0, 5.0, 0.0, 1.0),
+            ],
+        );
+        let voter_counts = [10usize, 0, 0];
+        let mut processed_in = vec![false; 3];
+        let mut local_processed = HashSet::new();
+        local_processed.insert((2, 5));
+        let mut segment = VecDeque::from([0 as EdgeId]);
+        // After adding point 1 (0 votes), true average is (10 + 0) / 2 = 5.0 < 6.0,
+        // so linking must stop before point 2.
+        link_direction(
+            &collection,
+            &mut processed_in,
+            &mut local_processed,
+            0,
+            1,
+            5,
+            6.0,
+            &voter_counts,
+            &mut segment,
+        );
+        assert_eq!(segment.len(), 2, "segment should stop at 2 points: {segment:?}");
+    }
+
+    #[test]
+    fn link_direction_negative_dir_leaves_front_window_unmarked() {
+        let angles = [1.50f32, 1.45, 1.40, 1.35, 1.55, 1.55];
+        let points: Vec<EdgePoint> = angles
+            .iter()
+            .enumerate()
+            .map(|(i, &a)| EdgePoint::new((10 - i) as f32, 5.0, a.cos(), a.sin()))
+            .collect();
+        let collection = EdgePointCollection::from_points(16, 16, points);
+        let voter_counts = vec![10usize; angles.len()];
+        let mut processed_in = vec![false; angles.len()];
+        processed_in[0] = true;
+        let mut local_processed = HashSet::new();
+        local_processed.insert((10, 5));
+        let mut segment = VecDeque::from([0 as EdgeId]);
+
+        link_direction(
+            &collection,
+            &mut processed_in,
+            &mut local_processed,
+            0,
+            -1,
+            2,
+            1.0,
+            &voter_counts,
+            &mut segment,
+        );
+        // segment is [4, 3, 2, 1, 0]; window = 2 newest points at front (4, 3) stay unmarked.
+        assert_eq!(segment.len(), 5, "unexpected segment: {segment:?}");
+        assert!(!processed_in[segment[0] as usize], "newest front point must stay unmarked");
+        assert!(!processed_in[segment[1] as usize], "second front point must stay unmarked");
+        for &id in segment.iter().skip(2) {
+            assert!(processed_in[id as usize], "older point {id} must be marked");
+        }
+    }
+
+    #[test]
+    fn build_candidates_does_not_overflow_i32_on_large_voter_count() {
+        let mut collection =
+            EdgePointCollection::from_points(8, 8, vec![EdgePoint::new(4.0, 4.0, 1.0, 0.0)]);
+        let vote = VoteResult {
+            seeds: vec![0],
+            voters: vec![vec![0; 50_000]],
+            before: vec![None],
+            after: vec![None],
+        };
+        let mut rng = Pcg32::new(1);
+        // Should not panic with i32 multiplication overflow (50_000^2 > i32::MAX).
+        let res = build_candidates_with_rng(&mut collection, &vote, &Params::default(), &mut rng);
+        assert!(res.is_err());
+    }
 }

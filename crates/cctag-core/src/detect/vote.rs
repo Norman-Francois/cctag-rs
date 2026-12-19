@@ -86,12 +86,18 @@ fn field_descent(
     if ady > adx {
         let _ = update_xy(&mut y, &mut x, &mut error, dy, dx);
         n += 1;
-        if dx * dx + dy * dy > threshold_squared {
-            let dx2 = map.dx[original];
-            let dy2 = map.dy[original];
+        if x < 0 || x >= w || y < 0 || y >= h {
+            return None;
+        }
+        let cur = y as usize * map.width as usize + x as usize;
+        let dx2 = map.dx[cur];
+        let dy2 = map.dy[cur];
+        if dx2 * dx2 + dy2 * dy2 > threshold_squared {
             let flip = sign(dx2 * dx_ref + dy2 * dy_ref);
-            dx = flip as f32 * dx2;
-            dy = flip as f32 * dy2;
+            if flip != 0 && dy2 != 0.0 {
+                dx = flip as f32 * dx2;
+                dy = flip as f32 * dy2;
+            }
         }
         let _ = update_xy(&mut y, &mut x, &mut error, dy, dx);
         n += 1;
@@ -121,12 +127,18 @@ fn field_descent(
     } else {
         let _ = update_xy(&mut x, &mut y, &mut error, dx, dy);
         n += 1;
-        if dx * dx + dy * dy > threshold_squared {
-            let dx2 = map.dx[original];
-            let dy2 = map.dy[original];
+        if x < 0 || x >= w || y < 0 || y >= h {
+            return None;
+        }
+        let cur = y as usize * map.width as usize + x as usize;
+        let dx2 = map.dx[cur];
+        let dy2 = map.dy[cur];
+        if dx2 * dx2 + dy2 * dy2 > threshold_squared {
             let flip = sign(dx2 * dx_ref + dy2 * dy_ref);
-            dx = flip as f32 * dx2;
-            dy = flip as f32 * dy2;
+            if flip != 0 && dx2 != 0.0 {
+                dx = flip as f32 * dx2;
+                dy = flip as f32 * dy2;
+            }
         }
         let _ = update_xy(&mut x, &mut y, &mut error, dx, dy);
         n += 1;
@@ -164,11 +176,16 @@ fn distance(collection: &EdgePointCollection, a: EdgeId, b: EdgeId) -> f32 {
     (pa.x - pb.x).hypot(pa.y - pb.y)
 }
 
-/// Vérifie l'angle entre deux gradients consécutifs (`-g_a . g_b >= threshold`).
+/// Vérifie l'angle entre deux gradients consécutifs (`-g_a . g_b >= threshold * |g_a| * |g_b|`).
 fn angle_ok(collection: &EdgePointCollection, a: EdgeId, b: EdgeId, threshold: f32) -> bool {
     let pa: &EdgePoint = collection.get(a);
     let pb = collection.get(b);
-    -(pa.gx * pb.gx + pa.gy * pb.gy) >= threshold
+    let neg_dot = -(pa.gx * pb.gx + pa.gy * pb.gy);
+    if threshold == 0.0 {
+        neg_dot >= 0.0
+    } else {
+        neg_dot >= threshold * pa.magnitude * pb.magnitude
+    }
 }
 
 /// Vérifie que toutes les distances partielles sont dans un facteur `ratio`.
@@ -471,5 +488,103 @@ mod tests {
         let (mut col4, map4) = concentric();
         let res4 = vote(&mut col4, &map4, &params4);
         assert!(res4.seeds.is_empty(), "chaînes partielles acceptées à tort");
+    }
+
+    fn blank_map(width: u32, height: u32) -> EdgeMap {
+        let n = width as usize * height as usize;
+        EdgeMap {
+            width,
+            height,
+            strong: vec![false; n],
+            weak: vec![false; n],
+            dx: vec![0.0; n],
+            dy: vec![0.0; n],
+            magnitude: vec![0.0; n],
+        }
+    }
+
+    #[test]
+    fn field_descent_reads_new_pixel_gradient_x_major() {
+        let mut map = blank_map(16, 16);
+        let w = map.width as usize;
+        // Start at (4, 4) with horizontal gradient (10, 0) -> first step reaches (5, 4).
+        map.dx[4 * w + 4] = 10.0;
+        map.dy[4 * w + 4] = 0.0;
+        // At (5, 4), gradient turns 45° diagonal (10, 10) -> ray reaches (8, 7).
+        map.dx[4 * w + 5] = 10.0;
+        map.dy[4 * w + 5] = 10.0;
+        let collection = EdgePointCollection::from_points(
+            16,
+            16,
+            vec![
+                EdgePoint::new(4.0, 4.0, 10.0, 0.0),
+                EdgePoint::new(8.0, 7.0, -10.0, -10.0),
+            ],
+        );
+        assert_eq!(field_descent(&collection, &map, 0, 1, 10, 10.0), Some(1));
+    }
+
+    #[test]
+    fn field_descent_reads_new_pixel_gradient_y_major() {
+        let mut map = blank_map(16, 16);
+        let w = map.width as usize;
+        // Start at (4, 4) with vertical gradient (0, 10) -> first step reaches (4, 5).
+        map.dx[4 * w + 4] = 0.0;
+        map.dy[4 * w + 4] = 10.0;
+        // At (4, 5), gradient turns 45° diagonal (10, 10) -> ray reaches (7, 8).
+        map.dx[5 * w + 4] = 10.0;
+        map.dy[5 * w + 4] = 10.0;
+        let collection = EdgePointCollection::from_points(
+            16,
+            16,
+            vec![
+                EdgePoint::new(4.0, 4.0, 0.0, 10.0),
+                EdgePoint::new(7.0, 8.0, -10.0, -10.0),
+            ],
+        );
+        assert_eq!(field_descent(&collection, &map, 0, 1, 10, 10.0), Some(1));
+    }
+
+    #[test]
+    fn field_descent_ignores_orthogonal_new_gradient_and_checks_bounds() {
+        let mut map = blank_map(16, 16);
+        let w = map.width as usize;
+        // Start at (4, 4) with (10, 0); at (5, 4) gradient is orthogonal (0, 10) => flip == 0.
+        map.dx[4 * w + 4] = 10.0;
+        map.dy[4 * w + 4] = 0.0;
+        map.dx[4 * w + 5] = 0.0;
+        map.dy[4 * w + 5] = 10.0;
+        // Start at border (0, 4) with (-10, 0) => first step (-1, 4) is out of bounds.
+        map.dx[4 * w] = -10.0;
+        map.dy[4 * w] = 0.0;
+        let collection = EdgePointCollection::from_points(
+            16,
+            16,
+            vec![
+                EdgePoint::new(4.0, 4.0, 10.0, 0.0),
+                EdgePoint::new(7.0, 4.0, -10.0, 0.0),
+                EdgePoint::new(0.0, 4.0, -10.0, 0.0),
+            ],
+        );
+        assert_eq!(field_descent(&collection, &map, 0, 1, 10, 10.0), Some(1));
+        assert_eq!(field_descent(&collection, &map, 2, 1, 10, 10.0), None);
+    }
+
+    #[test]
+    fn angle_ok_scales_nonzero_threshold_by_magnitudes() {
+        let collection = EdgePointCollection::from_points(
+            8,
+            8,
+            vec![
+                EdgePoint::new(0.0, 0.0, 100.0, 0.0),
+                EdgePoint::new(1.0, 0.0, -10.0, 99.5), // cos ≈ 0.1
+                EdgePoint::new(2.0, 0.0, -100.0, 0.0), // cos = 1.0
+                EdgePoint::new(3.0, 0.0, 1.0, 100.0),  // cos < 0
+            ],
+        );
+        assert!(!angle_ok(&collection, 0, 1, 0.5));
+        assert!(angle_ok(&collection, 0, 2, 0.5));
+        assert!(angle_ok(&collection, 0, 1, 0.0));
+        assert!(!angle_ok(&collection, 0, 3, 0.0));
     }
 }

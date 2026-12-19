@@ -170,21 +170,16 @@ fn real_eigenvectors_3x3(m: &Matrix3<f32>) -> Vec<Vector3<f32>> {
     vecs
 }
 
-/// SVD symétrique 2x2 (`val0 >= val1`, vecteur singulier `u_col1`).
+/// Valeurs propres symétriques 2x2 (`val0 >= val1`, vecteur propre associé à `val1`).
 fn svd_2x2_sym(s00: f32, s01: f32, s11: f32) -> (f32, f32, f32, f32) {
     let trace = (s00 + s11) as f64;
     let diff = (s00 - s11) as f64;
     let disc = (diff * diff + 4.0 * (s01 as f64) * (s01 as f64)).sqrt();
     let l1 = 0.5 * (trace + disc);
     let l2 = 0.5 * (trace - disc);
-    let (a1, a2) = (l1.abs(), l2.abs());
     let theta = 0.5 * (2.0 * s01 as f64).atan2(s00 as f64 - s11 as f64);
     let (c, s) = (theta.cos(), theta.sin());
-    if a1 >= a2 {
-        (a1 as f32, a2 as f32, (-s) as f32, c as f32)
-    } else {
-        (a2 as f32, a1 as f32, c as f32, s as f32)
-    }
+    (l1 as f32, l2 as f32, (-s) as f32, c as f32)
 }
 
 /// Ajustement direct de Fitzgibbon/Halir-Flusser (`Fitting.cpp:88-204`).
@@ -256,8 +251,10 @@ pub fn fit_ellipse_points(points: &[Point2]) -> Result<Ellipse> {
     }
 
     let (val0, val1, u01, u11) = svd_2x2_sym(aa / -ff, (bb / 2.0) / -ff, cc / -ff);
-    if val0 <= 0.0 || val1 <= 0.0 {
-        return Err(CctagError::EllipseFitting("ellipse dégénérée".into()));
+    if !val0.is_finite() || !val1.is_finite() || val0 <= 0.0 || val1 <= 0.0 {
+        return Err(CctagError::EllipseFitting(
+            "ellipse dégénérée ou imaginaire".into(),
+        ));
     }
     let r0 = (1.0 / val0).sqrt();
     let r1 = (1.0 / val1).sqrt();
@@ -492,7 +489,7 @@ pub fn robust_outlier_removal_with_rng(
             1.0
         };
         let distance = ellipse.polar_distance(Point2::new(p.x, p.y)) * weight;
-        if distance < threshold * best_median {
+        if distance <= threshold * best_median.max(f32::EPSILON) {
             kept.push(id);
             final_distances.push(distance);
         }
@@ -592,5 +589,43 @@ mod tests {
         sorted.sort_unstable();
         assert!(sorted.windows(2).all(|w| w[0] < w[1]));
         assert!(sorted.iter().all(|&x| x < 20));
+    }
+
+    #[test]
+    fn svd_2x2_sym_does_not_mask_negative_eigenvalues() {
+        let (v0, v1, _, _) = svd_2x2_sym(-1.0, 0.0, -2.0);
+        assert!(v0 <= 0.0 && v1 <= 0.0, "negative eigenvalues masked: ({v0}, {v1})");
+        let (h0, h1, _, _) = svd_2x2_sym(1.0, 0.0, -2.0);
+        assert!(h0 > 0.0 && h1 < 0.0, "indefinite eigenvalues masked: ({h0}, {h1})");
+    }
+
+    #[test]
+    fn lmeds_keeps_points_on_perfect_ellipse() {
+        let coords = [
+            (60.0, 50.0),
+            (40.0, 50.0),
+            (50.0, 60.0),
+            (50.0, 40.0),
+            (56.0, 58.0),
+            (58.0, 56.0),
+            (44.0, 58.0),
+            (42.0, 56.0),
+            (56.0, 42.0),
+            (58.0, 44.0),
+            (44.0, 42.0),
+            (42.0, 44.0),
+        ];
+        let ids: Vec<EdgeId> = (0..coords.len() as EdgeId).collect();
+        let collection = EdgePointCollection::from_points(
+            80,
+            80,
+            coords
+                .iter()
+                .map(|&(x, y)| crate::geom::EdgePoint::new(x, y, x - 50.0, y - 50.0))
+                .collect(),
+        );
+        let (kept, sm) = robust_outlier_removal(&collection, &ids, 3.0, false, 60, 271_828);
+        assert_eq!(kept.len(), coords.len(), "perfect ellipse points were rejected");
+        assert!(sm.is_finite());
     }
 }
