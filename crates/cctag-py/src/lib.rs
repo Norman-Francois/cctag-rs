@@ -70,6 +70,7 @@ fn _cctag(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(extras::draw_overlay_file, m)?)?;
     m.add_function(wrap_pyfunction!(extras::draw_overlay_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(extras::generate, m)?)?;
+    m.add_function(wrap_pyfunction!(extras::generate_pdf_sheet, m)?)?;
     m.add_function(wrap_pyfunction!(extras::generate_svg, m)?)?;
     Ok(())
 }

@@ -64,6 +64,7 @@ pub mod guides;
 pub mod overlay;
 mod parallel;
 pub mod params;
+pub mod pdf;
 
 /// Image layer (named `imaging` to avoid colliding with the `image` crate).
 #[cfg(feature = "internals")]
@@ -98,6 +99,7 @@ pub use generator::{
 };
 pub use geom::{EdgeId, EdgePoint, Ellipse, Point2};
 pub use params::Params;
+pub use pdf::{render_marker_sheet_pdf, PaperSize, PdfSheetOptions};
 
 #[cfg(feature = "serde")]
 use serde::Serialize;

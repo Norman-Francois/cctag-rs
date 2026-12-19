@@ -77,3 +77,33 @@ def test_overlay_rgb_and_bgr_colors() -> None:
     assert g_rgb.shape == g_bgr.shape
     assert np.array_equal(g_rgb[:, :, ::-1], g_bgr)
     assert np.array_equal(g_rgb, g_bytes_rgb)
+
+
+def test_generate_pdf_sheet_returns_valid_pdf_bytes() -> None:
+    pdf_bytes = cctag.generate_pdf_sheet(
+        ids=list(range(9)),
+        crowns=3,
+        paper="a4",
+        outer_radius_mm=35.0,
+        cell_margin_mm=12.0,
+        page_margin_mm=12.0,
+        show_id_label=True,
+        add_cross=True,
+        crop_marks=True,
+        show_ruler=True,
+    )
+    assert isinstance(pdf_bytes, bytes)
+    assert pdf_bytes.startswith(b"%PDF-1.4\n")
+    assert pdf_bytes.endswith(b"%%EOF\n")
+    assert b"/MediaBox [0 0 595.2756 841.8898]" in pdf_bytes
+    assert b"Verify print scale: 50 mm" in pdf_bytes
+    assert b"CCTag3 #0" in pdf_bytes
+    assert b"CCTag3 #8" in pdf_bytes
+    assert pdf_bytes.count(b"/Type /Page ") > 1
+
+    try:
+        cctag.generate_pdf_sheet([0], paper="tabloid")
+    except cctag.InvalidParamsError:
+        pass
+    else:
+        raise AssertionError("expected InvalidParamsError for unsupported paper size")

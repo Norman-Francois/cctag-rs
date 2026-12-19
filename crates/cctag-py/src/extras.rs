@@ -1,9 +1,12 @@
-//! Color/BGR overlay rendering and PNG/SVG target generation.
+//! Color/BGR overlay rendering and PNG/SVG/PDF target generation.
 
 use std::path::PathBuf;
 
 use cctag_core::overlay::{draw_markers_raw, render_overlay, OverlayStyle};
-use cctag_core::{render_marker_gray_with_cross, render_marker_svg_with_cross, DetectedMarker};
+use cctag_core::{
+    render_marker_gray_with_cross, render_marker_sheet_pdf, render_marker_svg_with_cross,
+    DetectedMarker, PaperSize, PdfSheetOptions,
+};
 use numpy::{
     PyArray1, PyArray2, PyArray3, PyArrayMethods, PyReadonlyArray2, PyReadonlyArray3,
     PyUntypedArrayMethods,
@@ -14,6 +17,7 @@ use pyo3::types::PyBytes;
 use crate::image_io::ColorOrder;
 use crate::marker::PyMarker;
 use crate::InvalidImageError;
+use crate::InvalidParamsError;
 
 #[pyclass(name = "OverlayStyle", module = "cctag._cctag")]
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -357,4 +361,65 @@ pub(crate) fn generate_svg(
         add_cross,
     )
     .map_err(crate::map_core_error)
+}
+
+fn parse_paper_size(paper: &str) -> PyResult<PaperSize> {
+    if paper.eq_ignore_ascii_case("a4") {
+        Ok(PaperSize::A4)
+    } else if paper.eq_ignore_ascii_case("letter") {
+        Ok(PaperSize::Letter)
+    } else if paper.eq_ignore_ascii_case("a3") {
+        Ok(PaperSize::A3)
+    } else {
+        Err(InvalidParamsError::new_err(format!(
+            "unsupported paper size '{paper}' (expected 'a4', 'letter', or 'a3')"
+        )))
+    }
+}
+
+/// Generate a multi-page printable PDF 1.4 marker sheet as raw bytes.
+///
+/// Returns pure vector PDF bytes that can be written directly to a ``.pdf`` file or served
+/// over HTTP. Print at **100% / Actual Size** and verify the 50 mm scale bar on every page.
+#[allow(clippy::too_many_arguments)]
+#[pyfunction]
+#[pyo3(signature = (
+    ids,
+    crowns=3,
+    paper="a4",
+    outer_radius_mm=35.0,
+    cell_margin_mm=12.0,
+    page_margin_mm=12.0,
+    show_id_label=true,
+    add_cross=false,
+    crop_marks=true,
+    show_ruler=true,
+))]
+pub(crate) fn generate_pdf_sheet<'py>(
+    py: Python<'py>,
+    ids: Vec<usize>,
+    crowns: usize,
+    paper: &str,
+    outer_radius_mm: f32,
+    cell_margin_mm: f32,
+    page_margin_mm: f32,
+    show_id_label: bool,
+    add_cross: bool,
+    crop_marks: bool,
+    show_ruler: bool,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let options = PdfSheetOptions {
+        paper: parse_paper_size(paper)?,
+        outer_radius_mm,
+        cell_margin_mm,
+        page_margin_mm,
+        show_id_label,
+        add_cross,
+        crop_marks,
+        show_ruler,
+    };
+    let pdf = py
+        .allow_threads(|| render_marker_sheet_pdf(&ids, crowns, &options))
+        .map_err(crate::map_core_error)?;
+    Ok(PyBytes::new(py, &pdf))
 }

@@ -290,3 +290,16 @@ def generate_svg(
     show_id_label: bool = True,
     add_cross: bool = False,
 ) -> str: ...
+
+def generate_pdf_sheet(
+    ids: Sequence[int],
+    crowns: int = 3,
+    paper: str = "a4",
+    outer_radius_mm: float = 35.0,
+    cell_margin_mm: float = 12.0,
+    page_margin_mm: float = 12.0,
+    show_id_label: bool = True,
+    add_cross: bool = False,
+    crop_marks: bool = True,
+    show_ruler: bool = True,
+) -> bytes: ...
