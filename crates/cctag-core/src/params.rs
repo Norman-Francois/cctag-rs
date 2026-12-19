@@ -73,22 +73,31 @@ pub struct Params {
     /// Nombre d'échantillons pour l'affinement sous-pixel.
     pub num_samples_outer_edge_points_refinement: usize,
     /// Nombre d'essais de sélection des coupes.
+    ///
+    /// Conservé pour compatibilité JSON/API avec CCTag ; sans effet dans
+    /// l'implémentation actuelle.
     pub cuts_selection_trials: usize,
-    /// Longueur d'une coupe en pixels.
+    /// Longueur d'une coupe en échantillons (`>= 2`, défaut `100`).
     pub sample_cut_length: usize,
-    /// Taille du côté de la grille de recherche du centre (impair).
+    /// Taille du côté de la grille de recherche du centre (impair et `>= 5`).
     pub imaged_center_n_grid_sample: usize,
-    /// Taille relative de la/grille par rapport au grand axe.
+    /// Taille relative de la grille par rapport au grand axe (`> 0.0`, fini).
     pub imaged_center_neighbour_size: f32,
     /// Probabilité d'identification minimale.
     pub min_ident_proba: f32,
     /// Utilise Levenberg-Marquardt pour l'optimisation du centre.
+    ///
+    /// Conservé pour compatibilité JSON/API avec CCTag ; sans effet dans
+    /// l'implémentation actuelle.
     pub use_lm_dif: bool,
     /// Recherche un second segment complémentaire.
     pub search_for_another_segment: bool,
     /// Effectue l'étape d'identification.
     pub do_identification: bool,
     /// Nombre maximal de points de contour alloués.
+    ///
+    /// Conservé pour compatibilité JSON/API avec CCTag ; sans effet dans
+    /// l'implémentation actuelle.
     pub max_edges: u32,
     /// Graine du RNG local : garantit le déterminisme (ADR-0005).
     pub seed: u64,
@@ -256,19 +265,56 @@ impl Params {
                 "n_crowns doit valoir 3 ou 4".into(),
             ));
         }
+        if self.number_of_multires_layers == 0 {
+            return Err(crate::error::CctagError::Config(
+                "number_of_multires_layers doit être >= 1".into(),
+            ));
+        }
+        if self.number_of_processed_multires_layers == 0 {
+            return Err(crate::error::CctagError::Config(
+                "number_of_processed_multires_layers doit être >= 1".into(),
+            ));
+        }
         if self.number_of_processed_multires_layers > self.number_of_multires_layers {
             return Err(crate::error::CctagError::Config(
                 "trop de niveaux traités".into(),
             ));
         }
-        if self.imaged_center_n_grid_sample.is_multiple_of(2) {
+        if self.imaged_center_n_grid_sample < 5
+            || self.imaged_center_n_grid_sample.is_multiple_of(2)
+        {
             return Err(crate::error::CctagError::Config(
-                "imaged_center_n_grid_sample doit être impair".into(),
+                "imaged_center_n_grid_sample doit être impair et >= 5".into(),
+            ));
+        }
+        if !self.canny_thr_low.is_finite()
+            || !self.canny_thr_high.is_finite()
+            || self.canny_thr_low < 0.0
+        {
+            return Err(crate::error::CctagError::Config(
+                "les seuils Canny doivent être finis et >= 0.0".into(),
             ));
         }
         if self.canny_thr_low.partial_cmp(&self.canny_thr_high) != Some(std::cmp::Ordering::Less) {
             return Err(crate::error::CctagError::Config(
                 "les seuils Canny doivent être croissants".into(),
+            ));
+        }
+        if self.sample_cut_length < 2 {
+            return Err(crate::error::CctagError::Config(
+                "sample_cut_length doit être >= 2".into(),
+            ));
+        }
+        if self.num_samples_outer_edge_points_refinement < 2 {
+            return Err(crate::error::CctagError::Config(
+                "num_samples_outer_edge_points_refinement doit être >= 2".into(),
+            ));
+        }
+        if !self.imaged_center_neighbour_size.is_finite()
+            || self.imaged_center_neighbour_size <= 0.0
+        {
+            return Err(crate::error::CctagError::Config(
+                "imaged_center_neighbour_size doit être fini et > 0.0".into(),
             ));
         }
         Ok(())
@@ -373,5 +419,100 @@ mod tests {
         ] {
             assert!(p.validate().is_ok());
         }
+    }
+
+    #[test]
+    fn validate_rejects_invalid_boundaries() {
+        let invalid_cases = [
+            Params {
+                number_of_multires_layers: 0,
+                number_of_processed_multires_layers: 0,
+                ..Params::default()
+            },
+            Params {
+                number_of_multires_layers: 4,
+                number_of_processed_multires_layers: 0,
+                ..Params::default()
+            },
+            Params {
+                imaged_center_n_grid_sample: 1,
+                ..Params::default()
+            },
+            Params {
+                imaged_center_n_grid_sample: 3,
+                ..Params::default()
+            },
+            Params {
+                imaged_center_n_grid_sample: 4,
+                ..Params::default()
+            },
+            Params {
+                canny_thr_low: -0.01,
+                ..Params::default()
+            },
+            Params {
+                canny_thr_low: f32::NAN,
+                ..Params::default()
+            },
+            Params {
+                canny_thr_low: f32::NEG_INFINITY,
+                ..Params::default()
+            },
+            Params {
+                canny_thr_high: f32::INFINITY,
+                ..Params::default()
+            },
+            Params {
+                sample_cut_length: 0,
+                ..Params::default()
+            },
+            Params {
+                sample_cut_length: 1,
+                ..Params::default()
+            },
+            Params {
+                num_samples_outer_edge_points_refinement: 0,
+                ..Params::default()
+            },
+            Params {
+                num_samples_outer_edge_points_refinement: 1,
+                ..Params::default()
+            },
+            Params {
+                imaged_center_neighbour_size: 0.0,
+                ..Params::default()
+            },
+            Params {
+                imaged_center_neighbour_size: -0.1,
+                ..Params::default()
+            },
+            Params {
+                imaged_center_neighbour_size: f32::NAN,
+                ..Params::default()
+            },
+            Params {
+                imaged_center_neighbour_size: f32::INFINITY,
+                ..Params::default()
+            },
+        ];
+        for (idx, p) in invalid_cases.iter().enumerate() {
+            assert!(
+                p.validate().is_err(),
+                "invalid case #{idx} unexpectedly validated: {p:?}"
+            );
+        }
+
+        let valid_min = Params {
+            number_of_multires_layers: 1,
+            number_of_processed_multires_layers: 1,
+            imaged_center_n_grid_sample: 5,
+            canny_thr_low: 0.0,
+            canny_thr_high: 0.01,
+            sample_cut_length: 2,
+            num_samples_outer_edge_points_refinement: 2,
+            imaged_center_neighbour_size: 0.01,
+            ..Params::default()
+        };
+        assert!(valid_min.validate().is_ok());
     }
 }

@@ -86,7 +86,13 @@ pub fn identify_prepared(
     }
 
     // B. Signaux initiaux (plan image) puis sélection des coupes.
-    let collected = cut::collect_cuts(image, ellipse.center, &outer, begin_sig);
+    let collected = cut::collect_cuts(
+        image,
+        ellipse.center,
+        &outer,
+        begin_sig,
+        params.sample_cut_length,
+    );
     if collected.is_empty() {
         return Err(CctagError::Identification("aucune coupe collectée".into()));
     }
@@ -177,6 +183,6 @@ mod tests {
         assert_eq!(begin_signal(&params), 0.25);
         params.n_crowns = 4;
         assert_eq!(begin_signal(&params), 0.26);
-        assert_eq!(cut::SIGNAL_LENGTH, 100);
+        assert_eq!(Params::default().sample_cut_length, 100);
     }
 }

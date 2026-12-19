@@ -112,7 +112,9 @@ pub struct DetectedMarker {
     pub pyramid_level: usize,
     /// Facteur d'échelle entre ce niveau et l'image d'origine.
     pub scale: f32,
-    /// Qualité (fraction du périmètre de l'ellipse externe couverte).
+    /// Qualité du marqueur : `1.0 / residual` (avec `residual >= 1e-6`) lorsque
+    /// l'identification est exécutée (`do_identification == true`), ou
+    /// `scale * sum(normGradient)` en mode localisation seule (`do_identification == false`).
     pub quality: f32,
     pub status: DetectionStatus,
 }

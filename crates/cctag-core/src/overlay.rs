@@ -140,8 +140,10 @@ fn draw_markers_in_buffer<C>(
             let label_h = 7 * scale;
             let max_x = (rgb.width() as i32 - label_w - 2).max(0);
             let max_y = (rgb.height() as i32 - label_h - 2).max(0);
-            let tx = ((marker.center.x + cross_arm + 4.0).round() as i32).clamp(2, max_x);
-            let ty = ((marker.center.y - label_h as f32 * 0.5).round() as i32).clamp(2, max_y);
+            let min_x = 2.min(max_x);
+            let min_y = 2.min(max_y);
+            let tx = ((marker.center.x + cross_arm + 4.0).round() as i32).clamp(min_x, max_x);
+            let ty = ((marker.center.y - label_h as f32 * 0.5).round() as i32).clamp(min_y, max_y);
             draw_label(rgb, tx, ty, &label, scale, Rgb(style.label_color));
         }
     }
@@ -352,5 +354,24 @@ mod tests {
         ];
         assert!(bgr_buf.as_chunks::<3>().0.contains(&expected_bgr_cross));
         assert!(draw_markers_raw(&mut [0u8; 4], 2, 2, &markers, &style, false).is_err());
+    }
+
+    #[test]
+    fn draw_markers_does_not_panic_on_tiny_images() {
+        let marker = DetectedMarker {
+            id: Some(123),
+            center: Point2::new(2.0, 2.0),
+            ellipses: vec![Ellipse::circle(Point2::new(2.0, 2.0), 40.0).unwrap()],
+            homography: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+            pyramid_level: 0,
+            scale: 1.0,
+            quality: 1.0,
+            status: DetectionStatus::Reliable,
+        };
+        let style = OverlayStyle::default();
+        for (w, h) in [(1, 1), (4, 4), (10, 10), (37, 15)] {
+            let mut rgb = RgbImage::new(w, h);
+            draw_markers(&mut rgb, std::slice::from_ref(&marker), &style);
+        }
     }
 }
