@@ -1,6 +1,6 @@
-//! Rendu visuel optionnel des marqueurs détectés sur image couleur (`feature = "overlay"`).
+//! Optional visual overlay rendering for detected markers (`feature = "overlay"`).
 //!
-//! Implémenté 100 % en Rust pur sur [`image::RgbImage`] sans aucune dépendance graphique externe.
+//! Implemented in 100% pure Rust on [`image::RgbImage`] with no external graphics dependencies.
 
 use std::ops::{Deref, DerefMut};
 
@@ -8,24 +8,24 @@ use image::{DynamicImage, ImageBuffer, Rgb, RgbImage};
 
 use crate::{CctagError, DetectedMarker, DetectionStatus, Ellipse, Point2, Result};
 
-/// Style de rendu pour [`draw_markers`] et [`render_overlay`].
+/// Rendering style for [`draw_markers`] and [`render_overlay`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OverlayStyle {
-    /// Couleur RGB des ellipses pour les marqueurs fiables (`Reliable`).
+    /// RGB color of ellipses for reliable markers ([`DetectionStatus::Reliable`]).
     pub reliable_color: [u8; 3],
-    /// Couleur RGB des ellipses pour les autres statuts (`--all`).
+    /// RGB color of ellipses for non-reliable statuses (`--all`).
     pub unidentified_color: [u8; 3],
-    /// Couleur RGB de la croix centrée sur `marker.center`.
+    /// RGB color of the crosshair centered on `marker.center`.
     pub cross_color: [u8; 3],
-    /// Couleur RGB de l'étiquette d'identifiant.
+    /// RGB color of the marker ID label.
     pub label_color: [u8; 3],
-    /// Trace les `2N` ellipses concentriques.
+    /// Draw the `2N` concentric ellipses.
     pub draw_ellipses: bool,
-    /// Trace la croix au centre sous-pixel du marqueur.
+    /// Draw a crosshair at the subpixel marker center.
     pub draw_center_cross: bool,
-    /// Inscrit l'identifiant (ou `?`) à côté du centre.
+    /// Draw the marker ID (or `?`) next to the center.
     pub draw_id_label: bool,
-    /// Nombre de segments utilisés pour discrétiser chaque ellipse.
+    /// Number of line segments used to discretize each ellipse.
     pub ellipse_samples: usize,
 }
 
@@ -45,8 +45,8 @@ impl Default for OverlayStyle {
 }
 
 impl OverlayStyle {
-    /// Retourne une copie du style dont les composantes Rouge et Bleu sont permutées,
-    /// permettant de dessiner directement sur un tampon **BGR** (OpenCV) sans conversion.
+    /// Returns a copy of this style with Red and Blue channels swapped, allowing
+    /// direct rendering into a **BGR** buffer (OpenCV convention) without conversion.
     pub fn to_bgr(&self) -> Self {
         let swap = |c: [u8; 3]| [c[2], c[1], c[0]];
         Self {
@@ -59,7 +59,7 @@ impl OverlayStyle {
     }
 }
 
-/// Convertit `image` en RVB8 et dessine tous les marqueurs selon `style`.
+/// Converts `image` to RGB8 and renders all `markers` according to `style`.
 pub fn render_overlay(
     image: &DynamicImage,
     markers: &[DetectedMarker],
@@ -70,12 +70,12 @@ pub fn render_overlay(
     rgb
 }
 
-/// Dessine les marqueurs détectés directement sur un tampon [`RgbImage`] existant.
+/// Draws detected markers directly onto an existing [`RgbImage`] buffer.
 pub fn draw_markers(rgb: &mut RgbImage, markers: &[DetectedMarker], style: &OverlayStyle) {
     draw_markers_in_buffer(rgb, markers, style);
 }
 
-/// Dessine les marqueurs en place sur un tampon brut `width × height × 3` au format RGB24 ou BGR24.
+/// Draws markers in place onto a raw `width × height × 3` buffer in RGB24 or BGR24 order.
 pub fn draw_markers_raw(
     data: &mut [u8],
     width: u32,
@@ -87,15 +87,15 @@ pub fn draw_markers_raw(
     let expected = (width as usize)
         .checked_mul(height as usize)
         .and_then(|px| px.checked_mul(3))
-        .ok_or_else(|| CctagError::InvalidImage("dépassement de taille tampon overlay".into()))?;
+        .ok_or_else(|| CctagError::InvalidImage("overlay buffer size overflow".into()))?;
     if width == 0 || height == 0 || data.len() != expected {
         return Err(CctagError::InvalidImage(format!(
-            "tampon overlay invalide ({} octets pour {width}x{height}x3)",
+            "invalid overlay buffer ({} bytes for {width}x{height}x3)",
             data.len()
         )));
     }
     let mut buf = ImageBuffer::<Rgb<u8>, &mut [u8]>::from_raw(width, height, data)
-        .ok_or_else(|| CctagError::InvalidImage("tampon overlay invalide".into()))?;
+        .ok_or_else(|| CctagError::InvalidImage("invalid overlay buffer".into()))?;
     if bgr {
         draw_markers_in_buffer(&mut buf, markers, &style.to_bgr());
     } else {
@@ -159,7 +159,7 @@ where
     }
 }
 
-/// Trace un segment via l'algorithme entier de Bresenham.
+/// Draws a line segment using the integer Bresenham algorithm.
 fn draw_line<C>(image: &mut ImageBuffer<Rgb<u8>, C>, p0: (f32, f32), p1: (f32, f32), color: Rgb<u8>)
 where
     C: Deref<Target = [u8]> + DerefMut,

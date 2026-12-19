@@ -1,37 +1,37 @@
-//! Erreurs typées du core ([`CctagError`]) sans exceptions ni codes magiques (ADR-0009).
+//! Typed core errors ([`CctagError`]) without exceptions or magic return codes (ADR-0009).
 
 use thiserror::Error;
 
-/// Erreurs publiques renvoyées par le pipeline de détection et la banque de marqueurs.
+/// Public errors returned by the detection pipeline and marker bank.
 #[non_exhaustive]
 #[derive(Debug, Error)]
 pub enum CctagError {
-    /// Image vide, dimensions incompatibles avec Canny (`< 3×3`) ou décodage impossible.
-    #[error("image invalide : {0}")]
+    /// Empty image, dimensions incompatible with Canny (`< 3×3`), or decoding failure.
+    #[error("invalid image: {0}")]
     InvalidImage(String),
 
-    /// Banque vide, format invalide ou signature introuvable lors d'un appel explicite.
-    #[error("banque de marqueurs : {0}")]
+    /// Empty bank, invalid format, or unknown signature during an explicit lookup.
+    #[error("marker bank: {0}")]
     Bank(String),
 
-    /// Points insuffisants (`< 5`), colinéaires ou conique dégénérée lors d'un ajustement d'ellipse.
-    #[error("ajustement d'ellipse : {0}")]
+    /// Insufficient points (`< 5`), collinear points, or degenerate conic during ellipse fitting.
+    #[error("ellipse fitting: {0}")]
     EllipseFitting(String),
 
-    /// Échec lors de l'extraction des coupes, du raffinement d'homographie ou du vote Orazio.
-    #[error("identification : {0}")]
+    /// Failure during radial cut extraction, homography refinement, or Orazio voting.
+    #[error("identification: {0}")]
     Identification(String),
 
-    /// Erreur d'entrée/sortie lors de la lecture d'une banque ou d'un fichier.
-    #[error("entrée/sortie : {0}")]
+    /// I/O error while reading a marker bank or image file.
+    #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
 
-    /// Paramètre incohérent détecté par [`Params::validate`](crate::Params::validate).
-    #[error("configuration : {0}")]
+    /// Invalid or inconsistent parameter detected by [`Params::validate`](crate::Params::validate).
+    #[error("configuration: {0}")]
     Config(String),
 }
 
-/// Alias `Result<T, CctagError>` utilisé dans toute la bibliothèque.
+/// Alias for `Result<T, CctagError>` used throughout the crate.
 pub type Result<T> = std::result::Result<T, CctagError>;
 
 #[cfg(test)]
