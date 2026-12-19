@@ -30,7 +30,14 @@ cc -std=c99 -Wall -Wextra -Icrates/cctag-c/include \
 `include/cctag.h` is maintained in sync with `src/lib.rs` and can be regenerated with `cbindgen`:
 
 ```bash
-cbindgen --config crates/cctag-c/cbindgen.toml --crate cctag-c --output crates/cctag-c/include/cctag.h
+cbindgen --config crates/cctag-c/cbindgen.toml --crate cctag-c --output crates/cctag-c/include/cctag.h crates/cctag-c
+```
+
+To verify that the checked-in header matches the current Rust FFI definitions (matching the CI check):
+
+```bash
+cbindgen --config crates/cctag-c/cbindgen.toml --crate cctag-c --output /tmp/cctag_generated.h crates/cctag-c
+diff -u crates/cctag-c/include/cctag.h /tmp/cctag_generated.h
 ```
 
 ## Safety and ownership
