@@ -594,9 +594,15 @@ mod tests {
     #[test]
     fn svd_2x2_sym_does_not_mask_negative_eigenvalues() {
         let (v0, v1, _, _) = svd_2x2_sym(-1.0, 0.0, -2.0);
-        assert!(v0 <= 0.0 && v1 <= 0.0, "negative eigenvalues masked: ({v0}, {v1})");
+        assert!(
+            v0 <= 0.0 && v1 <= 0.0,
+            "negative eigenvalues masked: ({v0}, {v1})"
+        );
         let (h0, h1, _, _) = svd_2x2_sym(1.0, 0.0, -2.0);
-        assert!(h0 > 0.0 && h1 < 0.0, "indefinite eigenvalues masked: ({h0}, {h1})");
+        assert!(
+            h0 > 0.0 && h1 < 0.0,
+            "indefinite eigenvalues masked: ({h0}, {h1})"
+        );
     }
 
     #[test]
@@ -625,7 +631,11 @@ mod tests {
                 .collect(),
         );
         let (kept, sm) = robust_outlier_removal(&collection, &ids, 3.0, false, 60, 271_828);
-        assert_eq!(kept.len(), coords.len(), "perfect ellipse points were rejected");
+        assert_eq!(
+            kept.len(),
+            coords.len(),
+            "perfect ellipse points were rejected"
+        );
         assert!(sm.is_finite());
     }
 }

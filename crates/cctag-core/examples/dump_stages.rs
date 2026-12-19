@@ -176,6 +176,7 @@ fn main() {
             DetectionStatus::Unidentified => -4,
             DetectionStatus::NoSelectedCuts => -2,
             DetectionStatus::Rejected => -3,
+            _ => -1,
         };
         let id_val = m.id.map(|v| v as isize).unwrap_or(-1);
         write!(

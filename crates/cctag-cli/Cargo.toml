@@ -18,7 +18,7 @@ path = "src/main.rs"
 [dependencies]
 cctag-core = { workspace = true, features = ["overlay"] }
 clap.workspace = true
-image.workspace = true
+image = { workspace = true, features = ["png", "jpeg", "tiff", "bmp"] }
 rayon.workspace = true
 serde.workspace = true
 serde_json.workspace = true

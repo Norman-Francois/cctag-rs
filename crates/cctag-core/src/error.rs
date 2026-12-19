@@ -3,6 +3,7 @@
 use thiserror::Error;
 
 /// Erreurs publiques renvoyées par le pipeline de détection et la banque de marqueurs.
+#[non_exhaustive]
 #[derive(Debug, Error)]
 pub enum CctagError {
     /// Image vide, dimensions incompatibles avec Canny (`< 3×3`) ou décodage impossible.
@@ -32,3 +33,15 @@ pub enum CctagError {
 
 /// Alias `Result<T, CctagError>` utilisé dans toute la bibliothèque.
 pub type Result<T> = std::result::Result<T, CctagError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assert_send_sync_static<T: Send + Sync + 'static>() {}
+
+    #[test]
+    fn cctag_error_is_send_sync_static() {
+        assert_send_sync_static::<CctagError>();
+    }
+}

@@ -20,6 +20,7 @@
 use std::f32::consts::{FRAC_PI_2, PI};
 
 use nalgebra::Matrix3;
+#[cfg(feature = "serde")]
 use serde::Serialize;
 
 use super::Point2;
@@ -31,7 +32,8 @@ const EPS: f32 = 1e-6;
 ///
 /// Invariants garantis par `new` : `a >= b > 0` et `angle` dans `(-pi/2, pi/2]`.
 /// La conique 3x3 est un accesseur dérivé, jamais stockée.
-#[derive(Copy, Clone, Debug, PartialEq, Serialize)]
+#[derive(Copy, Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct Ellipse {
     pub center: Point2,
     /// Demi-axe majeur.

@@ -453,8 +453,5 @@ fn main() {
     let t0 = Instant::now();
     run_golden_diagnostic();
     run_synthetic_benchmark();
-    eprintln!(
-        "Benchmark terminé en {:.2} s",
-        t0.elapsed().as_secs_f64()
-    );
+    eprintln!("Benchmark terminé en {:.2} s", t0.elapsed().as_secs_f64());
 }

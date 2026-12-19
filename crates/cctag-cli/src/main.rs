@@ -364,6 +364,7 @@ fn status_name(status: DetectionStatus) -> &'static str {
         DetectionStatus::Unidentified => "Unidentified",
         DetectionStatus::NoSelectedCuts => "NoSelectedCuts",
         DetectionStatus::Rejected => "Rejected",
+        _ => "Unknown",
     }
 }
 
