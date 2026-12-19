@@ -49,6 +49,9 @@ jobs:
       - name: Test cctag-core (no default features)
         run: cargo test -p cctag-core --no-default-features
 
+      - name: Check cctag-core (no default features + pdf)
+        run: cargo check -p cctag-core --no-default-features --features pdf
+
       - name: Check docs (default & all features)
         run: |
           cargo doc -p cctag-core --no-deps
@@ -126,6 +129,32 @@ jobs:
         run: |
           ruff check crates/cctag-py
           mypy --config-file crates/cctag-py/pyproject.toml crates/cctag-py/python crates/cctag-py/tests
+
+  c-and-wasm:
+    name: Standalone crates (cctag-c, cctag-wasm, cbindgen sync)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            crates/cctag-c
+            crates/cctag-wasm
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cbindgen
+
+      - name: Check C header is in sync with cbindgen
+        run: |
+          cbindgen --config crates/cctag-c/cbindgen.toml --crate cctag-c --output /tmp/cctag_generated.h crates/cctag-c
+          diff -u crates/cctag-c/include/cctag.h /tmp/cctag_generated.h
+
+      - name: Test cctag-c
+        run: cargo test --manifest-path crates/cctag-c/Cargo.toml
+
+      - name: Check cctag-wasm
+        run: cargo check --manifest-path crates/cctag-wasm/Cargo.toml
 
   deny:
     name: cargo-deny
