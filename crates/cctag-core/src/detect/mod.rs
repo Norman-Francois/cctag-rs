@@ -14,7 +14,9 @@ mod pipeline;
 mod reproject;
 mod vote;
 
-pub use assemble::{assemble, finalize_level_markers_with_rng, LevelMarker};
+#[allow(deprecated)]
+pub use assemble::assemble;
+pub use assemble::{finalize_level_markers_with_rng, LevelMarker};
 pub use fitting::{fit_ellipse, fit_ellipse_points, median, Pcg32};
 pub use flow::{build_candidates, build_candidates_with_rng, Candidate};
 pub use pipeline::detect_pipeline;
