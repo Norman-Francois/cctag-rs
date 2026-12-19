@@ -11,7 +11,7 @@ exclude = [
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.85"
 license = "MPL-2.0"
 authors = ["CCTag Rust contributors"]
 description = "Robust, pure-Rust port of the CCTag concentric fiducial marker detector"

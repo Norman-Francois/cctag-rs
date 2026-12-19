@@ -4,7 +4,7 @@
 name = "cctag-wasm"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.85"
 license = "MPL-2.0"
 description = "WebAssembly bindings (wasm-bindgen) for the pure-Rust CCTag fiducial marker detector"
 repository = "https://github.com/Norman-Francois/cctag-rs"

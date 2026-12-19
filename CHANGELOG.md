@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - `CODE_OF_CONDUCT.md`: directed abuse and harassment reports to a private channel (GitHub Security Advisories / private maintainer contact) instead of public GitHub Issues.
-- `crates/cctag-py`: lowered `rust-version` to `1.80`, replaced placeholder repository URLs with `Norman-Francois/cctag-rs`, and converted README links to absolute GitHub URLs for PyPI rendering.
+- `crates/cctag-py`: lowered `rust-version` to `1.85`, replaced placeholder repository URLs with `Norman-Francois/cctag-rs`, and converted README links to absolute GitHub URLs for PyPI rendering.
 - `cctag-py`: `detect_batch_files` now decodes and processes images in bounded chunks (`max_concurrent_images`) instead of loading all images into memory upfront.
 - `cctag-py`: `DetectionResult.to_csv()` now includes outer ellipse geometry (`a_outer`, `b_outer`, `angle_rad`) alongside existing columns.
 - English READMEs, CLI help messages, and complete package metadata for `crates.io`, `docs.rs`, and `PyPI`.
