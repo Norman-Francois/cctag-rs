@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120.000mm" height="120.000mm" viewBox="0 0 120.0000 120.0000">
+  <rect width="120.0000" height="120.0000" fill="#ffffff"/>
+  <circle cx="60.0000" cy="60.0000" r="50.0000" fill="#000000"/>
+  <circle cx="60.0000" cy="60.0000" r="46.0000" fill="#ffffff"/>
+  <circle cx="60.0000" cy="60.0000" r="42.0000" fill="#000000"/>
+  <circle cx="60.0000" cy="60.0000" r="38.0000" fill="#ffffff"/>
+  <circle cx="60.0000" cy="60.0000" r="34.0000" fill="#000000"/>
+  <circle cx="60.0000" cy="60.0000" r="30.0000" fill="#ffffff"/>
+  <circle cx="60.0000" cy="60.0000" r="26.0000" fill="#000000"/>
+  <circle cx="60.0000" cy="60.0000" r="22.0000" fill="#ffffff"/>
+  <text x="3.500" y="117.000" font-family="monospace" font-size="4.50" fill="#666666">CCTag4 #0</text>
+</svg>
