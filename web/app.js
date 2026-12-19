@@ -20,15 +20,41 @@ const el = {
   statFps: document.getElementById("stat-fps"),
   statusMessage: document.getElementById("status-message"),
   imageDims: document.getElementById("image-dims"),
+  btnExpand: document.getElementById("btn-expand"),
   canvasEmpty: document.getElementById("canvas-empty"),
   canvas: document.getElementById("output-canvas"),
   video: document.getElementById("webcam-video"),
   tbody: document.getElementById("markers-tbody"),
+  viewerModal: document.getElementById("viewer-modal"),
+  viewerStage: document.getElementById("viewer-modal-stage"),
+  modalCanvas: document.getElementById("modal-canvas"),
+  modalMeta: document.getElementById("modal-meta"),
+  modalPixelated: document.getElementById("modal-pixelated"),
+  btnZoomOut: document.getElementById("btn-zoom-out"),
+  btnZoomIn: document.getElementById("btn-zoom-in"),
+  btnZoomFit: document.getElementById("btn-zoom-fit"),
+  btnZoomActual: document.getElementById("btn-zoom-actual"),
+  btnModalClose: document.getElementById("btn-modal-close"),
+  zoomLevel: document.getElementById("zoom-level"),
 };
 
 const ctx = el.canvas.getContext("2d", { willReadFrequently: true });
+const modalCtx = el.modalCanvas.getContext("2d");
 const offscreen = document.createElement("canvas");
 const offCtx = offscreen.getContext("2d", { willReadFrequently: true });
+
+const ZOOM_MIN = 0.1;
+const ZOOM_MAX = 20.0;
+const viewerState = {
+  open: false,
+  scale: 1,
+  tx: 0,
+  ty: 0,
+  prevBodyOverflow: "",
+  pointers: new Map(),
+  lastPinchDist: null,
+  lastPinchCenter: null,
+};
 
 let wasm = null;
 let lastMarkers = [];
@@ -153,8 +179,122 @@ function renderMarkersTable(markers) {
     levelCell.textContent = String(m.pyramid_level ?? 0);
 
     tr.append(idCell, xCell, yCell, qCell, statusCell, levelCell);
+    if (m.center && Number.isFinite(m.center.x) && Number.isFinite(m.center.y)) {
+      tr.title = "Click to zoom to this marker";
+      tr.addEventListener("click", () => focusMarker(m));
+    }
     el.tbody.appendChild(tr);
   }
+}
+
+function clampScale(scale) {
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, scale));
+}
+
+function applyModalTransform() {
+  el.modalCanvas.style.transform = `translate3d(${viewerState.tx}px, ${viewerState.ty}px, 0) scale(${viewerState.scale})`;
+  el.zoomLevel.textContent = `${Math.round(viewerState.scale * 100)}%`;
+}
+
+function syncModalCanvas() {
+  if (!el.canvas.width || !el.canvas.height) return;
+  const dimsChanged =
+    el.modalCanvas.width !== el.canvas.width || el.modalCanvas.height !== el.canvas.height;
+  if (dimsChanged) {
+    el.modalCanvas.width = el.canvas.width;
+    el.modalCanvas.height = el.canvas.height;
+  }
+  modalCtx.drawImage(el.canvas, 0, 0);
+  el.modalMeta.textContent = `${el.canvas.width} × ${el.canvas.height} · ${lastMarkers.length} marker${lastMarkers.length === 1 ? "" : "s"}`;
+  if (dimsChanged && viewerState.open) {
+    fitToViewport();
+  }
+}
+
+function fitToViewport() {
+  const w = el.modalCanvas.width;
+  const h = el.modalCanvas.height;
+  const rect = el.viewerStage.getBoundingClientRect();
+  if (!w || !h || !rect.width || !rect.height) return;
+  const pad = 32;
+  const availW = Math.max(1, rect.width - pad * 2);
+  const availH = Math.max(1, rect.height - pad * 2);
+  const nextScale = clampScale(Math.min(availW / w, availH / h));
+  viewerState.scale = nextScale;
+  viewerState.tx = (rect.width - w * nextScale) / 2;
+  viewerState.ty = (rect.height - h * nextScale) / 2;
+  applyModalTransform();
+}
+
+function zoomAt(nextScale, clientX, clientY) {
+  const clamped = clampScale(nextScale);
+  const rect = el.viewerStage.getBoundingClientRect();
+  const px = clientX - rect.left;
+  const py = clientY - rect.top;
+  const imgX = (px - viewerState.tx) / viewerState.scale;
+  const imgY = (py - viewerState.ty) / viewerState.scale;
+  viewerState.scale = clamped;
+  viewerState.tx = px - imgX * clamped;
+  viewerState.ty = py - imgY * clamped;
+  applyModalTransform();
+}
+
+function zoomAroundCenter(factor) {
+  const rect = el.viewerStage.getBoundingClientRect();
+  zoomAt(viewerState.scale * factor, rect.left + rect.width / 2, rect.top + rect.height / 2);
+}
+
+function setActualSize() {
+  const rect = el.viewerStage.getBoundingClientRect();
+  const w = el.modalCanvas.width;
+  const h = el.modalCanvas.height;
+  if (!w || !h || !rect.width || !rect.height) return;
+  viewerState.scale = 1;
+  viewerState.tx = (rect.width - w) / 2;
+  viewerState.ty = (rect.height - h) / 2;
+  applyModalTransform();
+}
+
+function openViewerModal({ resetFit = true } = {}) {
+  if (!el.canvas.width || !el.canvas.height || el.canvas.hidden) return;
+  if (!viewerState.open) {
+    viewerState.prevBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    viewerState.open = true;
+    el.viewerModal.hidden = false;
+  }
+  syncModalCanvas();
+  if (resetFit) {
+    fitToViewport();
+  }
+  el.btnModalClose.focus();
+}
+
+function closeViewerModal() {
+  if (!viewerState.open) return;
+  viewerState.open = false;
+  viewerState.pointers.clear();
+  viewerState.lastPinchDist = null;
+  viewerState.lastPinchCenter = null;
+  el.viewerStage.classList.remove("is-dragging");
+  el.viewerModal.hidden = true;
+  document.body.style.overflow = viewerState.prevBodyOverflow;
+}
+
+function focusMarker(marker) {
+  if (!marker?.center || !el.canvas.width || !el.canvas.height) return;
+  openViewerModal({ resetFit: false });
+  const rect = el.viewerStage.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const outer = Array.isArray(marker.ellipses) && marker.ellipses.length
+    ? marker.ellipses[marker.ellipses.length - 1]
+    : null;
+  const diameter = outer && Number.isFinite(outer.a) ? outer.a * 2 : 120;
+  const targetScale = (Math.min(rect.width, rect.height) * 0.35) / Math.max(16, diameter);
+  viewerState.scale = Math.min(8.0, Math.max(1.5, clampScale(targetScale)));
+  viewerState.tx = rect.width / 2 - marker.center.x * viewerState.scale;
+  viewerState.ty = rect.height / 2 - marker.center.y * viewerState.scale;
+  applyModalTransform();
 }
 
 function updateExportButtons() {
@@ -173,6 +313,7 @@ function detectCanvas(sourceCanvas, isLiveFrame = false) {
   el.canvas.height = height;
   el.canvas.hidden = false;
   el.canvasEmpty.hidden = true;
+  el.btnExpand.disabled = false;
   el.imageDims.textContent = `${width} × ${height}`;
 
   ctx.drawImage(sourceCanvas, 0, 0, width, height);
@@ -206,6 +347,9 @@ function detectCanvas(sourceCanvas, isLiveFrame = false) {
 
   renderMarkersTable(lastMarkers);
   updateExportButtons();
+  if (viewerState.open) {
+    syncModalCanvas();
+  }
 }
 
 function loadBitmapIntoSource(width, height, drawFn) {
@@ -454,6 +598,127 @@ function wireEvents() {
   });
   el.btnExportJson.addEventListener("click", handleExportJson);
   el.btnExportCsv.addEventListener("click", handleExportCsv);
+
+  el.btnExpand.addEventListener("click", () => openViewerModal());
+  el.canvas.addEventListener("click", () => openViewerModal());
+  el.btnModalClose.addEventListener("click", closeViewerModal);
+  el.btnZoomIn.addEventListener("click", () => zoomAroundCenter(1.25));
+  el.btnZoomOut.addEventListener("click", () => zoomAroundCenter(1 / 1.25));
+  el.btnZoomFit.addEventListener("click", fitToViewport);
+  el.btnZoomActual.addEventListener("click", setActualSize);
+  el.modalPixelated.addEventListener("change", () => {
+    el.modalCanvas.classList.toggle("pixelated", el.modalPixelated.checked);
+  });
+
+  el.viewerStage.addEventListener(
+    "wheel",
+    (e) => {
+      if (!viewerState.open) return;
+      e.preventDefault();
+      const factor = Math.exp(-e.deltaY * 0.0015);
+      zoomAt(viewerState.scale * factor, e.clientX, e.clientY);
+    },
+    { passive: false }
+  );
+
+  el.viewerStage.addEventListener("dblclick", (e) => {
+    if (!viewerState.open) return;
+    const rect = el.viewerStage.getBoundingClientRect();
+    const fitScale = clampScale(
+      Math.min(
+        Math.max(1, rect.width - 64) / Math.max(1, el.modalCanvas.width),
+        Math.max(1, rect.height - 64) / Math.max(1, el.modalCanvas.height)
+      )
+    );
+    if (viewerState.scale > fitScale * 1.15) {
+      fitToViewport();
+    } else {
+      zoomAt(Math.max(2.5, fitScale * 2.5), e.clientX, e.clientY);
+    }
+  });
+
+  el.viewerStage.addEventListener("pointerdown", (e) => {
+    if (!viewerState.open || e.button !== 0) return;
+    el.viewerStage.setPointerCapture(e.pointerId);
+    viewerState.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (viewerState.pointers.size === 1) {
+      el.viewerStage.classList.add("is-dragging");
+      viewerState.lastPinchDist = null;
+      viewerState.lastPinchCenter = null;
+    } else if (viewerState.pointers.size === 2) {
+      const [p1, p2] = Array.from(viewerState.pointers.values());
+      viewerState.lastPinchDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      viewerState.lastPinchCenter = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+    }
+  });
+
+  el.viewerStage.addEventListener("pointermove", (e) => {
+    if (!viewerState.open || !viewerState.pointers.has(e.pointerId)) return;
+    const prev = viewerState.pointers.get(e.pointerId);
+    const curr = { x: e.clientX, y: e.clientY };
+    viewerState.pointers.set(e.pointerId, curr);
+
+    if (viewerState.pointers.size === 1) {
+      viewerState.tx += curr.x - prev.x;
+      viewerState.ty += curr.y - prev.y;
+      applyModalTransform();
+    } else if (viewerState.pointers.size === 2) {
+      const [p1, p2] = Array.from(viewerState.pointers.values());
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const center = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+      if (viewerState.lastPinchCenter) {
+        viewerState.tx += center.x - viewerState.lastPinchCenter.x;
+        viewerState.ty += center.y - viewerState.lastPinchCenter.y;
+      }
+      if (viewerState.lastPinchDist && viewerState.lastPinchDist > 0 && dist > 0) {
+        zoomAt(viewerState.scale * (dist / viewerState.lastPinchDist), center.x, center.y);
+      } else {
+        applyModalTransform();
+      }
+      viewerState.lastPinchDist = dist;
+      viewerState.lastPinchCenter = center;
+    }
+  });
+
+  const endPointer = (e) => {
+    if (!viewerState.pointers.has(e.pointerId)) return;
+    viewerState.pointers.delete(e.pointerId);
+    if (viewerState.pointers.size < 2) {
+      viewerState.lastPinchDist = null;
+      viewerState.lastPinchCenter = null;
+    }
+    if (viewerState.pointers.size === 0) {
+      el.viewerStage.classList.remove("is-dragging");
+    }
+  };
+  el.viewerStage.addEventListener("pointerup", endPointer);
+  el.viewerStage.addEventListener("pointercancel", endPointer);
+
+  document.addEventListener("keydown", (e) => {
+    if (!viewerState.open) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeViewerModal();
+    } else if (e.key === "+" || e.key === "=") {
+      e.preventDefault();
+      zoomAroundCenter(1.25);
+    } else if (e.key === "-") {
+      e.preventDefault();
+      zoomAroundCenter(1 / 1.25);
+    } else if (e.key === "0") {
+      e.preventDefault();
+      fitToViewport();
+    } else if (e.key === "1") {
+      e.preventDefault();
+      setActualSize();
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    if (viewerState.open) {
+      fitToViewport();
+    }
+  });
 
   window.addEventListener("pagehide", stopWebcam);
   document.addEventListener("visibilitychange", () => {

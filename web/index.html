@@ -175,7 +175,19 @@
         <section class="panel viewer-panel" aria-label="Detection viewer">
           <div class="canvas-header">
             <h2>Annotated Output</h2>
-            <span id="image-dims" class="meta-pill">No image</span>
+            <div class="canvas-header-actions">
+              <span id="image-dims" class="meta-pill">No image</span>
+              <button
+                id="btn-expand"
+                class="btn btn-ghost btn-sm"
+                type="button"
+                disabled
+                title="Open fullscreen zoom &amp; pan viewer"
+              >
+                <span aria-hidden="true">⤢</span>
+                <span>Expand / Zoom</span>
+              </button>
+            </div>
           </div>
           <div class="canvas-stage">
             <div id="canvas-empty" class="canvas-empty">
@@ -240,6 +252,78 @@
         Powered by <code>cctag-core</code> &amp; <code>cctag-wasm</code> (MPL-2.0).
       </p>
     </footer>
+
+    <div
+      id="viewer-modal"
+      class="viewer-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Annotated overlay zoom viewer"
+      hidden
+    >
+      <div class="viewer-modal-bar">
+        <div class="viewer-modal-title">
+          <strong>Annotated Overlay</strong>
+          <span id="modal-meta" class="meta-pill modal-pill"></span>
+        </div>
+        <div class="viewer-modal-controls">
+          <button
+            id="btn-zoom-out"
+            class="btn btn-modal"
+            type="button"
+            aria-label="Zoom out"
+            title="Zoom out (-)"
+          >
+            −
+          </button>
+          <span id="zoom-level" class="zoom-level" aria-live="polite">100%</span>
+          <button
+            id="btn-zoom-in"
+            class="btn btn-modal"
+            type="button"
+            aria-label="Zoom in"
+            title="Zoom in (+)"
+          >
+            +
+          </button>
+          <button
+            id="btn-zoom-fit"
+            class="btn btn-modal"
+            type="button"
+            title="Fit to screen (0)"
+          >
+            Fit
+          </button>
+          <button
+            id="btn-zoom-actual"
+            class="btn btn-modal"
+            type="button"
+            title="Actual pixel size 1:1 (1)"
+          >
+            1:1
+          </button>
+          <label class="modal-toggle" for="modal-pixelated" title="Disable smoothing to inspect sub-pixel edges">
+            <input id="modal-pixelated" type="checkbox" />
+            <span>Crisp pixels</span>
+          </label>
+          <button
+            id="btn-modal-close"
+            class="btn btn-modal btn-modal-close"
+            type="button"
+            aria-label="Close zoom viewer"
+            title="Close (Esc)"
+          >
+            × Close
+          </button>
+        </div>
+      </div>
+      <div id="viewer-modal-stage" class="viewer-modal-stage">
+        <canvas id="modal-canvas"></canvas>
+      </div>
+      <div class="viewer-modal-hint">
+        Scroll to zoom · Drag to pan · Double-click to zoom · Esc to close
+      </div>
+    </div>
 
     <script type="module" src="./app.js"></script>
   </body>
