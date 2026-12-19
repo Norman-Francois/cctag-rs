@@ -2,38 +2,58 @@
 //!
 //! Command-line interface for [`cctag_core`], suitable for single images and
 //! high-resolution photogrammetry batches (24+ MP) with bounded RAM usage,
-//! as well as generating printable SVG/PNG calibration targets.
+//! photogrammetry exports, debug diagnostics, and generating printable SVG/PNG
+//! calibration targets.
 //!
 //! ## Examples
 //!
 //! ```text
-//! # Single image with annotated color overlay and stats
+//! # Single image with annotated color overlay and stats (backward-compatible)
 //! cctag -i photo.jpg --overlay preview.png --stats
 //!
-//! # Parallel batch with bounded RAM and CSV output
-//! cctag -i ./survey_24mp -j 0 --max-concurrent-images 2 --csv -o targets.csv
+//! # Explicit detect subcommand with Metashape CSV export
+//! cctag detect -i ./survey_24mp --format metashape -o targets.csv
 //!
-//! # Recursive JSON batch with 4-crown preset
-//! cctag -i ./batch1 ./batch2 -n 4 --layers 5 --recursive --overlay ./overlays --json
+//! # Batch from a file list with debug diagnostics
+//! cctag detect --from-file images.txt --debug-dir ./debug --format meshroom -o out.json
+//!
+//! # Generate a starter params.json config
+//! cctag init-config --preset low-contrast -n 4 -o params.json
+//!
+//! # Generate shell completions
+//! cctag completions bash > ~/.local/share/bash-completion/completions/cctag
 //!
 //! # Generate all 32 printable 3-crown SVG targets (50 mm radius)
 //! cctag generate --n-crowns 3 --ids all --format svg --radius-mm 50 --out ./targets
 //! ```
 
+#![forbid(unsafe_code)]
+
+mod completions;
+mod debug;
+mod export;
+
 use std::collections::HashMap;
 use std::fs;
-use std::io::Write;
+use std::io::{self, BufRead, BufReader, IsTerminal, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
 use std::time::Instant;
 
 use cctag_core::overlay::{render_overlay, OverlayStyle};
 use cctag_core::{
     detect_with_bank, render_marker_gray_with_cross, render_marker_svg_with_cross, DetectedMarker,
-    DetectionStatus, MarkerBank, Params,
+    DetectionStatus, Detector, MarkerBank, Params,
 };
 use clap::{error::ErrorKind, CommandFactory, Parser, Subcommand, ValueEnum};
+use image::DynamicImage;
 use rayon::prelude::*;
-use serde::Serialize;
+
+use completions::{generate_completion_script, CompletionShell};
+use export::{
+    resolve_output_format, write_batch_output, write_single_output, BatchFileResult, OutputFormat,
+};
 
 #[derive(Copy, Clone, Debug, ValueEnum, PartialEq, Eq)]
 enum ParamsPreset {
@@ -54,9 +74,20 @@ struct Args {
     #[command(subcommand)]
     command: Option<Command>,
 
+    #[command(flatten)]
+    detect: DetectArgs,
+}
+
+#[derive(Debug, Parser)]
+struct DetectArgs {
     /// Input image(s) or directory(ies) (PNG/JPEG/TIFF/BMP).
     #[arg(short, long, num_args = 1..)]
     input: Vec<PathBuf>,
+
+    /// Read image paths one per line from a file (ignores blank lines and `#` comments; `-` for stdin).
+    /// Runs in batch mode for predictable output schemas.
+    #[arg(long, value_name = "FILE")]
+    from_file: Option<PathBuf>,
 
     /// Number of marker rings/crowns (3 or 4).
     #[arg(short = 'n', long)]
@@ -90,15 +121,19 @@ struct Args {
     #[arg(long)]
     recursive: bool,
 
-    /// Write results as JSON.
+    /// Output format (`text`, `json`, `csv`, `metashape`, `meshroom`, or `colmap`).
+    #[arg(long, value_enum)]
+    format: Option<OutputFormat>,
+
+    /// Write results as JSON (shortcut for `--format json`).
     #[arg(long)]
     json: bool,
 
-    /// Write results as CSV.
+    /// Write results as CSV (shortcut for `--format csv`).
     #[arg(long)]
     csv: bool,
 
-    /// Write text/JSON/CSV output to a file instead of stdout.
+    /// Write text/JSON/CSV/export output to a file instead of stdout.
     #[arg(short = 'o', long, value_name = "FILE")]
     output: Option<PathBuf>,
 
@@ -110,6 +145,18 @@ struct Args {
     #[arg(long)]
     all: bool,
 
+    /// Apply min/max linear scaling to 8-bit for 16-bit scientific images (TIFF/PNG).
+    #[arg(long)]
+    normalize_16bit: bool,
+
+    /// Write per-image diagnostic summary JSON and an overlay PNG including ALL candidates.
+    #[arg(long, value_name = "DIR")]
+    debug_dir: Option<PathBuf>,
+
+    /// Suppress progress and informational messages on stderr.
+    #[arg(short = 'q', long)]
+    quiet: bool,
+
     /// Print execution timing and summary statistics to stderr.
     #[arg(long)]
     stats: bool,
@@ -117,8 +164,14 @@ struct Args {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Detect CCTag markers in image(s), directory(ies), or a path list file.
+    Detect(DetectArgs),
     /// Generate printable CCTag targets (vector SVG in mm or oversampled raster PNG).
     Generate(GenerateArgs),
+    /// Print or save an editable starter `params.json` configuration.
+    InitConfig(InitConfigArgs),
+    /// Generate shell completion scripts without external dependencies.
+    Completions(CompletionsArgs),
 }
 
 #[derive(Copy, Clone, Debug, ValueEnum)]
@@ -170,18 +223,42 @@ struct GenerateArgs {
     add_cross: bool,
 }
 
-#[derive(Serialize)]
-struct BatchFileResult {
-    path: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    markers: Option<Vec<DetectedMarker>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    elapsed_ms: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    error: Option<String>,
+#[derive(Debug, Parser)]
+struct InitConfigArgs {
+    /// Built-in parameter preset to emit.
+    #[arg(long, value_enum, default_value_t = ParamsPreset::Default)]
+    preset: ParamsPreset,
+
+    /// Number of marker rings/crowns (3 or 4).
+    #[arg(short = 'n', long, default_value_t = 3)]
+    n_crowns: usize,
+
+    /// Write JSON config to a file instead of stdout.
+    #[arg(short = 'o', long, value_name = "FILE")]
+    output: Option<PathBuf>,
 }
 
-fn parse_ids_spec(spec: &str, max_id_exclusive: usize) -> std::result::Result<Vec<usize>, String> {
+#[derive(Debug, Parser)]
+struct CompletionsArgs {
+    /// Target shell (`bash`, `zsh`, `fish`, or `powershell`).
+    #[arg(value_enum)]
+    shell: CompletionShell,
+}
+
+fn params_from_preset(preset: ParamsPreset, n_crowns: usize) -> Params {
+    match preset {
+        ParamsPreset::Default => Params {
+            n_crowns,
+            ..Params::default()
+        },
+        ParamsPreset::LowContrast => Params::for_low_contrast(n_crowns),
+        ParamsPreset::LargeMarkers => Params::for_large_markers(n_crowns),
+        ParamsPreset::LowMemory => Params::low_memory(n_crowns),
+        ParamsPreset::LocalizeOnly => Params::localize_only(n_crowns),
+    }
+}
+
+fn parse_ids_spec(spec: &str, max_id_exclusive: usize) -> Result<Vec<usize>, String> {
     let trimmed = spec.trim();
     if trimmed.eq_ignore_ascii_case("all") {
         return Ok((0..max_id_exclusive).collect());
@@ -207,9 +284,9 @@ fn parse_ids_spec(spec: &str, max_id_exclusive: usize) -> std::result::Result<Ve
     Ok(ids)
 }
 
-fn run_generate(gen: &GenerateArgs) -> std::result::Result<(), Box<dyn std::error::Error>> {
+fn run_generate(gen: &GenerateArgs) -> Result<(), Box<dyn std::error::Error>> {
     let bank = MarkerBank::new(gen.n_crowns)?;
-    let ids = parse_ids_spec(&gen.ids, bank.len()).map_err(std::io::Error::other)?;
+    let ids = parse_ids_spec(&gen.ids, bank.len()).map_err(io::Error::other)?;
     fs::create_dir_all(&gen.out)?;
 
     for id in &ids {
@@ -243,6 +320,24 @@ fn run_generate(gen: &GenerateArgs) -> std::result::Result<(), Box<dyn std::erro
     Ok(())
 }
 
+fn run_init_config(cfg: &InitConfigArgs) -> Result<(), Box<dyn std::error::Error>> {
+    let params = params_from_preset(cfg.preset, cfg.n_crowns);
+    params.validate()?;
+    let json = serde_json::to_string_pretty(&params)?;
+    let mut writer = open_output_writer(cfg.output.as_deref())?;
+    writeln!(writer, "{json}")?;
+    writer.flush()?;
+    Ok(())
+}
+
+fn run_completions(args: &CompletionsArgs) -> Result<(), Box<dyn std::error::Error>> {
+    let script = generate_completion_script(args.shell);
+    let mut stdout = io::stdout().lock();
+    stdout.write_all(script.as_bytes())?;
+    stdout.flush()?;
+    Ok(())
+}
+
 fn is_supported_image(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
@@ -255,7 +350,7 @@ fn is_supported_image(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn collect_dir_images(dir: &Path, recursive: bool, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
+fn collect_dir_images(dir: &Path, recursive: bool, out: &mut Vec<PathBuf>) -> io::Result<()> {
     let mut entries: Vec<PathBuf> = fs::read_dir(dir)?
         .filter_map(|e| e.ok().map(|entry| entry.path()))
         .collect();
@@ -272,7 +367,29 @@ fn collect_dir_images(dir: &Path, recursive: bool, out: &mut Vec<PathBuf>) -> st
     Ok(())
 }
 
-fn build_params(args: &Args) -> std::result::Result<Params, Box<dyn std::error::Error>> {
+fn parse_path_list(reader: impl BufRead) -> io::Result<Vec<PathBuf>> {
+    let mut paths = Vec::new();
+    for line in reader.lines() {
+        let line = line?;
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        paths.push(PathBuf::from(trimmed));
+    }
+    Ok(paths)
+}
+
+fn read_paths_from_file(path: &Path) -> io::Result<Vec<PathBuf>> {
+    if path == Path::new("-") {
+        parse_path_list(io::stdin().lock())
+    } else {
+        let file = fs::File::open(path)?;
+        parse_path_list(BufReader::new(file))
+    }
+}
+
+fn build_params(args: &DetectArgs) -> Result<Params, Box<dyn std::error::Error>> {
     let crowns = args.n_crowns.unwrap_or(3);
     let mut params = if let Some(config_path) = &args.config {
         let raw = fs::read_to_string(config_path)?;
@@ -282,16 +399,7 @@ fn build_params(args: &Args) -> std::result::Result<Params, Box<dyn std::error::
         }
         loaded
     } else {
-        match args.preset {
-            ParamsPreset::Default => Params {
-                n_crowns: crowns,
-                ..Params::default()
-            },
-            ParamsPreset::LowContrast => Params::for_low_contrast(crowns),
-            ParamsPreset::LargeMarkers => Params::for_large_markers(crowns),
-            ParamsPreset::LowMemory => Params::low_memory(crowns),
-            ParamsPreset::LocalizeOnly => Params::localize_only(crowns),
-        }
+        params_from_preset(args.preset, crowns)
     };
 
     if let Some(jobs) = args.jobs {
@@ -306,7 +414,7 @@ fn build_params(args: &Args) -> std::result::Result<Params, Box<dyn std::error::
     Ok(params)
 }
 
-fn unique_overlay_names(files: &[PathBuf]) -> Vec<String> {
+fn unique_base_stems(files: &[PathBuf]) -> Vec<String> {
     let mut stem_counts: HashMap<String, usize> = HashMap::new();
     for path in files {
         let stem = path
@@ -326,24 +434,33 @@ fn unique_overlay_names(files: &[PathBuf]) -> Vec<String> {
                 .and_then(|s| s.to_str())
                 .unwrap_or("overlay");
             if stem_counts.get(stem).copied().unwrap_or(0) > 1 {
-                format!("{idx:04}_{stem}_overlay.png")
+                format!("{idx:04}_{stem}")
             } else {
-                format!("{stem}_overlay.png")
+                stem.to_string()
             }
         })
         .collect()
 }
 
-fn run_in_pool<R: Send>(jobs: Option<usize>, f: impl FnOnce() -> R + Send) -> R {
+/// Runs `f` inside at most one Rayon thread pool for the entire batch.
+///
+/// Inside `f`, callers pass `num_threads: None` (unless sequential `Some(1)`)
+/// so per-image detection reuses the already-installed pool and never spawns
+/// a nested or redundant thread pool per image.
+fn run_in_batch_pool<R: Send>(jobs: Option<usize>, quiet: bool, f: impl FnOnce() -> R + Send) -> R {
     match jobs {
         Some(1) | None => f(),
-        Some(n) => {
-            if let Ok(pool) = rayon::ThreadPoolBuilder::new().num_threads(n).build() {
-                pool.install(f)
-            } else {
+        Some(n) => match rayon::ThreadPoolBuilder::new().num_threads(n).build() {
+            Ok(pool) => pool.install(f),
+            Err(err) => {
+                if !quiet {
+                    eprintln!(
+                        "warning: failed to build {n}-thread Rayon pool ({err}); falling back to global pool"
+                    );
+                }
                 f()
             }
-        }
+        },
     }
 }
 
@@ -358,84 +475,36 @@ fn filter_markers(markers: Vec<DetectedMarker>, include_all: bool) -> Vec<Detect
     }
 }
 
-fn status_name(status: DetectionStatus) -> &'static str {
-    match status {
-        DetectionStatus::Reliable => "Reliable",
-        DetectionStatus::Unidentified => "Unidentified",
-        DetectionStatus::NoSelectedCuts => "NoSelectedCuts",
-        DetectionStatus::Rejected => "Rejected",
-        _ => "Unknown",
-    }
-}
-
-fn csv_escape(s: &str) -> String {
-    if s.contains(',') || s.contains('"') || s.contains('\n') {
-        format!("\"{}\"", s.replace('"', "\"\""))
-    } else {
-        s.to_string()
-    }
-}
-
-fn write_csv_rows(
-    out: &mut impl Write,
-    image_label: &str,
-    markers: &[DetectedMarker],
-) -> std::io::Result<()> {
-    let escaped = csv_escape(image_label);
-    for m in markers {
-        let id_str = m.id.map_or_else(String::new, |v| v.to_string());
-        let (a, b, angle) = m
-            .outer_ellipse()
-            .map(|e| (e.a, e.b, e.angle))
-            .unwrap_or((0.0, 0.0, 0.0));
-        writeln!(
-            out,
-            "{escaped},{id_str},{},{:.6},{:.6},{a:.6},{b:.6},{angle:.6},{:.6},{}",
-            status_name(m.status),
-            m.center.x,
-            m.center.y,
-            m.quality,
-            m.pyramid_level
-        )?;
-    }
-    Ok(())
-}
-
-fn open_output_writer(path: Option<&Path>) -> std::io::Result<Box<dyn Write>> {
+fn open_output_writer(path: Option<&Path>) -> io::Result<Box<dyn Write>> {
     match path {
         Some(p) => {
             if let Some(parent) = p.parent().filter(|d| !d.as_os_str().is_empty()) {
                 fs::create_dir_all(parent)?;
             }
-            Ok(Box::new(std::io::BufWriter::new(fs::File::create(p)?)))
+            Ok(Box::new(io::BufWriter::new(fs::File::create(p)?)))
         }
-        None => Ok(Box::new(std::io::BufWriter::new(std::io::stdout().lock()))),
+        None => Ok(Box::new(io::BufWriter::new(io::stdout().lock()))),
     }
 }
 
-fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
-    let args = Args::parse();
-    if let Some(Command::Generate(gen)) = &args.command {
-        return run_generate(gen);
-    }
-    if args.input.is_empty() {
+fn run_detect(args: &DetectArgs) -> Result<(), Box<dyn std::error::Error>> {
+    if args.input.is_empty() && args.from_file.is_none() {
         Args::command()
             .error(
                 ErrorKind::MissingRequiredArgument,
-                "'-i, --input' is required (or use the 'generate' subcommand)",
-            )
-            .exit();
-    }
-    if args.json && args.csv {
-        Args::command()
-            .error(
-                ErrorKind::ArgumentConflict,
-                "--json and --csv are mutually exclusive",
+                "'-i, --input' or '--from-file' is required (or use a subcommand: detect, generate, init-config, completions)",
             )
             .exit();
     }
 
-    let params = build_params(&args)?;
+    let output_format =
+        resolve_output_format(args.format, args.json, args.csv).unwrap_or_else(|msg| {
+            Args::command()
+                .error(ErrorKind::ArgumentConflict, msg)
+                .exit();
+        });
+
+    let params = build_params(args)?;
     let num_threads = params.num_threads;
 
     let bank = match &args.bank {
@@ -445,41 +514,65 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let overlay_style = OverlayStyle::default();
     let mut out_writer = open_output_writer(args.output.as_deref())?;
 
-    // Single-file mode: preserves clean flat JSON array output.
-    if args.input.len() == 1 && !args.input[0].is_dir() {
+    // Single-file mode: preserves clean flat JSON array output for `--json` / `--format json`.
+    if args.from_file.is_none() && args.input.len() == 1 && !args.input[0].is_dir() {
         let t0 = Instant::now();
-        let dyn_img = image::open(&args.input[0])?;
-        let image = dyn_img.to_luma8();
-        let markers = filter_markers(detect_with_bank(&image, &params, &bank)?, args.all);
-        let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
-        drop(image);
+        let path = &args.input[0];
+        let dyn_img = image::open(path)?;
+        let is_16bit = debug::is_16bit_image(&dyn_img);
+        let (gray, normalized_16bit) = debug::to_luma8_with_options(&dyn_img, args.normalize_16bit);
+        let img_stats = args
+            .debug_dir
+            .as_ref()
+            .map(|_| debug::compute_image_stats(&gray));
 
-        if let Some(path) = &args.overlay {
-            render_overlay(&dyn_img, &markers, &overlay_style).save(path)?;
-        }
-        if args.json {
-            writeln!(out_writer, "{}", serde_json::to_string_pretty(&markers)?)?;
-        } else if args.csv {
-            writeln!(
-                out_writer,
-                "image,id,status,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level"
-            )?;
-            write_csv_rows(
-                &mut out_writer,
-                &args.input[0].display().to_string(),
-                &markers,
-            )?;
+        let all_markers = detect_with_bank(&gray, &params, &bank)?;
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+
+        let need_overlay_buf = args.overlay.is_some() || args.debug_dir.is_some();
+        let normalized_overlay = if need_overlay_buf && normalized_16bit {
+            Some(DynamicImage::ImageLuma8(gray))
         } else {
-            for marker in &markers {
-                writeln!(
-                    out_writer,
-                    "id={:?} status={:?} center=({:.2}, {:.2}) quality={:.3}",
-                    marker.id, marker.status, marker.center.x, marker.center.y, marker.quality
-                )?;
+            drop(gray);
+            None
+        };
+        let overlay_source = normalized_overlay.as_ref().unwrap_or(&dyn_img);
+
+        if let Some(debug_dir) = &args.debug_dir {
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("image");
+            debug::write_debug_artifacts(&debug::DebugArtifactRequest {
+                debug_dir,
+                base_stem: stem,
+                image_label: &path.display().to_string(),
+                overlay_source,
+                stats: img_stats.expect("stats computed when debug_dir is set"),
+                is_16bit_source: is_16bit,
+                normalized_16bit,
+                params: &params,
+                all_markers: &all_markers,
+                overlay_style: &overlay_style,
+            })?;
+            if !args.quiet {
+                eprintln!("Wrote debug diagnostics to {}", debug_dir.display());
             }
         }
+
+        let markers = filter_markers(all_markers, args.all);
+        if let Some(overlay_path) = &args.overlay {
+            if let Some(parent) = overlay_path.parent().filter(|d| !d.as_os_str().is_empty()) {
+                fs::create_dir_all(parent)?;
+            }
+            render_overlay(overlay_source, &markers, &overlay_style).save(overlay_path)?;
+        }
+
+        write_single_output(
+            &mut out_writer,
+            output_format,
+            &path.display().to_string(),
+            &markers,
+        )?;
         out_writer.flush()?;
-        if args.stats {
+        if args.stats && !args.quiet {
             let reliable = markers.iter().filter(|m| m.is_reliable()).count();
             eprintln!(
                 "image=1 reliable={reliable} elapsed_ms={elapsed_ms:.1} threads={}",
@@ -489,9 +582,14 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    // Batch mode: deterministic sorted collection, bounded-RAM parallel processing.
+    // Batch mode: deterministic sorted collection, bounded-RAM single-pool parallel processing.
+    let mut raw_inputs = args.input.clone();
+    if let Some(list_path) = &args.from_file {
+        raw_inputs.extend(read_paths_from_file(list_path)?);
+    }
+
     let mut files = Vec::new();
-    for path in &args.input {
+    for path in &raw_inputs {
         if path.is_dir() {
             collect_dir_images(path, args.recursive, &mut files)?;
         } else {
@@ -506,21 +604,56 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     if let Some(overlay_dir) = &args.overlay {
         fs::create_dir_all(overlay_dir)?;
     }
+    if let Some(debug_dir) = &args.debug_dir {
+        fs::create_dir_all(debug_dir)?;
+    }
 
-    let overlay_names = unique_overlay_names(&files);
+    let base_stems = unique_base_stems(&files);
     let jobs_indexed: Vec<(usize, &PathBuf, &str)> = files
         .iter()
-        .zip(overlay_names.iter())
+        .zip(base_stems.iter())
         .enumerate()
-        .map(|(idx, (path, name))| (idx, path, name.as_str()))
+        .map(|(idx, (path, stem))| (idx, path, stem.as_str()))
         .collect();
 
+    // Reuse a single Detector inside a single Rayon pool. When running inside the
+    // batch pool, set `num_threads` to `None` (unless sequential `Some(1)`) so
+    // `detect_pipeline` never tries to create a second pool per image.
+    let pool_params = Params {
+        num_threads: if num_threads == Some(1) {
+            Some(1)
+        } else {
+            None
+        },
+        ..params.clone()
+    };
+    let detector = Detector::with_bank(pool_params, bank)?;
+
+    let show_progress = io::stderr().is_terminal() && !args.quiet && !args.stats;
+    let total_files = jobs_indexed.len();
+    let completed = AtomicUsize::new(0);
+    let progress_lock = Mutex::new(());
+    let need_overlay_buf = args.overlay.is_some() || args.debug_dir.is_some();
+
+    let report_progress = |path: &Path| {
+        if show_progress {
+            let done = completed.fetch_add(1, Ordering::Relaxed) + 1;
+            let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("image");
+            if let Ok(_guard) = progress_lock.lock() {
+                let mut err = io::stderr().lock();
+                let _ = write!(err, "\r[{done}/{total_files}] {name}            ");
+                let _ = err.flush();
+            }
+        }
+    };
+
     let t_total = Instant::now();
-    let process_one = |&(_idx, path, overlay_name): &(usize, &PathBuf, &str)| -> BatchFileResult {
+    let process_one = |&(_idx, path, base_stem): &(usize, &PathBuf, &str)| -> BatchFileResult {
         let t0 = Instant::now();
         let mut dyn_img = match image::open(path) {
             Ok(img) => Some(img),
             Err(err) => {
+                report_progress(path);
                 return BatchFileResult {
                     path: path.display().to_string(),
                     markers: None,
@@ -529,13 +662,25 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 };
             }
         };
-        let loaded = dyn_img.as_ref().expect("opened image").to_luma8();
-        if args.overlay.is_none() {
+
+        let is_16bit = debug::is_16bit_image(dyn_img.as_ref().expect("opened image"));
+        let (loaded, normalized_16bit) = debug::to_luma8_with_options(
+            dyn_img.as_ref().expect("opened image"),
+            args.normalize_16bit,
+        );
+        let img_stats = args
+            .debug_dir
+            .as_ref()
+            .map(|_| debug::compute_image_stats(&loaded));
+
+        if !need_overlay_buf || normalized_16bit {
             dyn_img = None;
         }
-        let detected = match detect_with_bank(&loaded, &params, &bank) {
-            Ok(ms) => filter_markers(ms, args.all),
+
+        let all_markers = match detector.detect(&loaded) {
+            Ok(ms) => ms,
             Err(err) => {
+                report_progress(path);
                 return BatchFileResult {
                     path: path.display().to_string(),
                     markers: None,
@@ -544,21 +689,54 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
                 };
             }
         };
-        drop(loaded);
+
+        let normalized_overlay = if need_overlay_buf && normalized_16bit {
+            Some(DynamicImage::ImageLuma8(loaded))
+        } else {
+            drop(loaded);
+            None
+        };
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
-        if let Some(overlay_dir) = &args.overlay {
-            let out_path = overlay_dir.join(overlay_name);
-            if let Some(img) = dyn_img.as_ref() {
-                if let Err(err) = render_overlay(img, &detected, &overlay_style).save(&out_path) {
-                    return BatchFileResult {
-                        path: path.display().to_string(),
-                        markers: None,
-                        elapsed_ms: Some(elapsed_ms),
-                        error: Some(err.to_string()),
-                    };
-                }
+
+        let overlay_source = normalized_overlay.as_ref().or(dyn_img.as_ref());
+        if let (Some(debug_dir), Some(img)) = (&args.debug_dir, overlay_source) {
+            if let Err(err) = debug::write_debug_artifacts(&debug::DebugArtifactRequest {
+                debug_dir,
+                base_stem,
+                image_label: &path.display().to_string(),
+                overlay_source: img,
+                stats: img_stats.expect("stats computed when debug_dir is set"),
+                is_16bit_source: is_16bit,
+                normalized_16bit,
+                params: &params,
+                all_markers: &all_markers,
+                overlay_style: &overlay_style,
+            }) {
+                report_progress(path);
+                return BatchFileResult {
+                    path: path.display().to_string(),
+                    markers: None,
+                    elapsed_ms: Some(elapsed_ms),
+                    error: Some(err.to_string()),
+                };
             }
         }
+
+        let detected = filter_markers(all_markers, args.all);
+        if let (Some(overlay_dir), Some(img)) = (&args.overlay, overlay_source) {
+            let out_path = overlay_dir.join(format!("{base_stem}_overlay.png"));
+            if let Err(err) = render_overlay(img, &detected, &overlay_style).save(&out_path) {
+                report_progress(path);
+                return BatchFileResult {
+                    path: path.display().to_string(),
+                    markers: None,
+                    elapsed_ms: Some(elapsed_ms),
+                    error: Some(err.to_string()),
+                };
+            }
+        }
+
+        report_progress(path);
         BatchFileResult {
             path: path.display().to_string(),
             markers: Some(detected),
@@ -572,9 +750,9 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     } else {
         params.max_concurrent_images
     };
-    let results: Vec<BatchFileResult> = run_in_pool(num_threads, || {
+    let results: Vec<BatchFileResult> = run_in_batch_pool(num_threads, args.quiet, || {
         let mut out = Vec::with_capacity(jobs_indexed.len());
-        if num_threads == Some(1) {
+        if concurrency <= 1 {
             for item in &jobs_indexed {
                 out.push(process_one(item));
             }
@@ -587,46 +765,24 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         }
         out
     });
+    if show_progress {
+        let mut err = io::stderr().lock();
+        let _ = writeln!(err);
+        let _ = err.flush();
+    }
     let total_ms = t_total.elapsed().as_secs_f64() * 1000.0;
 
-    if args.json {
-        writeln!(out_writer, "{}", serde_json::to_string_pretty(&results)?)?;
-    } else if args.csv {
-        writeln!(
-            out_writer,
-            "image,id,status,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level"
-        )?;
-        for item in &results {
-            if let Some(ms) = &item.markers {
-                write_csv_rows(&mut out_writer, &item.path, ms)?;
-            } else if let Some(err) = &item.error {
-                eprintln!("{}: ERROR {err}", item.path);
-            }
-        }
-    } else {
-        for item in &results {
-            if let Some(err) = &item.error {
-                writeln!(out_writer, "{}: ERROR {err}", item.path)?;
-            } else if let Some(ms) = &item.markers {
-                let ms_str = item
-                    .elapsed_ms
-                    .map(|v| format!("{v:.1}ms"))
-                    .unwrap_or_default();
-                writeln!(out_writer, "{} ({} markers, {ms_str})", item.path, ms.len())?;
-                for marker in ms {
-                    writeln!(
-                        out_writer,
-                        "  id={:?} status={:?} center=({:.2}, {:.2}) quality={:.3}",
-                        marker.id, marker.status, marker.center.x, marker.center.y, marker.quality
-                    )?;
-                }
-            }
+    if let Some(debug_dir) = &args.debug_dir {
+        if !args.quiet {
+            eprintln!("Wrote debug diagnostics to {}", debug_dir.display());
         }
     }
+
+    write_batch_output(&mut out_writer, output_format, &results, args.quiet)?;
     out_writer.flush()?;
 
     let error_count = results.iter().filter(|r| r.error.is_some()).count();
-    if args.stats {
+    if args.stats && !args.quiet {
         let ok_count = results.len() - error_count;
         let reliable_total: usize = results
             .iter()
@@ -647,9 +803,21 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args = Args::parse();
+    match &args.command {
+        Some(Command::Generate(gen)) => run_generate(gen),
+        Some(Command::InitConfig(cfg)) => run_init_config(cfg),
+        Some(Command::Completions(comp)) => run_completions(comp),
+        Some(Command::Detect(detect_args)) => run_detect(detect_args),
+        None => run_detect(&args.detect),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use image::{ImageBuffer, Luma, Rgb, Rgba};
 
     #[test]
     fn parse_ids_spec_supports_single_ranges_and_all() {
@@ -672,27 +840,149 @@ mod tests {
     }
 
     #[test]
-    fn unique_overlay_names_disambiguates_collisions() {
+    fn unique_base_stems_disambiguates_collisions() {
         let files = vec![
             PathBuf::from("dir1/img.jpg"),
             PathBuf::from("dir2/img.jpg"),
             PathBuf::from("dir2/other.png"),
         ];
         assert_eq!(
-            unique_overlay_names(&files),
-            vec![
-                "0000_img_overlay.png",
-                "0001_img_overlay.png",
-                "other_overlay.png"
-            ]
+            unique_base_stems(&files),
+            vec!["0000_img", "0001_img", "other"]
         );
     }
 
     #[test]
     fn csv_escape_handles_special_chars() {
-        assert_eq!(csv_escape("simple.png"), "simple.png");
-        assert_eq!(csv_escape("a,b.png"), "\"a,b.png\"");
-        assert_eq!(csv_escape("a\"b.png"), "\"a\"\"b.png\"");
+        assert_eq!(export::csv_escape("simple.png"), "simple.png");
+        assert_eq!(export::csv_escape("a,b.png"), "\"a,b.png\"");
+        assert_eq!(export::csv_escape("a\"b.png"), "\"a\"\"b.png\"");
+    }
+
+    #[test]
+    fn resolve_output_format_handles_shortcuts_and_conflicts() {
+        assert_eq!(
+            resolve_output_format(None, false, false).unwrap(),
+            OutputFormat::Text
+        );
+        assert_eq!(
+            resolve_output_format(None, true, false).unwrap(),
+            OutputFormat::Json
+        );
+        assert_eq!(
+            resolve_output_format(None, false, true).unwrap(),
+            OutputFormat::Csv
+        );
+        assert_eq!(
+            resolve_output_format(Some(OutputFormat::Json), true, false).unwrap(),
+            OutputFormat::Json
+        );
+        assert_eq!(
+            resolve_output_format(Some(OutputFormat::Csv), false, true).unwrap(),
+            OutputFormat::Csv
+        );
+        assert_eq!(
+            resolve_output_format(Some(OutputFormat::Metashape), false, false).unwrap(),
+            OutputFormat::Metashape
+        );
+        assert!(resolve_output_format(None, true, true).is_err());
+        assert!(resolve_output_format(Some(OutputFormat::Colmap), true, false).is_err());
+        assert!(resolve_output_format(Some(OutputFormat::Meshroom), false, true).is_err());
+    }
+
+    #[test]
+    fn parse_path_list_ignores_comments_and_blank_lines() {
+        let input = "\n  # header comment\nimg1.png\n   \n# another\n  dir/img2.tif  \r\n";
+        let parsed = parse_path_list(io::Cursor::new(input)).unwrap();
+        assert_eq!(
+            parsed,
+            vec![PathBuf::from("img1.png"), PathBuf::from("dir/img2.tif")]
+        );
+    }
+
+    #[test]
+    fn normalize_16bit_scales_all_16bit_variants() {
+        // 12-bit range [100, 4095] in Luma16
+        let l16 = ImageBuffer::from_fn(2, 1, |x, _| Luma([if x == 0 { 100u16 } else { 4095u16 }]));
+        let (out, applied) = debug::to_luma8_with_options(&DynamicImage::ImageLuma16(l16), true);
+        assert!(applied);
+        assert_eq!(out.get_pixel(0, 0)[0], 0);
+        assert_eq!(out.get_pixel(1, 0)[0], 255);
+
+        // LumaA16
+        let la16 = ImageBuffer::from_fn(2, 1, |x, _| {
+            image::LumaA([if x == 0 { 200u16 } else { 1200u16 }, 65535])
+        });
+        let (out, applied) = debug::to_luma8_with_options(&DynamicImage::ImageLumaA16(la16), true);
+        assert!(applied);
+        assert_eq!(out.get_pixel(0, 0)[0], 0);
+        assert_eq!(out.get_pixel(1, 0)[0], 255);
+
+        // Rgb16
+        let rgb16 = ImageBuffer::from_fn(2, 1, |x, _| {
+            let v = if x == 0 { 500u16 } else { 2500u16 };
+            Rgb([v, v, v])
+        });
+        let (out, applied) = debug::to_luma8_with_options(&DynamicImage::ImageRgb16(rgb16), true);
+        assert!(applied);
+        assert_eq!(out.get_pixel(0, 0)[0], 0);
+        assert_eq!(out.get_pixel(1, 0)[0], 255);
+
+        // Rgba16
+        let rgba16 = ImageBuffer::from_fn(2, 1, |x, _| {
+            let v = if x == 0 { 0u16 } else { 4000u16 };
+            Rgba([v, v, v, 12345])
+        });
+        let (out, applied) = debug::to_luma8_with_options(&DynamicImage::ImageRgba16(rgba16), true);
+        assert!(applied);
+        assert_eq!(out.get_pixel(0, 0)[0], 0);
+        assert_eq!(out.get_pixel(1, 0)[0], 255);
+
+        // Disabled flag preserves standard to_luma8()
+        let l16_raw =
+            ImageBuffer::from_fn(2, 1, |x, _| Luma([if x == 0 { 100u16 } else { 4095u16 }]));
+        let dyn_raw = DynamicImage::ImageLuma16(l16_raw);
+        let expected_raw = dyn_raw.to_luma8();
+        let (out_raw, applied_raw) = debug::to_luma8_with_options(&dyn_raw, false);
+        assert!(!applied_raw);
+        assert_eq!(out_raw, expected_raw);
+    }
+
+    #[test]
+    fn completions_cover_all_shells_and_key_tokens() {
+        for shell in [
+            CompletionShell::Bash,
+            CompletionShell::Zsh,
+            CompletionShell::Fish,
+            CompletionShell::Powershell,
+        ] {
+            let script = generate_completion_script(shell);
+            for token in [
+                "detect",
+                "generate",
+                "init-config",
+                "completions",
+                "low-contrast",
+                "metashape",
+                "meshroom",
+                "colmap",
+                "--from-file",
+                "--normalize-16bit",
+                "--debug-dir",
+                "--quiet",
+                "powershell",
+            ] {
+                let needle = if shell == CompletionShell::Fish {
+                    token.trim_start_matches('-')
+                } else {
+                    token
+                };
+                assert!(
+                    script.contains(needle),
+                    "shell {shell:?} completion missing token `{needle}`"
+                );
+            }
+        }
     }
 
     #[test]
