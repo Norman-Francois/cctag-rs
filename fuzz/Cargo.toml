@@ -1,0 +1,29 @@
+[package]
+name = "cctag-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+serde_json = "1"
+cctag-core = { path = "../crates/cctag-core", default-features = false, features = ["serde"] }
+
+[[bin]]
+name = "detect_raw"
+path = "fuzz_targets/detect_raw.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "params_json"
+path = "fuzz_targets/params_json.rs"
+test = false
+doc = false
+bench = false
