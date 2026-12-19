@@ -117,15 +117,16 @@ pub(crate) fn vote(
         }
 
         let max_logp = logp.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        if !max_logp.is_finite() {
+            continue;
+        }
         // Probabilités relatives : exp(logp - max) ; le gagnant est aussi
         // l'ID de distance minimale.
         let mut winner = 0usize;
-        if max_logp.is_finite() {
-            for (i, &value) in logp.iter().enumerate() {
-                if value == max_logp {
-                    winner = i;
-                    break;
-                }
+        for (i, &value) in logp.iter().enumerate() {
+            if value == max_logp {
+                winner = i;
+                break;
             }
         }
         votes[winner] += 1;
@@ -176,5 +177,34 @@ mod tests {
     fn flat_signal_has_no_statistics() {
         let signal = vec![100.0; 100];
         assert!(statistics(&signal).is_none());
+    }
+
+    #[test]
+    fn vote_skips_cut_when_all_logps_are_non_finite() {
+        let mut signal = vec![0.0f32; 100];
+        signal[0] = 0.0;
+        signal[1] = 1e25;
+        for (i, v) in signal.iter_mut().enumerate().skip(2) {
+            *v = if i % 2 == 0 { 10.0 } else { 20.0 };
+        }
+        assert!(
+            statistics(&signal).is_some(),
+            "signal must pass statistics() so vote() reaches distance accumulation"
+        );
+        let cut = ImageCut {
+            start: crate::geom::Point2::new(0.0, 0.0),
+            stop: crate::geom::Point2::new(10.0, 0.0),
+            begin_sig: 0.25,
+            end_sig: 1.0,
+            signal,
+            out_of_bounds: false,
+            gradient: None,
+        };
+        let bank = MarkerBank::new(3).unwrap();
+        let params = Params::default();
+        assert!(
+            vote(&[cut], &bank, &params, 0.25).is_none(),
+            "non-finite max_logp must not cast a bogus vote for ID 0"
+        );
     }
 }

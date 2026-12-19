@@ -10,7 +10,7 @@ use nalgebra::Matrix3;
 use crate::geom::{Ellipse, Point2};
 use crate::params::Params;
 
-use super::cut::{bilinear, ImageCut, SIGNAL_LENGTH};
+use super::cut::{bilinear, ImageCut};
 
 /// Applique une homographie 3x3 à un point affine.
 pub(crate) fn apply_homography(h: &Matrix3<f32>, p: Point2) -> Point2 {
@@ -189,9 +189,21 @@ fn nearby_points(
 
 /// `extractSignalUsingHomography` / `getSignals` : signal rectifié d'une coupe.
 ///
-/// `h` est plan → image. Le drapeau `out_of_bounds` est collant, comme dans
-/// `ImageCut::setOutOfBounds` du C++.
-fn rectify_signal(cut: &mut ImageCut, h: &Matrix3<f32>, image: &GrayImage) {
+/// `h` est plan → image. Le drapeau `out_of_bounds` est réinitialisé au début de
+/// chaque appel pour qu'un mauvais candidat de grille n'empoisonne pas les
+/// candidats suivants ni le vote d'Orazio.
+fn rectify_signal(
+    cut: &mut ImageCut,
+    h: &Matrix3<f32>,
+    image: &GrayImage,
+    sample_cut_length: usize,
+) {
+    cut.out_of_bounds = false;
+    let n = sample_cut_length;
+    if n < 2 {
+        cut.out_of_bounds = true;
+        return;
+    }
     let h_inv = match h.try_inverse() {
         Some(inv) => inv,
         None => {
@@ -216,7 +228,6 @@ fn rectify_signal(cut: &mut ImageCut, h: &Matrix3<f32>, image: &GrayImage) {
         (stop.x, stop.y)
     };
 
-    let n = SIGNAL_LENGTH;
     if cut.signal.len() != n {
         cut.signal.resize(n, 0.0);
     }
@@ -234,16 +245,26 @@ fn rectify_signal(cut: &mut ImageCut, h: &Matrix3<f32>, image: &GrayImage) {
     }
 }
 
-fn rectify_all(cuts: &mut [ImageCut], h: &Matrix3<f32>, image: &GrayImage) {
+fn rectify_all(
+    cuts: &mut [ImageCut],
+    h: &Matrix3<f32>,
+    image: &GrayImage,
+    sample_cut_length: usize,
+) {
     for cut in cuts.iter_mut() {
-        rectify_signal(cut, h, image);
+        rectify_signal(cut, h, image, sample_cut_length);
     }
 }
 
 /// `costFunctionGlob` : somme des différences au carré sur toutes les paires
 /// de coupes valides, normalisée par le nombre de paires.
-fn cost_function(h: &Matrix3<f32>, cuts: &mut [ImageCut], image: &GrayImage) -> Option<f32> {
-    rectify_all(cuts, h, image);
+fn cost_function(
+    h: &Matrix3<f32>,
+    cuts: &mut [ImageCut],
+    image: &GrayImage,
+    sample_cut_length: usize,
+) -> Option<f32> {
+    rectify_all(cuts, h, image, sample_cut_length);
     let mut total = 0.0f32;
     let mut pairs = 0usize;
     for i in 0..cuts.len() {
@@ -251,7 +272,7 @@ fn cost_function(h: &Matrix3<f32>, cuts: &mut [ImageCut], image: &GrayImage) -> 
             if cuts[i].out_of_bounds || cuts[j].out_of_bounds {
                 continue;
             }
-            for k in 0..SIGNAL_LENGTH {
+            for k in 0..sample_cut_length {
                 let d = cuts[i].signal[k] - cuts[j].signal[k];
                 total += d * d;
             }
@@ -283,7 +304,7 @@ fn optimize_one_step(
             Some(h) => h,
             None => continue,
         };
-        if let Some(cost) = cost_function(&candidate, cuts, image) {
+        if let Some(cost) = cost_function(&candidate, cuts, image, params.sample_cut_length) {
             if best.as_ref().map(|(_, _, c)| cost < *c).unwrap_or(true) {
                 best = Some((point, candidate, cost));
             }
@@ -340,9 +361,14 @@ pub(crate) fn refine_conic_family(
         }
     }
 
+    let sample_cut_length = params.sample_cut_length;
+    if sample_cut_length < 2 {
+        return None;
+    }
+
     // Signaux définitifs au centre optimal (`getSignals` en fin de fonction).
-    rectify_all(cuts, &h, image);
-    let mut barcode = [0.0f32; SIGNAL_LENGTH];
+    rectify_all(cuts, &h, image, sample_cut_length);
+    let mut barcode = vec![0.0f32; sample_cut_length];
     let mut column = Vec::with_capacity(cuts.len());
     for (i, value) in barcode.iter_mut().enumerate() {
         column.clear();
@@ -394,5 +420,73 @@ mod tests {
         let mean_y = points.iter().map(|p| p.y).sum::<f32>() / 25.0;
         assert!((mean_x - 5.0).abs() < 1e-4);
         assert!((mean_y - 5.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn rectify_signal_resets_out_of_bounds_for_subsequent_candidates() {
+        let image = GrayImage::from_pixel(64, 64, image::Luma([128]));
+        let ellipse = Ellipse::circle(Point2::new(32.0, 32.0), 16.0).unwrap();
+        let valid_h = homography_from_ellipse_and_center(&ellipse, ellipse.center).unwrap();
+        let mut cut = ImageCut {
+            start: Point2::new(32.0, 32.0),
+            stop: Point2::new(48.0, 32.0),
+            begin_sig: 0.25,
+            end_sig: 1.0,
+            signal: vec![0.0; 100],
+            out_of_bounds: false,
+            gradient: None,
+        };
+
+        // First call with singular homography marks cut out of bounds.
+        rectify_signal(&mut cut, &Matrix3::zeros(), &image, 100);
+        assert!(cut.out_of_bounds);
+
+        // Second call with a valid homography must clear out_of_bounds.
+        rectify_signal(&mut cut, &valid_h, &image, 100);
+        assert!(
+            !cut.out_of_bounds,
+            "rectify_signal must reset out_of_bounds at the start of each call"
+        );
+        assert!(cut.signal.iter().all(|&v| (v - 64.0).abs() < 1e-4));
+    }
+
+    #[test]
+    fn refine_conic_family_honors_sample_cut_length() {
+        let mut image = GrayImage::from_pixel(128, 128, image::Luma([220]));
+        for y in 0..128u32 {
+            for x in 0..128u32 {
+                let dx = x as f32 - 64.0;
+                let dy = y as f32 - 64.0;
+                let r = (dx * dx + dy * dy).sqrt();
+                if r < 18.0 || (r > 28.0 && r < 38.0) {
+                    image.put_pixel(x, y, image::Luma([20]));
+                }
+            }
+        }
+        let ellipse = Ellipse::circle(Point2::new(64.0, 64.0), 40.0).unwrap();
+        let mut cuts: Vec<ImageCut> = (0..8)
+            .map(|i| {
+                let a = i as f32 * std::f32::consts::TAU / 8.0;
+                ImageCut {
+                    start: ellipse.center,
+                    stop: Point2::new(64.0 + 40.0 * a.cos(), 64.0 + 40.0 * a.sin()),
+                    begin_sig: 0.25,
+                    end_sig: 1.0,
+                    signal: vec![0.0; 64],
+                    out_of_bounds: false,
+                    gradient: None,
+                }
+            })
+            .collect();
+        let params = Params {
+            sample_cut_length: 64,
+            ..Params::default()
+        };
+
+        let res = refine_conic_family(&ellipse, &mut cuts, &image, &params, ellipse.center);
+        assert!(res.is_some());
+        for cut in &cuts {
+            assert_eq!(cut.signal.len(), 64);
+        }
     }
 }

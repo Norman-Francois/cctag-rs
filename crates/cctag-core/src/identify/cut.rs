@@ -8,9 +8,6 @@ use image::GrayImage;
 use crate::geom::{Ellipse, Point2};
 use crate::params::Params;
 
-/// Nombre d'échantillons par coupe rectifiée (`_sampleCutLength`).
-pub(crate) const SIGNAL_LENGTH: usize = 100;
-
 /// Point du contour externe avec son gradient Canny.
 #[derive(Copy, Clone, Debug)]
 pub struct OuterPoint {
@@ -174,6 +171,7 @@ pub(crate) fn collect_cuts(
     center: Point2,
     outer: &[OuterPoint],
     begin_sig: f32,
+    sample_cut_length: usize,
 ) -> Vec<ImageCut> {
     let mut cuts = Vec::with_capacity(outer.len());
     for &point in outer {
@@ -183,7 +181,7 @@ pub(crate) fn collect_cuts(
             Some(point.grad),
             begin_sig,
             1.0,
-            SIGNAL_LENGTH,
+            sample_cut_length,
         );
         cut_interpolated(&mut cut, image);
         if !cut.out_of_bounds {
@@ -374,5 +372,17 @@ mod tests {
     #[test]
     fn variance_is_population_variance() {
         assert!((variance(&[1.0, 3.0]) - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn collect_cuts_honors_sample_cut_length() {
+        let image = GrayImage::from_pixel(64, 64, image::Luma([100]));
+        let outer = [OuterPoint {
+            pos: Point2::new(48.0, 32.0),
+            grad: Point2::new(1.0, 0.0),
+        }];
+        let cuts = collect_cuts(&image, Point2::new(32.0, 32.0), &outer, 0.25, 42);
+        assert_eq!(cuts.len(), 1);
+        assert_eq!(cuts[0].signal.len(), 42);
     }
 }

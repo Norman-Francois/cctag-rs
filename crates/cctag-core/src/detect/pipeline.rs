@@ -34,13 +34,24 @@ fn markers_equal(a: &DetectedMarker, b: &DetectedMarker) -> bool {
 }
 
 /// Port exact de `Multiresolution.cpp::update`.
-fn update_markers(dst: &mut Vec<DetectedMarker>, marker_to_add: DetectedMarker) {
+///
+/// Lorsque `deduplicate_unidentified` est `true` (mode localisation seule,
+/// `!params.do_identification`), les marqueurs `Unidentified` qui se recouvrent
+/// entre niveaux de pyramide sont également dédupliqués en conservant la
+/// meilleure qualité.
+fn update_markers(
+    dst: &mut Vec<DetectedMarker>,
+    marker_to_add: DetectedMarker,
+    deduplicate_unidentified: bool,
+) {
     let mut flag = false;
     for current in dst.iter_mut() {
-        if current.status == DetectionStatus::Reliable
-            && marker_to_add.status == DetectionStatus::Reliable
-            && markers_equal(current, &marker_to_add)
-        {
+        let same_dedup_status = (current.status == DetectionStatus::Reliable
+            && marker_to_add.status == DetectionStatus::Reliable)
+            || (deduplicate_unidentified
+                && current.status == DetectionStatus::Unidentified
+                && marker_to_add.status == DetectionStatus::Unidentified);
+        if same_dedup_status && markers_equal(current, &marker_to_add) {
             if marker_to_add.quality > current.quality {
                 *current = marker_to_add.clone();
             }
@@ -85,6 +96,16 @@ fn prepare_marker(
                     pos: Point2::new(p.x, p.y),
                     grad: Point2::new(p.gx, p.gy),
                 }
+            })
+            .collect()
+    } else if level_marker.pyramid_level > 0 {
+        center_img = center_img * level_marker.scale;
+        candidate
+            .fallback_outer_points
+            .into_iter()
+            .map(|p| OuterPoint {
+                pos: p.pos * level_marker.scale,
+                grad: p.grad,
             })
             .collect()
     } else {
@@ -246,13 +267,14 @@ pub(crate) fn detect_pipeline_in_pool(
         }
     };
 
+    let deduplicate_unidentified = !params.do_identification;
     let mut prelim = Vec::with_capacity(markers.len());
     for marker in markers {
-        update_markers(&mut prelim, marker);
+        update_markers(&mut prelim, marker, deduplicate_unidentified);
     }
     let mut final_markers = Vec::with_capacity(prelim.len());
     for marker in prelim {
-        update_markers(&mut final_markers, marker);
+        update_markers(&mut final_markers, marker, deduplicate_unidentified);
     }
     final_markers.sort_by(|a, b| {
         a.id.cmp(&b.id)
@@ -292,10 +314,96 @@ mod tests {
         ];
         let mut prelim = Vec::new();
         for m in input {
-            update_markers(&mut prelim, m);
+            update_markers(&mut prelim, m, false);
         }
         assert_eq!(prelim.len(), 2);
         assert!((prelim[0].quality - 1.2).abs() < 1e-6);
         assert!((prelim[0].center.x - 101.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn update_markers_keeps_unidentified_duplicates_when_identification_enabled() {
+        let mut a = dummy_marker(1, 100.0, 100.0, 20.0, 0.5);
+        a.id = None;
+        a.status = DetectionStatus::Unidentified;
+        let mut b = dummy_marker(2, 101.0, 100.0, 20.0, 1.2);
+        b.id = None;
+        b.status = DetectionStatus::Unidentified;
+
+        let mut keep_both = Vec::new();
+        update_markers(&mut keep_both, a.clone(), false);
+        update_markers(&mut keep_both, b.clone(), false);
+        assert_eq!(keep_both.len(), 2);
+
+        let mut dedup = Vec::new();
+        update_markers(&mut dedup, a, true);
+        update_markers(&mut dedup, b, true);
+        assert_eq!(dedup.len(), 1);
+        assert!((dedup[0].quality - 1.2).abs() < 1e-6);
+    }
+
+    #[test]
+    fn prepare_marker_scales_fallback_points_and_center_when_refinement_fails() {
+        let level_center = Point2::new(25.0, 30.0);
+        let scale = 2.0;
+        let fallback_outer_points: Vec<OuterPoint> = (0..6)
+            .map(|i| {
+                let angle = i as f32 * std::f32::consts::TAU / 6.0;
+                OuterPoint {
+                    pos: Point2::new(
+                        level_center.x + 10.0 * angle.cos(),
+                        level_center.y + 10.0 * angle.sin(),
+                    ),
+                    grad: Point2::new(angle.cos(), angle.sin()),
+                }
+            })
+            .collect();
+        let expected_positions: Vec<Point2> = fallback_outer_points
+            .iter()
+            .map(|p| p.pos * scale)
+            .collect();
+        let expected_grads: Vec<Point2> = fallback_outer_points.iter().map(|p| p.grad).collect();
+
+        let candidate = LevelCandidate {
+            marker: LevelMarker {
+                center_img: level_center,
+                outer_ellipse: Ellipse::circle(level_center, 10.0).unwrap(),
+                rescaled_outer_ellipse: Ellipse::circle(level_center * scale, 10.0 * scale)
+                    .unwrap(),
+                rings: Vec::new(),
+                quality2: 100.0,
+                pyramid_level: 1,
+                scale,
+            },
+            fallback_outer_points,
+        };
+        let empty_level0 = EdgePointCollection::from_points(128, 128, Vec::new());
+        let mut rng = Pcg32::new(42);
+        let prepared = prepare_marker(candidate, &empty_level0, &mut rng).unwrap();
+
+        assert!((prepared.initial_center.x - level_center.x * scale).abs() < 1e-5);
+        assert!((prepared.initial_center.y - level_center.y * scale).abs() < 1e-5);
+        assert_eq!(prepared.outer_points.len(), expected_positions.len());
+        for (i, pt) in prepared.outer_points.iter().enumerate() {
+            assert!((pt.pos.x - expected_positions[i].x).abs() < 1e-5);
+            assert!((pt.pos.y - expected_positions[i].y).abs() < 1e-5);
+            assert!((pt.grad.x - expected_grads[i].x).abs() < 1e-5);
+            assert!((pt.grad.y - expected_grads[i].y).abs() < 1e-5);
+        }
+    }
+
+    #[test]
+    fn localize_only_deduplicates_overlapping_unidentified_markers() {
+        let gray = crate::render_marker_gray(0, 3, 256, 0.15).unwrap();
+        let params = Params::localize_only(3).with_layers(3);
+        let bank = MarkerBank::new(3).unwrap();
+        let markers = detect_pipeline(&gray, &params, &bank).unwrap();
+        assert_eq!(
+            markers.len(),
+            1,
+            "expected overlapping Unidentified markers across pyramid levels to be deduplicated, got {}",
+            markers.len()
+        );
+        assert_eq!(markers[0].status, DetectionStatus::Unidentified);
     }
 }
