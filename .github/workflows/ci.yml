@@ -5,12 +5,30 @@ on:
     branches: [master, main]
   pull_request:
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  rust:
-    name: Rust (fmt, clippy, test, doc)
+  rust-test:
+    name: Rust test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Run workspace tests (all features)
+        run: cargo test --workspace --all-features
+
+  rust-quality:
+    name: Rust quality (fmt, clippy, no-default-features, doc, publish dry-run)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,23 +40,61 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Clippy (all targets, all features)
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
-      - name: Run tests
-        run: cargo test --workspace
+      - name: Check cctag-core (no default features)
+        run: cargo check -p cctag-core --no-default-features
+
+      - name: Test cctag-core (no default features)
+        run: cargo test -p cctag-core --no-default-features
 
       - name: Check docs (default & all features)
         run: |
           cargo doc -p cctag-core --no-deps
           cargo doc -p cctag-core --all-features --no-deps
 
-  python:
-    name: Python (${{ matrix.python-version }})
+      - name: Publish dry-run (cctag-core)
+        run: cargo publish --dry-run -p cctag-core --allow-dirty
+
+  msrv:
+    name: MSRV (Rust 1.80)
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.80"
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check workspace (all features)
+        run: cargo check --workspace --all-features
+
+      - name: Check cctag-core (no default features)
+        run: cargo check -p cctag-core --no-default-features
+
+  python:
+    name: Python (${{ matrix.os }}, ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.9", "3.12"]
+        include:
+          - os: ubuntu-latest
+            python-version: "3.9"
+            extras: false
+          - os: ubuntu-latest
+            python-version: "3.12"
+            extras: true
+          - os: ubuntu-latest
+            python-version: "3.13"
+            extras: false
+          - os: macos-latest
+            python-version: "3.12"
+            extras: false
+          - os: windows-latest
+            python-version: "3.12"
+            extras: false
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -50,15 +106,30 @@ jobs:
           workspaces: crates/cctag-py
 
       - name: Install build & test dependencies
-        run: pip install maturin numpy pytest ruff mypy
+        run: python -m pip install --upgrade pip maturin numpy pytest
 
-      - name: Build extension
-        run: maturin develop -m crates/cctag-py/Cargo.toml --release
+      - name: Install optional extras & linters
+        if: matrix.extras
+        run: python -m pip install pandas polars pillow ruff mypy
+
+      - name: Build wheel
+        run: maturin build --release -m crates/cctag-py/Cargo.toml --out dist
+
+      - name: Install built wheel
+        run: python -c "import glob, subprocess, sys; wheels = glob.glob('dist/*.whl'); assert len(wheels) == 1, wheels; subprocess.check_call([sys.executable, '-m', 'pip', 'install', wheels[0]])"
 
       - name: Run pytest
         run: pytest crates/cctag-py/tests
 
       - name: Lint & typecheck
+        if: matrix.extras
         run: |
           ruff check crates/cctag-py
           mypy --config-file crates/cctag-py/pyproject.toml crates/cctag-py/python crates/cctag-py/tests
+
+  deny:
+    name: cargo-deny
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
