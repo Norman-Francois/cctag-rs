@@ -29,11 +29,11 @@ classifiers = [
 dependencies = ["numpy>=1.22"]
 
 [project.urls]
-Homepage = "https://github.com/YOUR_ORG/cctag-rs"
-Repository = "https://github.com/YOUR_ORG/cctag-rs"
-Documentation = "https://github.com/YOUR_ORG/cctag-rs/blob/master/docs/GUIDE_API_PYTHON.md"
-Issues = "https://github.com/YOUR_ORG/cctag-rs/issues"
-Changelog = "https://github.com/YOUR_ORG/cctag-rs/blob/master/CHANGELOG.md"
+Homepage = "https://github.com/Norman-Francois/cctag-rs"
+Repository = "https://github.com/Norman-Francois/cctag-rs"
+Documentation = "https://github.com/Norman-Francois/cctag-rs/blob/master/docs/GUIDE_API_PYTHON.md"
+Issues = "https://github.com/Norman-Francois/cctag-rs/issues"
+Changelog = "https://github.com/Norman-Francois/cctag-rs/blob/master/CHANGELOG.md"
 
 [project.optional-dependencies]
 pandas = ["pandas>=1.5"]

@@ -35,4 +35,7 @@ response to any behavior that they deem inappropriate, threatening, offensive, o
 harmful.
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the project maintainers via GitHub Issues or direct repository contact.
+reported privately to the project maintainers via GitHub Security Advisories
+(private report in the repository's Security tab) or by private direct contact
+with the maintainers. Do not submit abuse or harassment reports as public GitHub
+Issues. All complaints will be reviewed and investigated promptly and fairly.

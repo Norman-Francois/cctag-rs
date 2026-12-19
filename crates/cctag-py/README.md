@@ -1,6 +1,6 @@
 # `cctag-rs` — Pure-Rust CCTag Detector for Python
 
-Fast, deterministic, strictly typed ([PEP 561](https://peps.python.org/pep-0561/)) Python bindings for [`cctag-core`](../cctag-core), a **100% pure-Rust** port of [`alicevision/CCTag`](https://github.com/alicevision/CCTag) with no C++ or OpenCV runtime dependencies required.
+Fast, deterministic, strictly typed ([PEP 561](https://peps.python.org/pep-0561/)) Python bindings for [`cctag-core`](https://github.com/Norman-Francois/cctag-rs/tree/master/crates/cctag-core), a **100% pure-Rust** port of [`alicevision/CCTag`](https://github.com/alicevision/CCTag) with no C++ or OpenCV runtime dependencies required.
 
 > **Package vs. import name**: install with `pip install cctag-rs`, import with `import cctag`.
 
@@ -80,4 +80,4 @@ svg_text = cctag.generate_svg(marker_id=5, crowns=3, outer_radius_mm=50.0, add_c
 ### 5. Exceptions and Full Documentation
 
 - Exception hierarchy: `CctagError` ← `InvalidParamsError`, `InvalidImageError`, `BankError`.
-- Detailed API reference (geometry, GIL, batching, Jupyter, `mypy --strict`): [docs/GUIDE_API_PYTHON.md](../../docs/GUIDE_API_PYTHON.md).
+- Detailed API reference (geometry, GIL, batching, Jupyter, `mypy --strict`): [docs/GUIDE_API_PYTHON.md](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/GUIDE_API_PYTHON.md).
