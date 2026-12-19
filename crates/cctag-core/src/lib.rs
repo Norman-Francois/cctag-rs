@@ -49,6 +49,7 @@
 //!   Disable with `default-features = false` to build without `rayon`.
 //! - **`serde`** *(enabled by default)*: `Serialize` / `Deserialize` derives on public types.
 //! - **`image-io`** *(enabled by default)*: PNG/JPEG/TIFF/BMP codecs and `detect_file`.
+//! - **`pdf`** *(enabled by default)*: pure-Rust printable marker sheet PDF generator via `pdf-writer`.
 //! - **`overlay`**: pure-Rust rendering helpers for annotated RGB/BGR images and raw buffers.
 //! - **`internals`**: exposes internal modules `imaging`, `detection`, and `identify`.
 
@@ -64,6 +65,7 @@ pub mod guides;
 pub mod overlay;
 mod parallel;
 pub mod params;
+#[cfg(feature = "pdf")]
 pub mod pdf;
 
 /// Image layer (named `imaging` to avoid colliding with the `image` crate).
@@ -99,6 +101,7 @@ pub use generator::{
 };
 pub use geom::{EdgeId, EdgePoint, Ellipse, Point2};
 pub use params::Params;
+#[cfg(feature = "pdf")]
 pub use pdf::{render_marker_sheet_pdf, PaperSize, PdfSheetOptions};
 
 #[cfg(feature = "serde")]

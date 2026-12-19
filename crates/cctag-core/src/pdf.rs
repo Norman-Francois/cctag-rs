@@ -1,11 +1,11 @@
-//! Zero-dependency pure-Rust PDF 1.4 vector generator for printable CCTag marker sheets.
+//! Pure-Rust PDF 1.4 vector generator for printable CCTag marker sheets using [`pdf_writer`].
 //!
 //! Renders multi-page, print-ready sheets with exact millimeter dimensions, concentric rings
 //! approximated by four cubic Bézier curves per circle, optional center crosshairs, corner
 //! crop marks, `#id` labels, and a 50 mm verification ruler on every page so users can
 //! confirm their printer scaled the document at 100% (Actual Size).
 
-use std::fmt::Write as _;
+use pdf_writer::{Content, Finish, Name, Pdf, Rect, Ref, Str, TextStr};
 
 use crate::bank::MarkerBank;
 use crate::error::{CctagError, Result};
@@ -21,6 +21,12 @@ const HEADER_HEIGHT_MM: f64 = 10.0;
 
 /// Height reserved at the bottom of each page when the 50 mm ruler is enabled (mm).
 const RULER_FOOTER_HEIGHT_MM: f64 = 14.0;
+
+/// Resource name for the standard Type 1 Helvetica font.
+const FONT_REGULAR: Name<'_> = Name(b"F1");
+
+/// Resource name for the standard Type 1 Helvetica-Bold font.
+const FONT_BOLD: Name<'_> = Name(b"F2");
 
 /// Standard paper formats supported for printable marker sheets.
 #[non_exhaustive]
@@ -124,80 +130,60 @@ fn marker_radii_mm(
     Ok(radii)
 }
 
-/// Escapes special characters for a PDF literal string `(...)`.
-fn escape_pdf_string(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for ch in s.chars() {
-        match ch {
-            '\\' => out.push_str("\\\\"),
-            '(' => out.push_str("\\("),
-            ')' => out.push_str("\\)"),
-            c if c.is_ascii() => out.push(c),
-            _ => out.push('?'),
-        }
-    }
-    out
-}
-
 /// Appends a filled circle path using 4 cubic Bézier segments centered at `(cx, cy)`.
-fn push_filled_circle(stream: &mut String, cx: f64, cy: f64, r: f64) {
+fn push_filled_circle(content: &mut Content, cx: f64, cy: f64, r: f64) {
     let d = r * BEZIER_CIRCLE_K;
-    let _ = writeln!(stream, "{:.4} {:.4} m", cx + r, cy);
-    let _ = writeln!(
-        stream,
-        "{:.4} {:.4} {:.4} {:.4} {:.4} {:.4} c",
-        cx + r,
-        cy + d,
-        cx + d,
-        cy + r,
-        cx,
-        cy + r
-    );
-    let _ = writeln!(
-        stream,
-        "{:.4} {:.4} {:.4} {:.4} {:.4} {:.4} c",
-        cx - d,
-        cy + r,
-        cx - r,
-        cy + d,
-        cx - r,
-        cy
-    );
-    let _ = writeln!(
-        stream,
-        "{:.4} {:.4} {:.4} {:.4} {:.4} {:.4} c",
-        cx - r,
-        cy - d,
-        cx - d,
-        cy - r,
-        cx,
-        cy - r
-    );
-    let _ = writeln!(
-        stream,
-        "{:.4} {:.4} {:.4} {:.4} {:.4} {:.4} c",
-        cx + d,
-        cy - r,
-        cx + r,
-        cy - d,
-        cx + r,
-        cy
-    );
-    let _ = writeln!(stream, "h f");
+    content
+        .move_to((cx + r) as f32, cy as f32)
+        .cubic_to(
+            (cx + r) as f32,
+            (cy + d) as f32,
+            (cx + d) as f32,
+            (cy + r) as f32,
+            cx as f32,
+            (cy + r) as f32,
+        )
+        .cubic_to(
+            (cx - d) as f32,
+            (cy + r) as f32,
+            (cx - r) as f32,
+            (cy + d) as f32,
+            (cx - r) as f32,
+            cy as f32,
+        )
+        .cubic_to(
+            (cx - r) as f32,
+            (cy - d) as f32,
+            (cx - d) as f32,
+            (cy - r) as f32,
+            cx as f32,
+            (cy - r) as f32,
+        )
+        .cubic_to(
+            (cx + d) as f32,
+            (cy - r) as f32,
+            (cx + r) as f32,
+            (cy - d) as f32,
+            (cx + r) as f32,
+            cy as f32,
+        )
+        .close_path()
+        .fill_nonzero();
 }
 
-/// Appends a PDF text show operation at `(x, y)` using font alias `font` (e.g. `/F1` or `/F2`).
-fn push_text(stream: &mut String, font: &str, size_pt: f64, x: f64, y: f64, text: &str) {
-    let escaped = escape_pdf_string(text);
-    let _ = writeln!(
-        stream,
-        "BT {font} {size_pt:.3} Tf 1 0 0 1 {x:.4} {y:.4} Tm ({escaped}) Tj ET"
-    );
+/// Appends a PDF text show operation at `(x, y)` using font resource `font`.
+fn push_text(content: &mut Content, font: Name<'_>, size_pt: f64, x: f64, y: f64, text: &str) {
+    content
+        .begin_text()
+        .set_font(font, size_pt as f32)
+        .next_line(x as f32, y as f32)
+        .show(Str(text.as_bytes()))
+        .end_text();
 }
 
 /// Renders the page header displaying crown count, outer diameter, print instruction, and page number.
 fn draw_header(
-    stream: &mut String,
+    content: &mut Content,
     page_w_pt: f64,
     page_h_pt: f64,
     n_crowns: usize,
@@ -216,45 +202,42 @@ fn draw_header(
     );
     let right_text = format!("Page {} / {total_pages}", page_idx + 1);
 
-    let _ = writeln!(stream, "0.2 g");
-    push_text(stream, "/F2", 8.5, margin_pt, baseline_y, &left_text);
+    content.set_fill_gray(0.2);
+    push_text(content, FONT_BOLD, 8.5, margin_pt, baseline_y, &left_text);
 
     // Estimate right-aligned width conservatively for Helvetica (~0.52 * font_size per char).
     let est_right_w = right_text.len() as f64 * 8.5 * 0.52;
     push_text(
-        stream,
-        "/F1",
+        content,
+        FONT_REGULAR,
         8.5,
         (page_w_pt - margin_pt - est_right_w).max(margin_pt),
         baseline_y,
         &right_text,
     );
 
-    let rule_y = top_y - (HEADER_HEIGHT_MM - 2.0) * MM_TO_PT;
-    let _ = writeln!(stream, "0.75 G 0.4 w");
-    let _ = writeln!(
-        stream,
-        "{:.4} {:.4} m {:.4} {:.4} l S",
-        margin_pt,
-        rule_y,
-        page_w_pt - margin_pt,
-        rule_y
-    );
+    let rule_y = (top_y - (HEADER_HEIGHT_MM - 2.0) * MM_TO_PT) as f32;
+    content
+        .set_stroke_gray(0.75)
+        .set_line_width(0.4)
+        .move_to(margin_pt as f32, rule_y)
+        .line_to((page_w_pt - margin_pt) as f32, rule_y)
+        .stroke();
 }
 
 /// Renders a 50 mm verification ruler with 10 mm tick marks centered at the bottom of the page.
-fn draw_ruler(stream: &mut String, page_w_pt: f64, page_margin_mm: f64) {
+fn draw_ruler(content: &mut Content, page_w_pt: f64, page_margin_mm: f64) {
     let ruler_mm = 50.0;
     let ruler_pt = ruler_mm * MM_TO_PT;
     let x0 = (page_w_pt - ruler_pt) * 0.5;
     let base_y = (page_margin_mm + 4.5) * MM_TO_PT;
 
-    let _ = writeln!(stream, "0.15 g");
+    content.set_fill_gray(0.15);
     let title = "Verify print scale: 50 mm";
     let est_title_w = title.len() as f64 * 8.0 * 0.48;
     push_text(
-        stream,
-        "/F2",
+        content,
+        FONT_BOLD,
         8.0,
         (page_w_pt - est_title_w) * 0.5,
         base_y + 4.8 * MM_TO_PT,
@@ -262,14 +245,14 @@ fn draw_ruler(stream: &mut String, page_w_pt: f64, page_margin_mm: f64) {
     );
 
     // Main horizontal bar and 10 mm ticks.
-    let _ = writeln!(stream, "0 G 0.6 w");
-    let _ = writeln!(
-        stream,
-        "{x0:.4} {base_y:.4} m {:.4} {base_y:.4} l S",
-        x0 + ruler_pt
-    );
+    content
+        .set_stroke_gray(0.0)
+        .set_line_width(0.6)
+        .move_to(x0 as f32, base_y as f32)
+        .line_to((x0 + ruler_pt) as f32, base_y as f32)
+        .stroke();
 
-    let _ = writeln!(stream, "0.1 g");
+    content.set_fill_gray(0.1);
     for tick_mm in (0..=50).step_by(10) {
         let tx = x0 + tick_mm as f64 * MM_TO_PT;
         let tick_h = if tick_mm == 0 || tick_mm == 50 {
@@ -277,11 +260,10 @@ fn draw_ruler(stream: &mut String, page_w_pt: f64, page_margin_mm: f64) {
         } else {
             2.4 * MM_TO_PT
         };
-        let _ = writeln!(
-            stream,
-            "{tx:.4} {base_y:.4} m {tx:.4} {:.4} l S",
-            base_y + tick_h
-        );
+        content
+            .move_to(tx as f32, base_y as f32)
+            .line_to(tx as f32, (base_y + tick_h) as f32)
+            .stroke();
         let label = if tick_mm == 50 {
             "50 mm".to_string()
         } else {
@@ -289,8 +271,8 @@ fn draw_ruler(stream: &mut String, page_w_pt: f64, page_margin_mm: f64) {
         };
         let est_label_w = label.len() as f64 * 6.5 * 0.5;
         push_text(
-            stream,
-            "/F1",
+            content,
+            FONT_REGULAR,
             6.5,
             tx - est_label_w * 0.5,
             base_y - 2.8 * MM_TO_PT,
@@ -301,7 +283,7 @@ fn draw_ruler(stream: &mut String, page_w_pt: f64, page_margin_mm: f64) {
 
 /// Renders thin inward-pointing L-shaped corner crop marks around a cell rectangle.
 fn draw_crop_marks(
-    stream: &mut String,
+    content: &mut Content,
     cell_x0: f64,
     cell_y0: f64,
     cell_size_pt: f64,
@@ -312,44 +294,43 @@ fn draw_crop_marks(
         return;
     }
     let len = tick_mm * MM_TO_PT;
-    let x1 = cell_x0 + cell_size_pt;
-    let y1 = cell_y0 + cell_size_pt;
+    let x0 = cell_x0 as f32;
+    let y0 = cell_y0 as f32;
+    let x1 = (cell_x0 + cell_size_pt) as f32;
+    let y1 = (cell_y0 + cell_size_pt) as f32;
+    let len_pt = len as f32;
 
-    let _ = writeln!(stream, "0.55 G 0.25 w");
+    content.set_stroke_gray(0.55).set_line_width(0.25);
     // Bottom-left
-    let _ = writeln!(
-        stream,
-        "{cell_x0:.4} {:.4} m {cell_x0:.4} {cell_y0:.4} l {:.4} {cell_y0:.4} l S",
-        cell_y0 + len,
-        cell_x0 + len
-    );
+    content
+        .move_to(x0, y0 + len_pt)
+        .line_to(x0, y0)
+        .line_to(x0 + len_pt, y0)
+        .stroke();
     // Bottom-right
-    let _ = writeln!(
-        stream,
-        "{:.4} {cell_y0:.4} m {x1:.4} {cell_y0:.4} l {x1:.4} {:.4} l S",
-        x1 - len,
-        cell_y0 + len
-    );
+    content
+        .move_to(x1 - len_pt, y0)
+        .line_to(x1, y0)
+        .line_to(x1, y0 + len_pt)
+        .stroke();
     // Top-left
-    let _ = writeln!(
-        stream,
-        "{cell_x0:.4} {:.4} m {cell_x0:.4} {y1:.4} l {:.4} {y1:.4} l S",
-        y1 - len,
-        cell_x0 + len
-    );
+    content
+        .move_to(x0, y1 - len_pt)
+        .line_to(x0, y1)
+        .line_to(x0 + len_pt, y1)
+        .stroke();
     // Top-right
-    let _ = writeln!(
-        stream,
-        "{:.4} {y1:.4} m {x1:.4} {y1:.4} l {x1:.4} {:.4} l S",
-        x1 - len,
-        y1 - len
-    );
+    content
+        .move_to(x1 - len_pt, y1)
+        .line_to(x1, y1)
+        .line_to(x1, y1 - len_pt)
+        .stroke();
 }
 
 /// Draws a single marker cell centered inside `[cell_x0, cell_x0 + cell_size_pt] x [cell_y0, cell_y0 + cell_size_pt]`.
 #[allow(clippy::too_many_arguments)]
 fn draw_marker_cell(
-    stream: &mut String,
+    content: &mut Content,
     bank: &MarkerBank,
     id: usize,
     n_crowns: usize,
@@ -363,33 +344,29 @@ fn draw_marker_cell(
     let radii_mm = marker_radii_mm(bank, id, n_crowns, options.outer_radius_mm as f64)?;
 
     for (idx, &r_mm) in radii_mm.iter().enumerate() {
-        let gray = if idx % 2 == 0 { "0 g" } else { "1 g" };
-        let _ = writeln!(stream, "{gray}");
-        push_filled_circle(stream, cx, cy, r_mm * MM_TO_PT);
+        let gray = if idx % 2 == 0 { 0.0 } else { 1.0 };
+        content.set_fill_gray(gray);
+        push_filled_circle(content, cx, cy, r_mm * MM_TO_PT);
     }
 
     if options.add_cross {
         let inner_r_mm = *radii_mm.last().unwrap_or(&(options.outer_radius_mm as f64));
         let arm_pt = inner_r_mm * 0.35 * MM_TO_PT;
         let stroke_pt = (inner_r_mm * 0.04).clamp(0.15, 0.6) * MM_TO_PT;
-        let _ = writeln!(stream, "0.72 G {stroke_pt:.4} w");
-        let _ = writeln!(
-            stream,
-            "{:.4} {cy:.4} m {:.4} {cy:.4} l S",
-            cx - arm_pt,
-            cx + arm_pt
-        );
-        let _ = writeln!(
-            stream,
-            "{cx:.4} {:.4} m {cx:.4} {:.4} l S",
-            cy - arm_pt,
-            cy + arm_pt
-        );
+        content
+            .set_stroke_gray(0.72)
+            .set_line_width(stroke_pt as f32)
+            .move_to((cx - arm_pt) as f32, cy as f32)
+            .line_to((cx + arm_pt) as f32, cy as f32)
+            .stroke()
+            .move_to(cx as f32, (cy - arm_pt) as f32)
+            .line_to(cx as f32, (cy + arm_pt) as f32)
+            .stroke();
     }
 
     if options.crop_marks {
         draw_crop_marks(
-            stream,
+            content,
             cell_x0,
             cell_y0,
             cell_size_pt,
@@ -401,10 +378,10 @@ fn draw_marker_cell(
         let font_pt = (options.cell_margin_mm as f64 * 0.35).clamp(2.2, 4.0) * MM_TO_PT;
         let label_offset_x = if options.crop_marks { 2.0 } else { 1.0 } * MM_TO_PT;
         let label_offset_y = (options.cell_margin_mm as f64 * 0.25).clamp(1.2, 3.0) * MM_TO_PT;
-        let _ = writeln!(stream, "0.35 g");
+        content.set_fill_gray(0.35);
         push_text(
-            stream,
-            "/F1",
+            content,
+            FONT_REGULAR,
             font_pt,
             cell_x0 + label_offset_x,
             cell_y0 + label_offset_y,
@@ -415,127 +392,73 @@ fn draw_marker_cell(
     Ok(())
 }
 
-/// Assembles raw PDF 1.4 bytes with an accurate byte-offset `xref` table.
+/// Assembles PDF 1.4 bytes via [`pdf_writer::Pdf`] (catalog, pages, fonts, info, xref, trailer).
 fn assemble_pdf(
     page_w_pt: f64,
     page_h_pt: f64,
     n_crowns: usize,
-    page_streams: &[String],
+    page_contents: Vec<Content>,
 ) -> Vec<u8> {
-    let num_pages = page_streams.len();
-    // Object layout:
-    //   1: Catalog
-    //   2: Pages
-    //   3: Font /F1 (Helvetica)
-    //   4: Font /F2 (Helvetica-Bold)
-    //   5: Info dictionary
-    //   6 + 2*i: Page content stream for page i
-    //   7 + 2*i: Page dictionary for page i
-    let total_objects = 5 + num_pages * 2;
-    let mut offsets = vec![0usize; total_objects + 1];
-    let mut pdf = Vec::with_capacity(4096 + num_pages * 4096);
+    let mut pdf = Pdf::new();
+    pdf.set_version(1, 4);
+    pdf.set_binary_marker(b"\xe2\xe3\xcf\xd3");
 
-    // Header + binary marker comment per PDF 1.4 specification.
-    pdf.extend_from_slice(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n");
+    let mut alloc = Ref::new(1);
+    let catalog_id = alloc.bump();
+    let pages_id = alloc.bump();
+    let font_f1_id = alloc.bump();
+    let font_f2_id = alloc.bump();
+    let info_id = alloc.bump();
 
-    let write_obj = |buf: &mut Vec<u8>, offsets: &mut [usize], obj_id: usize, body: &[u8]| {
-        offsets[obj_id] = buf.len();
-        buf.extend_from_slice(format!("{obj_id} 0 obj\n").as_bytes());
-        buf.extend_from_slice(body);
-        if !body.ends_with(b"\n") {
-            buf.push(b'\n');
-        }
-        buf.extend_from_slice(b"endobj\n");
-    };
-
-    // 1: Catalog
-    write_obj(
-        &mut pdf,
-        &mut offsets,
-        1,
-        b"<< /Type /Catalog /Pages 2 0 R >>",
-    );
-
-    // 2: Pages
-    let mut kids = String::new();
-    for i in 0..num_pages {
-        if i > 0 {
-            kids.push(' ');
-        }
-        let page_obj_id = 7 + i * 2;
-        let _ = write!(kids, "{page_obj_id} 0 R");
-    }
-    let pages_body = format!("<< /Type /Pages /Kids [{kids}] /Count {num_pages} >>");
-    write_obj(&mut pdf, &mut offsets, 2, pages_body.as_bytes());
-
-    // 3: Helvetica
-    write_obj(
-        &mut pdf,
-        &mut offsets,
-        3,
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-    );
-
-    // 4: Helvetica-Bold
-    write_obj(
-        &mut pdf,
-        &mut offsets,
-        4,
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
-    );
-
-    // 5: Document Info
-    let info_title = escape_pdf_string(&format!("CCTag{n_crowns} Printable Marker Sheet"));
-    let info_body = format!("<< /Title ({info_title}) /Creator (cctag-rs) >>");
-    write_obj(&mut pdf, &mut offsets, 5, info_body.as_bytes());
-
-    // Page content streams and Page dictionaries.
-    for (i, content) in page_streams.iter().enumerate() {
-        let content_id = 6 + i * 2;
-        let page_id = 7 + i * 2;
-        let content_bytes = content.as_bytes();
-
-        offsets[content_id] = pdf.len();
-        pdf.extend_from_slice(
-            format!(
-                "{content_id} 0 obj\n<< /Length {} >>\nstream\n",
-                content_bytes.len()
-            )
-            .as_bytes(),
-        );
-        pdf.extend_from_slice(content_bytes);
-        if !content_bytes.ends_with(b"\n") {
-            pdf.push(b'\n');
-        }
-        pdf.extend_from_slice(b"endstream\nendobj\n");
-
-        let page_body = format!(
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {page_w_pt:.4} {page_h_pt:.4}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {content_id} 0 R >>"
-        );
-        write_obj(&mut pdf, &mut offsets, page_id, page_body.as_bytes());
+    let mut page_ids = Vec::with_capacity(page_contents.len());
+    let mut content_ids = Vec::with_capacity(page_contents.len());
+    for _ in &page_contents {
+        content_ids.push(alloc.bump());
+        page_ids.push(alloc.bump());
     }
 
-    // Cross-reference table (each entry strictly 20 bytes).
-    let xref_offset = pdf.len();
-    pdf.extend_from_slice(format!("xref\n0 {}\n", total_objects + 1).as_bytes());
-    pdf.extend_from_slice(b"0000000000 65535 f \n");
-    for &offset in &offsets[1..=total_objects] {
-        pdf.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+    pdf.catalog(catalog_id).pages(pages_id);
+    pdf.pages(pages_id)
+        .kids(page_ids.iter().copied())
+        .count(page_ids.len() as i32);
+
+    pdf.type1_font(font_f1_id)
+        .base_font(Name(b"Helvetica"))
+        .encoding_predefined(Name(b"WinAnsiEncoding"));
+    pdf.type1_font(font_f2_id)
+        .base_font(Name(b"Helvetica-Bold"))
+        .encoding_predefined(Name(b"WinAnsiEncoding"));
+
+    let info_title = format!("CCTag{n_crowns} Printable Marker Sheet");
+    pdf.document_info(info_id)
+        .title(TextStr(&info_title))
+        .creator(TextStr("cctag-rs"));
+
+    let media_box = Rect::new(0.0, 0.0, page_w_pt as f32, page_h_pt as f32);
+    for (i, content) in page_contents.into_iter().enumerate() {
+        let content_id = content_ids[i];
+        let page_id = page_ids[i];
+
+        pdf.stream(content_id, &content.finish());
+
+        let mut page = pdf.page(page_id);
+        page.parent(pages_id)
+            .media_box(media_box)
+            .contents(content_id);
+        page.resources()
+            .fonts()
+            .pair(FONT_REGULAR, font_f1_id)
+            .pair(FONT_BOLD, font_f2_id);
+        page.finish();
     }
 
-    // Trailer and EOF.
-    let trailer = format!(
-        "trailer\n<< /Size {} /Root 1 0 R /Info 5 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n",
-        total_objects + 1
-    );
-    pdf.extend_from_slice(trailer.as_bytes());
-    pdf
+    pdf.finish()
 }
 
 /// Renders one or more printable CCTag marker sheets as a pure-Rust PDF 1.4 byte buffer.
 ///
-/// The returned bytes can be written directly to a `.pdf` file or streamed over HTTP without
-/// requiring any external PDF library or font files.
+/// Built with [`pdf_writer`], the returned bytes can be written directly to a `.pdf` file
+/// or streamed over HTTP without requiring any external C/C++ PDF library or font files.
 ///
 /// # Errors
 ///
@@ -619,12 +542,12 @@ pub fn render_marker_sheet_pdf(
     let grid_x0 = usable_left_pt + (usable_w_pt - grid_w_pt) * 0.5;
     let grid_top_y = usable_bottom_pt + (usable_h_pt + grid_h_pt) * 0.5;
 
-    let mut page_streams = Vec::with_capacity(total_pages);
+    let mut page_contents = Vec::with_capacity(total_pages);
     for (page_idx, chunk) in ids.chunks(per_page).enumerate() {
-        let mut stream = String::with_capacity(2048 + chunk.len() * 1024);
+        let mut content = Content::new();
 
         draw_header(
-            &mut stream,
+            &mut content,
             page_w_pt,
             page_h_pt,
             n_crowns,
@@ -639,7 +562,7 @@ pub fn render_marker_sheet_pdf(
             let cell_x0 = grid_x0 + col as f64 * cell_size_pt;
             let cell_y0 = grid_top_y - (row + 1) as f64 * cell_size_pt;
             draw_marker_cell(
-                &mut stream,
+                &mut content,
                 &bank,
                 id,
                 n_crowns,
@@ -651,13 +574,13 @@ pub fn render_marker_sheet_pdf(
         }
 
         if options.show_ruler {
-            draw_ruler(&mut stream, page_w_pt, page_margin_mm);
+            draw_ruler(&mut content, page_w_pt, page_margin_mm);
         }
 
-        page_streams.push(stream);
+        page_contents.push(content);
     }
 
-    Ok(assemble_pdf(page_w_pt, page_h_pt, n_crowns, &page_streams))
+    Ok(assemble_pdf(page_w_pt, page_h_pt, n_crowns, page_contents))
 }
 
 #[cfg(test)]
@@ -667,7 +590,10 @@ mod tests {
     /// Parses the xref table offsets and checks every object header matches its byte offset.
     fn verify_pdf_structure(bytes: &[u8]) -> (usize, Vec<String>) {
         assert!(bytes.starts_with(b"%PDF-1.4\n"), "missing PDF 1.4 header");
-        assert!(bytes.ends_with(b"%%EOF\n"), "missing %%EOF trailer");
+        assert!(
+            bytes.ends_with(b"%%EOF") || bytes.ends_with(b"%%EOF\n"),
+            "missing %%EOF trailer"
+        );
 
         let startxref_needle = b"startxref\n";
         let startxref_pos = bytes
@@ -689,8 +615,15 @@ mod tests {
             "xref offset {xref_offset} does not point to xref keyword"
         );
 
+        let trailer_needle = b"trailer\n";
+        let trailer_pos = bytes[xref_offset..startxref_pos]
+            .windows(trailer_needle.len())
+            .position(|w| w == trailer_needle)
+            .map(|rel| xref_offset + rel)
+            .expect("missing trailer section");
+
         let xref_section =
-            std::str::from_utf8(&bytes[xref_offset..startxref_pos]).expect("valid ASCII xref");
+            std::str::from_utf8(&bytes[xref_offset..trailer_pos]).expect("valid ASCII xref");
         let mut lines = xref_section.lines();
         assert_eq!(lines.next(), Some("xref"));
         let header_parts: Vec<&str> = lines.next().unwrap().split_whitespace().collect();
@@ -699,15 +632,20 @@ mod tests {
         let mut verified = 0usize;
         for idx in 0..count {
             let entry = lines.next().expect("missing xref entry");
-            // Each entry line without newline is 19 bytes (+1 for '\n' = 20 bytes in PDF).
-            assert_eq!(entry.len(), 19, "xref entry {idx} length != 19: {entry:?}");
+            // ISO 32000-1 requires 20-byte entries: either `0000000000 00000 n\r\n` (18 chars
+            // after `lines()` strips `\r\n`) or `0000000000 00000 n \n` (19 chars).
+            assert!(
+                entry.len() == 18 || entry.len() == 19,
+                "xref entry {idx} unexpected length {}: {entry:?}",
+                entry.len()
+            );
             let offset: usize = entry[0..10].parse().unwrap();
             let flag = entry.as_bytes()[17];
             if idx == 0 {
                 assert_eq!(flag, b'f');
             } else {
                 assert_eq!(flag, b'n');
-                let expected_prefix = format!("{idx} 0 obj\n");
+                let expected_prefix = format!("{idx} 0 obj");
                 assert!(
                     bytes[offset..].starts_with(expected_prefix.as_bytes()),
                     "object {idx} not found at xref offset {offset}"
@@ -724,7 +662,15 @@ mod tests {
             .map(|s| s.split(']').next().unwrap().to_string())
             .collect();
 
-        let page_count = text.matches("/Type /Page ").count();
+        // Count `/Type /Page` entries while excluding `/Type /Pages`.
+        let page_count = text
+            .match_indices("/Type /Page")
+            .filter(|(pos, needle)| {
+                text.as_bytes()
+                    .get(pos + needle.len())
+                    .is_some_and(|&b| b != b's')
+            })
+            .count();
         (page_count, mediaboxes)
     }
 
@@ -771,7 +717,7 @@ mod tests {
         };
         let pdf = render_marker_sheet_pdf(&ids, 3, &opts).unwrap();
         let (pages, mediaboxes) = verify_pdf_structure(&pdf);
-        assert!(pages > 1, "expected multi-page PDF for 32 markers on A4");
+        assert_eq!(pages, 16, "expected 2 markers per A4 page for 32 markers");
         assert_eq!(mediaboxes.len(), pages);
 
         let text = String::from_utf8_lossy(&pdf);
@@ -782,6 +728,35 @@ mod tests {
         assert!(text.contains("0.72 G")); // center cross stroke
         assert!(text.contains("0.55 G")); // crop marks stroke
         assert!(text.contains("50 mm"));
+        assert!(text.contains("/BaseFont /Helvetica"));
+        assert!(text.contains("/BaseFont /Helvetica-Bold"));
+        assert!(text.contains("/Title (CCTag3 Printable Marker Sheet)"));
+    }
+
+    #[test]
+    fn disabling_annotations_omits_optional_elements() {
+        let opts = PdfSheetOptions {
+            paper: PaperSize::A4,
+            outer_radius_mm: 30.0,
+            cell_margin_mm: 10.0,
+            show_id_label: false,
+            add_cross: false,
+            crop_marks: false,
+            show_ruler: false,
+            ..PdfSheetOptions::default()
+        };
+        let pdf = render_marker_sheet_pdf(&[0, 127], 4, &opts).unwrap();
+        let (pages, mediaboxes) = verify_pdf_structure(&pdf);
+        assert_eq!(pages, 1);
+        assert_eq!(mediaboxes.len(), 1);
+
+        let text = String::from_utf8_lossy(&pdf);
+        assert!(!text.contains("Verify print scale: 50 mm"));
+        assert!(!text.contains("CCTag4 #0"));
+        assert!(!text.contains("CCTag4 #127"));
+        assert!(!text.contains("0.72 G")); // center cross stroke
+        assert!(!text.contains("0.55 G")); // crop marks stroke
+        assert!(text.contains("CCTag4 Sheet"));
     }
 
     #[test]
@@ -813,7 +788,16 @@ mod tests {
             }
         )
         .is_err());
-        // Negative margins
+        assert!(render_marker_sheet_pdf(
+            &[0],
+            3,
+            &PdfSheetOptions {
+                outer_radius_mm: f32::INFINITY,
+                ..opts.clone()
+            }
+        )
+        .is_err());
+        // Negative or non-finite margins
         assert!(render_marker_sheet_pdf(
             &[0],
             3,
@@ -828,6 +812,15 @@ mod tests {
             3,
             &PdfSheetOptions {
                 page_margin_mm: -1.0,
+                ..opts.clone()
+            }
+        )
+        .is_err());
+        assert!(render_marker_sheet_pdf(
+            &[0],
+            3,
+            &PdfSheetOptions {
+                cell_margin_mm: f32::NAN,
                 ..opts.clone()
             }
         )

@@ -16,10 +16,11 @@ all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
-default = ["parallel", "serde", "image-io"]
+default = ["parallel", "serde", "image-io", "pdf"]
 parallel = ["dep:rayon"]
 serde = ["dep:serde"]
 image-io = ["image/png", "image/jpeg", "image/tiff", "image/bmp"]
+pdf = ["dep:pdf-writer"]
 overlay = []
 internals = []
 
@@ -29,6 +30,7 @@ nalgebra.workspace = true
 thiserror.workspace = true
 serde = { workspace = true, optional = true }
 rayon = { workspace = true, optional = true }
+pdf-writer = { version = "0.12", optional = true }
 
 [dev-dependencies]
 criterion.workspace = true
