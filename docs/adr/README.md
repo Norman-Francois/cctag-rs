@@ -40,3 +40,4 @@
 | [0036](0036-parallelisme-cpu-rayon.md) | Parallélisme CPU déterministe (`rayon`) et maîtrise mémoire 24 MP | Accepté |
 | [0037](0037-ergonomie-api-generateur-overlay.md) | Ergonomie API, entrées brutes, générateur SVG/PNG, CSV et feature `overlay` | Accepté |
 | [0038](0038-binding-python-pyo3.md) | Bindings Python `cctag` via PyO3, `rust-numpy` et Maturin (`abi3`) | Accepté |
+| [0039](0039-correctifs-parite-algorithme-et-validation.md) | Correctifs de parité algorithmique S2–S7 et durcissement de la validation | Accepté |

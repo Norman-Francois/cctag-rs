@@ -1,6 +1,6 @@
 # DAT — Document d'Architecture Technique
 
-**Projet** : CCTag Rust · **Version** : 0.5 · **Date** : 2026-12-18
+**Projet** : CCTag Rust · **Version** : 0.5 · **Date** : 2026-12-19
 
 ## 1. Objet et périmètre
 
@@ -38,7 +38,7 @@ image grise
 1. **Compatibilité fonctionnelle et amélioration assumée** : la banque, les seuils et les algorithmes S1–S7 sont
    reproduits à l'identique (`f32`) afin de décoder les marqueurs officiels (ADR-0003, ADR-0030–0033), avec une
    correction d'origine pixel cohérente à `L=0` (suppression du `+0.5` asymétrique de `CCTag.hpp:89`, ADR-0035)
-   et les corrections de parité LMedS / repli S6.
+   et les correctifs de parité S2–S7 et de validation `Params` (ADR-0039).
 2. **Pur Rust** : `image`, `nalgebra`, `thiserror`, `serde` dans `cctag-core` (`Pcg32` embarqué sans
    dépendance `rand` — ADR-0031), avec parallélisme optionnel `rayon` (feature `parallel` activée par
    défaut, désactivable via `--no-default-features` — ADR-0036) ; `imageproc` uniquement en dev et dans la CLI (ADR-0002, ADR-0014).
@@ -154,13 +154,16 @@ sans modifier le core.
 
 ## 9. Tests et validation
 
-- **Tests unitaires** (43 tests dans `cctag-core`) : banque, normalisation conique, Fitzgibbon,
-  `Pcg32`, Canny, vote (chaînes partielles rejetées, seeds uniques), déduplication `update_markers`.
+- **Tests unitaires** (`cctag-core`) : banque, normalisation conique, Fitzgibbon (rejet des ellipses imaginaires),
+  `Pcg32`, LMeDs (y compris ellipses parfaites), Canny (bordure amincie), vote (`field_descent`, `angle_ok`, chaînes
+  partielles rejetées, seeds uniques), liage convexe, rétro-projection S6, coupes/`sample_cut_length`, Orazio,
+  déduplication `update_markers` (dont mode localisation seule), `Params::validate` et `overlay` (ADR-0039).
 - **Tests synthétiques** (`crates/cctag-core/tests/synthetic.rs`) : génération exacte `r_i = r_outer / ratio`,
   vérification ID 0-based, centre `< 0,6 px`, 6 ellipses, et vérité terrain sur-échantillonnée `8×8`
-  (`L=0` et multi-niveaux `< 0,16 px`, ADR-0035).
+  (`L=0` `< 0,16 px` et multi-niveaux `< 0,20 px`, ADR-0035, ADR-0039).
 - **Golden tests** (`crates/cctag-core/tests/golden_images.rs`) : validation sur `fixtures/golden/01.png`
-  (5/5 marqueurs : IDs `[0, 15, 16, 19, 20]`) et `02.png` (6/6 marqueurs : IDs `[6, 11, 16, 17, 22, 25]`).
+  (5/5 marqueurs : IDs `[0, 15, 16, 19, 20]`, erreur moyenne `0,2074 px`) et `02.png` (6/6 marqueurs :
+  IDs `[6, 11, 16, 17, 22, 25]`, erreur moyenne `0,2436 px`), ainsi que parité bit à bit séquentiel/parallèle.
 - **Oracle étape par étape** (ADR-0012, ADR-0015, ADR-0034, `docs/ORACLE.md`) :
   `scripts/compare_stages.py` et `scripts/compare.py` vérifient :
   - S1 (pyramide) : `1.00000` sur tous les niveaux (`01.png` et `02.png`) ;

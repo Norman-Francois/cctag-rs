@@ -37,13 +37,13 @@ $$s_x = \frac{W_{\text{src}}}{W_{\text{dst}}}, \qquad f_x(x) = (x + 0.5) s_x - 0
 1. **Filtrage 9×9** : corrélation avec `KERNEL_DX` (et sa transposée `KERNEL_DY`) par bordure répliquée, saturation en `i16`. Les multiplications/additions non nulles suivent **strictement l'ordre `(ky in -4..=4, kx in -4..=4)`** afin de garantir `0 ULP` d'écart en `f32` entre séquentiel et parallèle.
 2. **Magnitude et seuils** : norme $L_2$ arrondie `gx.hypot(gy).round_ties_even()` ; seuils normalisés multipliés par `256.0`.
 3. **NMS & Hystérésis 8-connexe** : suppression non-maxima OpenCV (`TG22`) puis propagation BFS sur pile identique à `cvRecodedCanny`.
-4. **Amincissement (*thinning*)** : deux passes parallèles par lignes via les tables `LUT_THIN_1` et `LUT_THIN_2` (`thinning.cpp`).
+4. **Amincissement (*thinning*)** : deux passes parallèles par lignes via les tables `LUT_THIN_1` et `LUT_THIN_2` (`thinning.cpp`), suivies de la mise à zéro de la bordure `1 px` (`ADR-0039`).
 5. **Indexation (`EdgePointCollection`)** : stockage contigu `Vec<EdgePoint>` + grille `Vec<u32>` (`u32::MAX` = case vide, `4 o/px`).
 
 ### S3 — Vote sur lignes de champ (`crates/cctag-core/src/detect/vote.rs`)
 
-1. **Descente de champ Bresenham (`field_descent`)** : pour chaque point de contour, avance selon le gradient signé (`dir = -1` pour `before`, `dir = +1` pour `after`) jusqu'à `dist_search` pas. Réactualise la direction si $dx^2 + dy^2 > \text{thr\_gradient\_mag\_in\_vote}$, et ne vérifie `collection.at` qu'à partir du 2ᵉ pas (exactitude 100 % avec `Bresenham.cpp`).
-2. **Chaîne de sauts alternés (`2N - 1` segments)** : vérifie à chaque saut le produit scalaire normalisé `-g_a · g_b >= angle_voting` et le bornage des distances partielles (`ratio_voting`), puis émet un vote vers l'extrémité interne si la chaîne complète aboutit.
+1. **Descente de champ Bresenham (`field_descent`)** : pour chaque point de contour, avance selon le gradient signé (`dir = -1` pour `before`, `dir = +1` pour `after`) jusqu'à `dist_search` pas. Après le 1ᵉʳ pas, vérifie les bornes, relit le gradient au nouveau pixel `(x, y)` et réactualise la direction si $dx_2^2 + dy_2^2 > \text{thr\_gradient\_mag\_in\_vote}$ (sans inversion nulle) ; ne vérifie `collection.at` qu'à partir du 2ᵉ pas (exactitude 100 % avec `Bresenham.cpp`, ADR-0039).
+2. **Chaîne de sauts alternés (`2N - 1` segments)** : vérifie à chaque saut `-g_a · g_b >= 0` (si `angle_voting == 0.0`) ou `-g_a · g_b >= angle_voting * ||g_a|| * ||g_b||` (sinon) et le bornage des distances partielles (`ratio_voting`), puis émet un vote vers l'extrémité interne si la chaîne complète aboutit.
 3. **Tri déterministe** : les *seeds* (`votes >= min_votes_to_select_candidate`) sont triés de manière stable par votes décroissants (`seeds.sort_by_key(|&a| Reverse(votes))`).
 
 ### S4 — Liage convexe, LMeDs, `Pcg32` et croissance d'ellipse (`crates/cctag-core/src/detect/flow.rs`, `fitting.rs`)
@@ -65,20 +65,20 @@ $$s_x = \frac{W_{\text{src}}}{W_{\text{dst}}}, \qquad f_x(x) = (x + 0.5) s_x - 0
 
 ### S6 — Rétro-projection pleine résolution (`crates/cctag-core/src/detect/reproject.rs`)
 
-- Pour `pyramid_level > 0`, balayage horizontal du corridor `hull(rescaled_outer, scale)` sur la collection de niveau `0` (`level0`), filtrage du gradient opposé au centre, LMeDs sans pondération (`threshold = 20.0`, `max_size = 60`) et ré-ajustement Fitzgibbon final.
-- Si S6 échoue (`< 5` points ou échec de fit), conservation du marqueur avec son ellipse rescalée et ses `OuterPoint` du niveau d'origine (`Multiresolution.cpp:346-395`).
+- Pour `pyramid_level > 0`, balayage horizontal sans doublon de la ligne `y_center` dans le corridor `hull(rescaled_outer, scale)` sur la collection de niveau `0` (`level0`), filtrage du gradient opposé au centre, LMeDs sans pondération (`threshold = 20.0`, `max_size = 60`) et ré-ajustement Fitzgibbon final.
+- Si S6 échoue (`< 5` points ou échec de fit), conservation du marqueur avec son ellipse rescalée, son `center_img` et ses `OuterPoint` du niveau d'origine mis à l'échelle niveau 0 (`level_marker.scale`, ADR-0039).
 
 ### S7 — Rectification conique, optimisation et Orazio (`crates/cctag-core/src/identify/`)
 
 1. **Coupes initiales et affinement (`cut.rs`)** : tri angulaire de jusqu'à `150` points externes (`OuterPoint` conservant le vrai gradient Canny `(dx, dy)`), projection canonique `point_on_ellipse`, puis affinement sous-pixel `outer_edge_refinement` via convolution par 3 noyaux gaussiens dérivés à l'échelle `3√2 · scale`.
 2. **Homographie & optimisation grille (`optimize.rs`)** :
    - Mise en forme canonique de l'ellipse externe et reconstruction de l'homographie plan → image $H(c)$ depuis le centre imagé candidat $c$.
-   - Recherche multi-échelle sur grille conditionnée $5×5$ minimisant la variance inter-coupes des signaux rectifiés (100 échantillons/coupe) ; normalisation du résidu par l'amplitude du code-barres médian (`quality = 1 / residual`, rejet si `residual > 2.7`).
+   - Recherche multi-échelle sur grille conditionnée $5×5$ minimisant la variance inter-coupes des signaux rectifiés (`params.sample_cut_length` échantillons/coupe, défaut `100`, réinitialisation de `cut.out_of_bounds` à chaque candidat) ; normalisation du résidu par l'amplitude du code-barres médian (`quality = 1 / residual`, rejet si `residual > 2.7`).
 3. **Distance d'Orazio robuste (`orazio.rs`)** :
    - Estimation adaptative des niveaux noir/blanc $(\mu_b, \mu_w)$ et variance sur la queue du signal (`30..`).
-   - Pénalité asymétrique $d(s, \text{digit})$ et vote majoritaire des coupes en domaine logarithmique (`log-sum-exp`), classé `Reliable` si `score > min_ident_proba`.
+   - Pénalité asymétrique $d(s, \text{digit})$ et vote majoritaire des coupes en domaine logarithmique (`log-sum-exp`, en ignorant toute coupe à `max_logp` non fini), classé `Reliable` si `score > min_ident_proba`.
 4. **Ellipses concentriques** : rétro-projection des `2N - 1` cercles de la banque via $C_{\text{img}} = M^T C_{\text{plan}} M$ où $M = H^{-1}$, puis `Ellipse::from_conic` normalisée via `computeParameters` ([ADR-0030](adr/0030-conique-normalisee.md)).
-5. **Déduplication 2 passes (`pipeline.rs::update_markers`)** : applique deux fois `isEqual` (test d'inclusion mutuelle dans un disque de rayon `outer.a * 0.5`), en conservant la plus haute `quality`, puis tri déterministe par `(id, center.x, center.y)`.
+5. **Déduplication 2 passes (`pipeline.rs::update_markers`)** : applique deux fois `isEqual` (test d'inclusion mutuelle dans un disque de rayon `outer.a * 0.5`), en conservant la plus haute `quality` (sur les `Reliable` en mode identification, et aussi sur les `Unidentified` lorsque `!do_identification`), puis tri déterministe par `(id, center.x, center.y)`.
 
 ---
 
