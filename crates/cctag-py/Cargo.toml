@@ -2,10 +2,10 @@
 name = "cctag-py"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.88"
+rust-version = "1.80"
 license = "MPL-2.0"
 description = "Python bindings (PyO3 + NumPy) for the pure-Rust CCTag fiducial marker detector"
-repository = "https://github.com/YOUR_ORG/cctag-rs"
+repository = "https://github.com/Norman-Francois/cctag-rs"
 readme = "README.md"
 
 [lib]
