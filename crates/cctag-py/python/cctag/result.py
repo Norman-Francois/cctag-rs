@@ -16,8 +16,36 @@ from ._cctag import Marker, OverlayStyle
 from ._input import ColorOrder, ImageSource, draw_overlay
 
 
+_CSV_COLUMNS: tuple[str, ...] = (
+    "id",
+    "status",
+    "x",
+    "y",
+    "a_outer",
+    "b_outer",
+    "angle_rad",
+    "quality",
+    "pyramid_level",
+    "scale",
+)
+
+_DATAFRAME_COLUMNS: tuple[str, ...] = (
+    "id",
+    "status",
+    "is_reliable",
+    "x",
+    "y",
+    "a_outer",
+    "b_outer",
+    "angle_rad",
+    "quality",
+    "pyramid_level",
+    "scale",
+)
+
+
 class DetectionResult(Sequence[Marker]):
-    """Collection de marqueurs détectés compatible `list[Marker]` et orientée NumPy/Data."""
+    """Sequence of detected markers with NumPy, CSV, JSON, and DataFrame helpers."""
 
     __slots__ = ("_markers",)
 
@@ -55,11 +83,11 @@ class DetectionResult(Sequence[Marker]):
 
     @property
     def reliable(self) -> DetectionResult:
-        """Sous-ensemble ne contenant que les marqueurs identifiés de façon fiable."""
+        """Subset containing only reliably identified markers."""
         return DetectionResult([m for m in self._markers if m.is_reliable])
 
     def by_id(self, marker_id: int) -> Marker | None:
-        """Retourne le premier marqueur fiable portant `marker_id` (ou n'importe lequel)."""
+        """Return the first reliable marker with ``marker_id`` (or any matching marker)."""
         for m in self._markers:
             if m.is_reliable and m.id == marker_id:
                 return m
@@ -69,7 +97,7 @@ class DetectionResult(Sequence[Marker]):
         return None
 
     def to_dict_by_id(self) -> dict[int, Marker]:
-        """Dictionnaire `{id: Marker}` pour tous les marqueurs identifiés."""
+        """Map ``{id: Marker}`` for all identified markers (first occurrence wins)."""
         out: dict[int, Marker] = {}
         for m in self._markers:
             if m.id is not None and m.id not in out:
@@ -77,21 +105,21 @@ class DetectionResult(Sequence[Marker]):
         return out
 
     def ids(self) -> list[int | None]:
-        """Liste des identifiants dans l'ordre des marqueurs."""
+        """List of marker IDs in detection order."""
         return [m.id for m in self._markers]
 
     def centers(self) -> NDArray[np.float32]:
-        """Coordonnées `(x, y)` de tous les marqueurs en tableau NumPy `(N, 2)` float32."""
+        """Marker ``(x, y)`` centers as a float32 NumPy array of shape ``(N, 2)``."""
         if not self._markers:
             return np.empty((0, 2), dtype=np.float32)
         return np.array([(m.x, m.y) for m in self._markers], dtype=np.float32)
 
     def to_dicts(self) -> list[dict[str, Any]]:
-        """Sérialise chaque marqueur en dictionnaire Python (avec `homography`)."""
+        """Serialize each marker to a Python dict (including its ``homography`` array)."""
         return [m.to_dict() for m in self._markers]
 
     def to_json(self, *, indent: int | None = 2) -> str:
-        """Exporte la détection en chaîne JSON lisible (compatible avec la CLI)."""
+        """Export detections as a JSON string (compatible with ``cctag-cli``)."""
         payload = []
         for m in self._markers:
             d = m.to_dict()
@@ -100,23 +128,10 @@ class DetectionResult(Sequence[Marker]):
         return json.dumps(payload, indent=indent)
 
     def to_csv(self, path: str | os.PathLike[str] | None = None) -> str:
-        """Exporte un tableau CSV (et l'écrit sur disque si `path` est fourni)."""
+        """Export detections as CSV using the harmonized schema (writes to ``path`` if given)."""
         buf = io.StringIO()
         writer = csv.writer(buf, lineterminator="\n")
-        writer.writerow(
-            [
-                "id",
-                "x",
-                "y",
-                "quality",
-                "status",
-                "pyramid_level",
-                "scale",
-                "a_outer",
-                "b_outer",
-                "angle_rad",
-            ]
-        )
+        writer.writerow(_CSV_COLUMNS)
         for m in self._markers:
             outer = m.outer_ellipse
             a_outer = f"{outer.a:.6f}" if outer is not None else "0.000000"
@@ -125,15 +140,15 @@ class DetectionResult(Sequence[Marker]):
             writer.writerow(
                 [
                     "" if m.id is None else m.id,
+                    str(m.status),
                     f"{m.x:.6f}",
                     f"{m.y:.6f}",
-                    f"{m.quality:.6f}",
-                    str(m.status),
-                    m.pyramid_level,
-                    f"{m.scale:.3f}",
                     a_outer,
                     b_outer,
                     angle_rad,
+                    f"{m.quality:.6f}",
+                    m.pyramid_level,
+                    f"{m.scale:.3f}",
                 ]
             )
         text = buf.getvalue()
@@ -143,25 +158,27 @@ class DetectionResult(Sequence[Marker]):
         return text
 
     def to_pandas(self) -> Any:
-        """Convertit les marqueurs en `pandas.DataFrame` (dépendance optionnelle)."""
+        """Convert detections to a ``pandas.DataFrame`` (requires ``cctag-rs[pandas]``)."""
         try:
             pd = importlib.import_module("pandas")
         except ImportError as exc:
             raise ImportError(
-                "pandas n'est pas installé (pip install 'cctag-rs[pandas]')"
+                "pandas is not installed (pip install 'cctag-rs[pandas]')"
             ) from exc
         rows = self._flat_rows()
-        return pd.DataFrame(rows)
+        return pd.DataFrame(rows, columns=list(_DATAFRAME_COLUMNS))
 
     def to_polars(self) -> Any:
-        """Convertit les marqueurs en `polars.DataFrame` (dépendance optionnelle)."""
+        """Convert detections to a ``polars.DataFrame`` (requires ``cctag-rs[polars]``)."""
         try:
             pl = importlib.import_module("polars")
         except ImportError as exc:
             raise ImportError(
-                "polars n'est pas installé (pip install 'cctag-rs[polars]')"
+                "polars is not installed (pip install 'cctag-rs[polars]')"
             ) from exc
         rows = self._flat_rows()
+        if not rows:
+            return pl.DataFrame({col: [] for col in _DATAFRAME_COLUMNS})
         return pl.DataFrame(rows)
 
     def _flat_rows(self) -> list[dict[str, Any]]:
@@ -171,16 +188,16 @@ class DetectionResult(Sequence[Marker]):
             rows.append(
                 {
                     "id": m.id,
-                    "x": m.x,
-                    "y": m.y,
-                    "quality": m.quality,
                     "status": str(m.status),
                     "is_reliable": m.is_reliable,
+                    "x": m.x,
+                    "y": m.y,
+                    "a_outer": outer.a if outer is not None else None,
+                    "b_outer": outer.b if outer is not None else None,
+                    "angle_rad": outer.angle if outer is not None else None,
+                    "quality": m.quality,
                     "pyramid_level": m.pyramid_level,
                     "scale": m.scale,
-                    "outer_a": outer.a if outer is not None else None,
-                    "outer_b": outer.b if outer is not None else None,
-                    "outer_angle": outer.angle if outer is not None else None,
                 }
             )
         return rows
@@ -192,17 +209,17 @@ class DetectionResult(Sequence[Marker]):
         style: OverlayStyle | None = None,
         color_order: ColorOrder = "rgb",
     ) -> NDArray[np.uint8]:
-        """Dessine ces marqueurs sur `image` (NumPy, PIL ou chemin fichier)."""
+        """Render these markers onto ``image`` (NumPy array, PIL image, bytes, or file path)."""
         return draw_overlay(image, self._markers, style=style, color_order=color_order)
 
     def _repr_html_(self) -> str:
-        """Rendu HTML structuré pour notebooks Jupyter."""
+        """Render an HTML summary table for Jupyter notebooks."""
         if not self._markers:
-            return "<div><strong>DetectionResult</strong> (0 marqueur)</div>"
+            return "<div><strong>DetectionResult</strong> (0 markers)</div>"
         header = (
             "<table><thead><tr>"
-            "<th>ID</th><th>Centre (x, y)</th><th>Qualité</th>"
-            "<th>Niveau</th><th>Statut</th>"
+            "<th>ID</th><th>Center (x, y)</th><th>Quality</th>"
+            "<th>Level</th><th>Status</th>"
             "</tr></thead><tbody>"
         )
         rows = []

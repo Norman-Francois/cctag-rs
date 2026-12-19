@@ -80,6 +80,9 @@ class Marker:
     def plane_to_image(self, x: float, y: float) -> tuple[float, float] | None: ...
     def plane_to_image_many(self, points: NDArray[np.float32]) -> NDArray[np.float32]: ...
     def to_dict(self) -> dict[str, Any]: ...
+    def to_json(self, *, indent: int | None = 2) -> str: ...
+    @classmethod
+    def from_json(cls, json_str: str) -> Params: ...
 
 class Params:
     def __init__(
@@ -136,6 +139,9 @@ class Params:
     @property
     def n_circles(self) -> int: ...
     def to_dict(self) -> dict[str, Any]: ...
+    def to_json(self, *, indent: int | None = 2) -> str: ...
+    @classmethod
+    def from_json(cls, json_str: str) -> Params: ...
     canny_thr_low: float
     canny_thr_high: float
     dist_search: int
@@ -193,6 +199,7 @@ class Detector:
     @property
     def bank(self) -> MarkerBank: ...
     def detect_file(self, path: str | os.PathLike[str]) -> list[Marker]: ...
+    def detect_bytes(self, data: bytes) -> list[Marker]: ...
     def detect_array2(self, array: NDArray[np.uint8]) -> list[Marker]: ...
     def detect_array3(
         self,
@@ -202,11 +209,21 @@ class Detector:
     def detect_batch_files(
         self,
         paths: Sequence[str | os.PathLike[str]],
+        *,
+        skip_errors: bool = False,
+    ) -> list[list[Marker]]: ...
+    def detect_batch_bytes(
+        self,
+        buffers: Sequence[bytes],
+        *,
+        skip_errors: bool = False,
     ) -> list[list[Marker]]: ...
     def detect_batch_arrays(
         self,
         images: Sequence[NDArray[np.uint8]],
         color_order: str = "rgb",
+        *,
+        skip_errors: bool = False,
     ) -> list[list[Marker]]: ...
 
 class OverlayStyle:
@@ -241,6 +258,14 @@ def draw_overlay_array(
 
 def draw_overlay_file(
     path: str | os.PathLike[str],
+    markers: Sequence[Marker],
+    *,
+    style: OverlayStyle | None = None,
+    color_order: str = "rgb",
+) -> NDArray[np.uint8]: ...
+
+def draw_overlay_bytes(
+    data: bytes,
     markers: Sequence[Marker],
     *,
     style: OverlayStyle | None = None,

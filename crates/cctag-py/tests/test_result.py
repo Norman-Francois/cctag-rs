@@ -34,8 +34,25 @@ def test_result_container_and_exports(tmp_path: Path) -> None:
 
     csv_path = tmp_path / "markers.csv"
     csv_text = rel.to_csv(csv_path)
-    assert "id,x,y,quality,status,pyramid_level,scale" in csv_text
+    expected_header = "id,status,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level,scale"
+    assert csv_text.splitlines()[0] == expected_header
     assert csv_path.read_text(encoding="utf-8") == csv_text
+
+    rows = rel._flat_rows()
+    assert len(rows) == 1
+    assert tuple(rows[0].keys()) == (
+        "id",
+        "status",
+        "is_reliable",
+        "x",
+        "y",
+        "a_outer",
+        "b_outer",
+        "angle_rad",
+        "quality",
+        "pyramid_level",
+        "scale",
+    )
 
     parsed = json.loads(rel.to_json())
     assert len(parsed) == 1
@@ -44,7 +61,11 @@ def test_result_container_and_exports(tmp_path: Path) -> None:
 
     html_repr = rel._repr_html_()
     assert "<table>" in html_repr and ">9<" in html_repr
-    assert "0 marqueur" in cctag.DetectionResult()._repr_html_()
+    assert "Center (x, y)" in html_repr
+    assert "Quality" in html_repr
+    assert "Level" in html_repr
+    assert "Status" in html_repr
+    assert "0 markers" in cctag.DetectionResult()._repr_html_()
 
 
 def test_marker_and_ellipse_geometry() -> None:

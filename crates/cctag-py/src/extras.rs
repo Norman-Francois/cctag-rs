@@ -1,4 +1,4 @@
-//! Overlay couleur/BGR et générateur de cibles PNG/SVG.
+//! Color/BGR overlay rendering and PNG/SVG target generation.
 
 use std::path::PathBuf;
 
@@ -9,6 +9,7 @@ use numpy::{
     PyUntypedArrayMethods,
 };
 use pyo3::prelude::*;
+use pyo3::types::PyBytes;
 
 use crate::image_io::ColorOrder;
 use crate::marker::PyMarker;
@@ -148,7 +149,7 @@ fn expand_to_3ch(image: &Bound<'_, PyAny>) -> PyResult<(Vec<u8>, usize, usize)> 
         let shape = a2.shape();
         let (h, w) = (shape[0], shape[1]);
         if w == 0 || h == 0 {
-            return Err(InvalidImageError::new_err("image overlay vide"));
+            return Err(InvalidImageError::new_err("empty overlay image"));
         }
         let mut out = Vec::with_capacity(h * w * 3);
         if let Ok(slice) = a2.as_slice() {
@@ -167,7 +168,7 @@ fn expand_to_3ch(image: &Bound<'_, PyAny>) -> PyResult<(Vec<u8>, usize, usize)> 
         let shape = a3.shape();
         let (h, w, c) = (shape[0], shape[1], shape[2]);
         if w == 0 || h == 0 {
-            return Err(InvalidImageError::new_err("image overlay vide"));
+            return Err(InvalidImageError::new_err("empty overlay image"));
         }
         return match c {
             1 => {
@@ -197,8 +198,8 @@ fn expand_to_3ch(image: &Bound<'_, PyAny>) -> PyResult<(Vec<u8>, usize, usize)> 
             4 => {
                 let mut out = Vec::with_capacity(h * w * 3);
                 if let Ok(slice) = a3.as_slice() {
-                    for &[c0, c1, c2, _] in slice.as_chunks::<4>().0 {
-                        out.extend_from_slice(&[c0, c1, c2]);
+                    for px in slice.chunks_exact(4) {
+                        out.extend_from_slice(&[px[0], px[1], px[2]]);
                     }
                 } else {
                     let view = a3.as_array();
@@ -213,13 +214,13 @@ fn expand_to_3ch(image: &Bound<'_, PyAny>) -> PyResult<(Vec<u8>, usize, usize)> 
                 Ok((out, w, h))
             }
             _ => Err(InvalidImageError::new_err(format!(
-                "nombre de canaux overlay invalide ({c}, attendu 1, 3 ou 4)"
+                "invalid overlay channel count ({c}, expected 1, 3, or 4)"
             ))),
         };
     }
 
     Err(InvalidImageError::new_err(
-        "tableau NumPy uint8 attendu de forme (H, W) ou (H, W, 1|3|4)",
+        "expected a uint8 NumPy array with shape (H, W) or (H, W, 1|3|4)",
     ))
 }
 
@@ -235,9 +236,9 @@ pub(crate) fn draw_overlay_array<'py>(
     let order = ColorOrder::parse(color_order)?;
     let (mut buf, w, h) = expand_to_3ch(image)?;
     let width =
-        u32::try_from(w).map_err(|_| InvalidImageError::new_err("largeur trop grande pour u32"))?;
-    let height =
-        u32::try_from(h).map_err(|_| InvalidImageError::new_err("hauteur trop grande pour u32"))?;
+        u32::try_from(w).map_err(|_| InvalidImageError::new_err("image width exceeds u32::MAX"))?;
+    let height = u32::try_from(h)
+        .map_err(|_| InvalidImageError::new_err("image height exceeds u32::MAX"))?;
 
     let raw_markers: Vec<DetectedMarker> = markers.into_iter().map(|m| m.inner).collect();
     let style = style.map(|s| s.inner).unwrap_or_default();
@@ -272,12 +273,43 @@ pub(crate) fn draw_overlay_file<'py>(
 
     let (buf, w, h) = py.allow_threads(move || -> PyResult<(Vec<u8>, usize, usize)> {
         let dyn_img = image::open(&path).map_err(|e| {
-            InvalidImageError::new_err(format!("impossible de charger '{}': {e}", path.display()))
+            InvalidImageError::new_err(format!("failed to load '{}': {e}", path.display()))
         })?;
         let mut rgb = render_overlay(&dyn_img, &raw_markers, &style);
         let (w, h) = (rgb.width() as usize, rgb.height() as usize);
         if order.is_bgr() {
-            for px in rgb.as_mut().as_chunks_mut::<3>().0 {
+            for px in rgb.as_mut().chunks_exact_mut(3) {
+                px.swap(0, 2);
+            }
+        }
+        Ok((rgb.into_raw(), w, h))
+    })?;
+
+    PyArray1::from_vec(py, buf).reshape([h, w, 3])
+}
+
+#[pyfunction]
+#[pyo3(signature = (data, markers, *, style=None, color_order="rgb"))]
+pub(crate) fn draw_overlay_bytes<'py>(
+    py: Python<'py>,
+    data: &Bound<'_, PyBytes>,
+    markers: Vec<PyMarker>,
+    style: Option<PyOverlayStyle>,
+    color_order: &str,
+) -> PyResult<Bound<'py, PyArray3<u8>>> {
+    let order = ColorOrder::parse(color_order)?;
+    let raw_markers: Vec<DetectedMarker> = markers.into_iter().map(|m| m.inner).collect();
+    let style = style.map(|s| s.inner).unwrap_or_default();
+    let owned = data.as_bytes().to_vec();
+
+    let (buf, w, h) = py.allow_threads(move || -> PyResult<(Vec<u8>, usize, usize)> {
+        let dyn_img = image::load_from_memory(&owned).map_err(|e| {
+            InvalidImageError::new_err(format!("failed to decode image bytes: {e}"))
+        })?;
+        let mut rgb = render_overlay(&dyn_img, &raw_markers, &style);
+        let (w, h) = (rgb.width() as usize, rgb.height() as usize);
+        if order.is_bgr() {
+            for px in rgb.as_mut().chunks_exact_mut(3) {
                 px.swap(0, 2);
             }
         }

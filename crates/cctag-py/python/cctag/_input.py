@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import os
 from collections.abc import Sequence
 from typing import Literal, Protocol, Union, runtime_checkable
@@ -12,15 +13,17 @@ from ._cctag import (
     Marker,
     OverlayStyle,
     draw_overlay_array,
+    draw_overlay_bytes,
     draw_overlay_file,
 )
 
 ColorOrder = Literal["rgb", "bgr"]
+ErrorPolicy = Literal["raise", "skip"]
 
 
 @runtime_checkable
 class PILImageLike(Protocol):
-    """Protocole duck-typing pour accepter une image PIL sans imposer Pillow."""
+    """Duck-typing protocol for accepting PIL/Pillow images without requiring Pillow."""
 
     @property
     def mode(self) -> str: ...
@@ -30,20 +33,67 @@ class PILImageLike(Protocol):
     def __array__(self) -> NDArray[np.uint8]: ...
 
 
-ImageSource = Union[str, "os.PathLike[str]", NDArray[np.uint8], PILImageLike]
+ImageSource = Union[
+    str,
+    "os.PathLike[str]",
+    bytes,
+    bytearray,
+    io.BytesIO,
+    NDArray[np.uint8],
+    PILImageLike,
+]
 
 
 def validate_color_order(color_order: str) -> ColorOrder:
+    """Validate and normalize ``color_order`` to ``'rgb'`` or ``'bgr'``."""
     lowered = color_order.lower()
     if lowered == "rgb":
         return "rgb"
     if lowered == "bgr":
         return "bgr"
-    raise InvalidImageError(f"color_order invalide {color_order!r} (attendu 'rgb' ou 'bgr')")
+    raise InvalidImageError(
+        f"invalid color_order {color_order!r} (expected 'rgb' or 'bgr')"
+    )
+
+
+def validate_on_error(on_error: str) -> ErrorPolicy:
+    """Validate the batch error-handling policy (``'raise'`` or ``'skip'``)."""
+    lowered = on_error.lower()
+    if lowered == "raise":
+        return "raise"
+    if lowered == "skip":
+        return "skip"
+    raise ValueError(
+        f"invalid on_error policy {on_error!r} (expected 'raise' or 'skip')"
+    )
+
+
+def is_path_source(source: object) -> bool:
+    """Return ``True`` if ``source`` is a filesystem path (``str`` or ``os.PathLike``)."""
+    return isinstance(source, (str, os.PathLike))
+
+
+def is_bytes_source(source: object) -> bool:
+    """Return ``True`` if ``source`` holds encoded image bytes in memory."""
+    return isinstance(source, (bytes, bytearray, io.BytesIO))
+
+
+def extract_bytes(source: bytes | bytearray | io.BytesIO) -> bytes:
+    """Extract raw ``bytes`` from ``bytes``, ``bytearray``, or ``io.BytesIO``."""
+    if isinstance(source, bytes):
+        return source
+    if isinstance(source, bytearray):
+        return bytes(source)
+    if isinstance(source, io.BytesIO):
+        return source.getvalue()
+    raise InvalidImageError(
+        f"unsupported byte source ({type(source).__name__}): "
+        "expected bytes, bytearray, or io.BytesIO"
+    )
 
 
 def to_uint8_array(source: NDArray[np.uint8] | PILImageLike) -> NDArray[np.uint8]:
-    """Valide et normalise un ndarray NumPy ou un objet PIL en tableau uint8 2D/3D."""
+    """Validate and normalize a NumPy array or PIL-like image to a C-contiguous uint8 array."""
     if not isinstance(source, np.ndarray) and isinstance(source, PILImageLike):
         mode = source.mode
         if mode not in ("L", "RGB", "RGBA"):
@@ -53,17 +103,17 @@ def to_uint8_array(source: NDArray[np.uint8] | PILImageLike) -> NDArray[np.uint8
         arr_any = source
     else:
         raise InvalidImageError(
-            f"source image non supportée ({type(source).__name__}) : "
-            "attendu str, Path, np.ndarray ou PIL.Image"
+            f"unsupported image source ({type(source).__name__}): "
+            "expected str, Path, bytes, bytearray, io.BytesIO, np.ndarray, or PIL.Image"
         )
 
     if arr_any.dtype != np.uint8:
         raise InvalidImageError(
-            f"dtype NumPy invalide ({arr_any.dtype}) : uint8 requis (0..255)"
+            f"invalid NumPy dtype ({arr_any.dtype}): uint8 (0..255) is required"
         )
     if arr_any.ndim not in (2, 3):
         raise InvalidImageError(
-            f"dimension tableau invalide ({arr_any.ndim}D) : forme (H, W) ou (H, W, C) attendue"
+            f"invalid array dimensions ({arr_any.ndim}D): expected shape (H, W) or (H, W, C)"
         )
     if not arr_any.flags.c_contiguous:
         arr_any = np.ascontiguousarray(arr_any)
@@ -77,14 +127,18 @@ def draw_overlay(
     style: OverlayStyle | None = None,
     color_order: ColorOrder = "rgb",
 ) -> NDArray[np.uint8]:
-    """Dessine les marqueurs détectés (ellipses, croix sous-pixel, ID) sur une image.
+    """Render detected markers (ellipses, sub-pixel cross, ID label) onto an image.
 
-    Si ``color_order='bgr'``, les couleurs du style et l'image retournée sont au format BGR
-    directement exploitable par ``cv2.imshow`` / ``cv2.imwrite``.
+    When ``color_order='bgr'``, both the overlay style colors and the returned image use BGR
+    ordering for direct use with ``cv2.imshow`` / ``cv2.imwrite``.
     """
     order = validate_color_order(color_order)
     marker_list = list(markers)
     if isinstance(image, (str, os.PathLike)):
         return draw_overlay_file(os.fspath(image), marker_list, style=style, color_order=order)
+    if isinstance(image, (bytes, bytearray, io.BytesIO)):
+        return draw_overlay_bytes(
+            extract_bytes(image), marker_list, style=style, color_order=order
+        )
     arr = to_uint8_array(image)
     return draw_overlay_array(arr, marker_list, style=style, color_order=order)

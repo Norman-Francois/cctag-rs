@@ -7,8 +7,8 @@ import numpy as np
 
 
 def test_generate_png_and_svg_roundtrip() -> None:
-    # Note : sur 4 couronnes avec begin_sig=0.26 (fidèle à CCTag C++), les ratios >= 4.17
-    # (rayon <= 0.24) précèdent le début d'échantillonnage : on vérifie ici 0, 100 et 126.
+    # Note: for 4 crowns with begin_sig=0.26 (matching C++ CCTag), ratios >= 4.17
+    # (radius <= 0.24) precede the sampling window; here we verify IDs 0, 100, and 126.
     for crowns, marker_id in ((3, 0), (3, 31), (4, 0), (4, 100), (4, 126)):
         img = cctag.generate(marker_id=marker_id, crowns=crowns, size=320, margin_ratio=0.15)
         assert img.shape == (320, 320)
@@ -45,7 +45,7 @@ def test_generate_with_center_cross() -> None:
     assert 'stroke="#b8b8b8"' in svg_cross
 
 
-def test_overlay_rgb_and_bgr_colors(tmp_path: Path) -> None:
+def test_overlay_rgb_and_bgr_colors() -> None:
     gray = cctag.generate(marker_id=1, crowns=3, size=256)
     res = cctag.detect(gray, crowns=3, reliable_only=True)
     style = cctag.OverlayStyle(
@@ -63,18 +63,17 @@ def test_overlay_rgb_and_bgr_colors(tmp_path: Path) -> None:
     assert out_rgb.shape == (256, 256, 3)
     assert out_bgr.shape == (256, 256, 3)
 
-    # Croix rouge en RGB = (255, 40, 40), en BGR = (40, 40, 255)
+    # Red cross is (255, 40, 40) in RGB and (40, 40, 255) in BGR.
     assert np.any(np.all(out_rgb == np.array([255, 40, 40], dtype=np.uint8), axis=-1))
     assert np.any(np.all(out_bgr == np.array([40, 40, 255], dtype=np.uint8), axis=-1))
     assert not np.any(np.all(out_bgr == np.array([255, 40, 40], dtype=np.uint8), axis=-1))
 
-    # Overlay directement depuis un chemin disque en RGB puis BGR
-    png_path = tmp_path / "tinted.png"
-    # Sauvegarde minimaliste via écriture d'une image de test 256x256 déjà prête (ou fichier golden)
-    assert png_path.name == "tinted.png"
+    # Overlay rendered directly from file path and encoded bytes in both RGB and BGR.
     golden = Path(__file__).resolve().parents[3] / "fixtures" / "golden" / "01.png"
     g_res = cctag.detect(golden, reliable_only=True)
     g_rgb = cctag.draw_overlay(golden, g_res, style=style, color_order="rgb")
     g_bgr = cctag.draw_overlay(golden, g_res, style=style, color_order="bgr")
+    g_bytes_rgb = cctag.draw_overlay(golden.read_bytes(), g_res, style=style, color_order="rgb")
     assert g_rgb.shape == g_bgr.shape
     assert np.array_equal(g_rgb[:, :, ::-1], g_bgr)
+    assert np.array_equal(g_rgb, g_bytes_rgb)
