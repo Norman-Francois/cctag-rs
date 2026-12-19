@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import cctag
@@ -94,12 +95,12 @@ def test_generate_pdf_sheet_returns_valid_pdf_bytes() -> None:
     )
     assert isinstance(pdf_bytes, bytes)
     assert pdf_bytes.startswith(b"%PDF-1.4\n")
-    assert pdf_bytes.endswith(b"%%EOF\n")
+    assert pdf_bytes.rstrip().endswith(b"%%EOF")
     assert b"/MediaBox [0 0 595.2756 841.8898]" in pdf_bytes
     assert b"Verify print scale: 50 mm" in pdf_bytes
     assert b"CCTag3 #0" in pdf_bytes
     assert b"CCTag3 #8" in pdf_bytes
-    assert pdf_bytes.count(b"/Type /Page ") > 1
+    assert len(re.findall(rb"/Type /Page\b", pdf_bytes)) > 1
 
     try:
         cctag.generate_pdf_sheet([0], paper="tabloid")

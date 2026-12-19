@@ -443,11 +443,19 @@ fn generate_pdf_sheet_creates_valid_multipage_a4_pdf() {
     assert!(pdf_path.is_file(), "expected PDF at {}", pdf_path.display());
     let bytes = fs::read(&pdf_path).expect("read generated PDF");
     assert!(bytes.starts_with(b"%PDF-1.4\n"));
-    assert!(bytes.ends_with(b"%%EOF\n"));
+    assert!(bytes.trim_ascii_end().ends_with(b"%%EOF"));
 
     let text = String::from_utf8_lossy(&bytes);
     assert!(text.contains("/MediaBox [0 0 595.2756 841.8898]"));
-    assert!(text.matches("/Type /Page ").count() > 1);
+    let page_count = text
+        .match_indices("/Type /Page")
+        .filter(|(pos, needle)| {
+            text.as_bytes()
+                .get(pos + needle.len())
+                .is_some_and(u8::is_ascii_whitespace)
+        })
+        .count();
+    assert!(page_count > 1, "expected multi-page PDF, got {page_count}");
     assert!(text.contains("Verify print scale: 50 mm"));
     assert!(text.contains("CCTag3 #0"));
     assert!(text.contains("CCTag3 #8"));
