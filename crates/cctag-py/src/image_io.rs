@@ -1,4 +1,4 @@
-//! Conversion zéro-copie (sur tableaux C-contigus) des tampons NumPy vers `GrayImage` / RGB / BGR.
+//! Zero-copy conversion (on C-contiguous arrays) from NumPy buffers to `GrayImage` / RGB / BGR.
 
 use image::GrayImage;
 use numpy::{PyReadonlyArray2, PyReadonlyArray3, PyUntypedArrayMethods};
@@ -20,7 +20,7 @@ impl ColorOrder {
             Ok(Self::Bgr)
         } else {
             Err(InvalidImageError::new_err(format!(
-                "color_order invalide '{s}' (attendu 'rgb' ou 'bgr')"
+                "invalid color_order '{s}' (expected 'rgb' or 'bgr')"
             )))
         }
     }
@@ -35,23 +35,23 @@ pub(crate) fn gray_from_array2(arr: PyReadonlyArray2<'_, u8>) -> PyResult<GrayIm
     let shape = arr.shape();
     let (h, w) = (shape[0], shape[1]);
     if w == 0 || h == 0 {
-        return Err(InvalidImageError::new_err("image vide (dimension nulle)"));
+        return Err(InvalidImageError::new_err("empty image (zero dimension)"));
     }
     let width =
-        u32::try_from(w).map_err(|_| InvalidImageError::new_err("largeur trop grande pour u32"))?;
-    let height =
-        u32::try_from(h).map_err(|_| InvalidImageError::new_err("hauteur trop grande pour u32"))?;
+        u32::try_from(w).map_err(|_| InvalidImageError::new_err("image width exceeds u32::MAX"))?;
+    let height = u32::try_from(h)
+        .map_err(|_| InvalidImageError::new_err("image height exceeds u32::MAX"))?;
 
     if let Ok(slice) = arr.as_slice() {
         return cctag_core::color_buffer_to_gray(slice, width, height, 1, false)
             .map_err(crate::map_core_error);
     }
 
-    // Repli pour tranches/vues NumPy non contiguës (ex. slicing/flip).
+    // Fallback for non-contiguous NumPy slices/views (e.g., slicing or flipping).
     let view = arr.as_array();
     let buf: Vec<u8> = view.iter().copied().collect();
     GrayImage::from_raw(width, height, buf)
-        .ok_or_else(|| InvalidImageError::new_err("tampon gris non contigu invalide"))
+        .ok_or_else(|| InvalidImageError::new_err("invalid non-contiguous grayscale buffer"))
 }
 
 pub(crate) fn gray_from_array3(
@@ -61,24 +61,24 @@ pub(crate) fn gray_from_array3(
     let shape = arr.shape();
     let (h, w, c) = (shape[0], shape[1], shape[2]);
     if w == 0 || h == 0 {
-        return Err(InvalidImageError::new_err("image vide (dimension nulle)"));
+        return Err(InvalidImageError::new_err("empty image (zero dimension)"));
     }
     if !matches!(c, 1 | 3 | 4) {
         return Err(InvalidImageError::new_err(format!(
-            "nombre de canaux invalide ({c}, attendu 1, 3 ou 4)"
+            "invalid channel count ({c}, expected 1, 3, or 4)"
         )));
     }
     let width =
-        u32::try_from(w).map_err(|_| InvalidImageError::new_err("largeur trop grande pour u32"))?;
-    let height =
-        u32::try_from(h).map_err(|_| InvalidImageError::new_err("hauteur trop grande pour u32"))?;
+        u32::try_from(w).map_err(|_| InvalidImageError::new_err("image width exceeds u32::MAX"))?;
+    let height = u32::try_from(h)
+        .map_err(|_| InvalidImageError::new_err("image height exceeds u32::MAX"))?;
 
     if let Ok(slice) = arr.as_slice() {
         return cctag_core::color_buffer_to_gray(slice, width, height, c, order.is_bgr())
             .map_err(crate::map_core_error);
     }
 
-    // Repli pour vues non contiguës (ex. frame[::-1, :, :] ou ROI OpenCV).
+    // Fallback for non-contiguous views (e.g., frame[::-1, :, :] or OpenCV ROIs).
     let view = arr.as_array();
     let mut contiguous = Vec::with_capacity(h * w * c);
     for y in 0..h {
@@ -92,7 +92,7 @@ pub(crate) fn gray_from_array3(
         .map_err(crate::map_core_error)
 }
 
-/// Convertit une vue NumPy (2D gris ou 3D 1/3/4 canaux) en `GrayImage`.
+/// Converts a NumPy view (2D grayscale or 3D 1/3/4 channels) into a `GrayImage`.
 pub(crate) fn gray_from_pyany(obj: &Bound<'_, PyAny>, order: ColorOrder) -> PyResult<GrayImage> {
     if let Ok(a2) = obj.extract::<PyReadonlyArray2<'_, u8>>() {
         return gray_from_array2(a2);
@@ -101,6 +101,6 @@ pub(crate) fn gray_from_pyany(obj: &Bound<'_, PyAny>, order: ColorOrder) -> PyRe
         return gray_from_array3(a3, order);
     }
     Err(InvalidImageError::new_err(
-        "tableau NumPy uint8 attendu de forme (H, W) ou (H, W, 1|3|4)",
+        "expected a uint8 NumPy array with shape (H, W) or (H, W, 1|3|4)",
     ))
 }

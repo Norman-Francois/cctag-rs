@@ -1,4 +1,4 @@
-//! Détecteur réutilisable (`Detector`) avec libération du GIL sur tous les appels de calcul.
+//! Reusable detector (`Detector`) that releases the GIL for all compute-heavy calls.
 
 use std::path::PathBuf;
 
@@ -6,6 +6,7 @@ use cctag_core::{detect_batch_with_bank, detect_with_bank, MarkerBank, Params};
 use image::GrayImage;
 use numpy::{PyReadonlyArray2, PyReadonlyArray3};
 use pyo3::prelude::*;
+use pyo3::types::PyBytes;
 
 use crate::image_io::{gray_from_array2, gray_from_array3, gray_from_pyany, ColorOrder};
 use crate::marker::PyMarker;
@@ -21,9 +22,67 @@ pub struct PyDetector {
 
 fn load_gray_file(path: &std::path::Path) -> PyResult<GrayImage> {
     let img = image::open(path).map_err(|e| {
-        InvalidImageError::new_err(format!("impossible de charger '{}': {e}", path.display()))
+        InvalidImageError::new_err(format!("failed to load '{}': {e}", path.display()))
     })?;
     Ok(img.to_luma8())
+}
+
+fn load_gray_bytes(data: &[u8]) -> PyResult<GrayImage> {
+    let img = image::load_from_memory(data)
+        .map_err(|e| InvalidImageError::new_err(format!("failed to decode image bytes: {e}")))?;
+    Ok(img.to_luma8())
+}
+
+fn run_chunked_batch<T, F>(
+    items: Vec<T>,
+    params: &Params,
+    bank: &MarkerBank,
+    skip_errors: bool,
+    loader: F,
+) -> PyResult<Vec<Vec<cctag_core::DetectedMarker>>>
+where
+    F: Fn(&T) -> PyResult<GrayImage>,
+{
+    let chunk_size = if params.num_threads == Some(1) {
+        1
+    } else {
+        params.max_concurrent_images.max(1)
+    };
+    let mut out = Vec::with_capacity(items.len());
+    for chunk in items.chunks(chunk_size) {
+        let mut loaded: Vec<Option<GrayImage>> = Vec::with_capacity(chunk.len());
+        let mut valid_indices: Vec<usize> = Vec::with_capacity(chunk.len());
+        for (idx, item) in chunk.iter().enumerate() {
+            match loader(item) {
+                Ok(gray) => {
+                    valid_indices.push(idx);
+                    loaded.push(Some(gray));
+                }
+                Err(_) if skip_errors => {
+                    loaded.push(None);
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        let mut chunk_out: Vec<Vec<cctag_core::DetectedMarker>> =
+            (0..chunk.len()).map(|_| Vec::new()).collect();
+        if !valid_indices.is_empty() {
+            let refs: Vec<&GrayImage> = valid_indices
+                .iter()
+                .filter_map(|&idx| loaded[idx].as_ref())
+                .collect();
+            let raw = detect_batch_with_bank(&refs, params, bank).map_err(crate::map_core_error)?;
+            for (slot, result) in valid_indices.into_iter().zip(raw) {
+                match result {
+                    Ok(markers) => chunk_out[slot] = markers,
+                    Err(_) if skip_errors => chunk_out[slot] = Vec::new(),
+                    Err(e) => return Err(crate::map_core_error(e)),
+                }
+            }
+        }
+        out.extend(chunk_out);
+    }
+    Ok(out)
 }
 
 #[pymethods]
@@ -64,6 +123,17 @@ impl PyDetector {
         Ok(markers.into_iter().map(PyMarker::from).collect())
     }
 
+    fn detect_bytes(&self, py: Python<'_>, data: &Bound<'_, PyBytes>) -> PyResult<Vec<PyMarker>> {
+        let owned = data.as_bytes().to_vec();
+        let params = self.params.clone();
+        let bank = self.bank.clone();
+        let markers = py.allow_threads(move || {
+            let gray = load_gray_bytes(&owned)?;
+            detect_with_bank(&gray, &params, &bank).map_err(crate::map_core_error)
+        })?;
+        Ok(markers.into_iter().map(PyMarker::from).collect())
+    }
+
     fn detect_array2(
         &self,
         py: Python<'_>,
@@ -95,66 +165,101 @@ impl PyDetector {
         Ok(markers.into_iter().map(PyMarker::from).collect())
     }
 
+    #[pyo3(signature = (paths, *, skip_errors=false))]
     fn detect_batch_files(
         &self,
         py: Python<'_>,
         paths: Vec<PathBuf>,
+        skip_errors: bool,
     ) -> PyResult<Vec<Vec<PyMarker>>> {
         if paths.is_empty() {
             return Ok(Vec::new());
         }
         let params = self.params.clone();
         let bank = self.bank.clone();
-        let chunk_size = if params.num_threads == Some(1) {
-            1
-        } else {
-            params.max_concurrent_images.max(1)
-        };
-        let results =
-            py.allow_threads(move || -> PyResult<Vec<Vec<cctag_core::DetectedMarker>>> {
-                let mut out = Vec::with_capacity(paths.len());
-                for chunk in paths.chunks(chunk_size) {
-                    let mut grays = Vec::with_capacity(chunk.len());
-                    for path in chunk {
-                        grays.push(load_gray_file(path)?);
-                    }
-                    let refs: Vec<&GrayImage> = grays.iter().collect();
-                    let raw = detect_batch_with_bank(&refs, &params, &bank)
-                        .map_err(crate::map_core_error)?;
-                    for item in raw {
-                        out.push(item.map_err(crate::map_core_error)?);
-                    }
-                }
-                Ok(out)
-            })?;
+        let results = py.allow_threads(move || {
+            run_chunked_batch(paths, &params, &bank, skip_errors, |p| load_gray_file(p))
+        })?;
         Ok(results
             .into_iter()
             .map(|v| v.into_iter().map(PyMarker::from).collect())
             .collect())
     }
 
-    #[pyo3(signature = (images, color_order="rgb"))]
+    #[pyo3(signature = (buffers, *, skip_errors=false))]
+    fn detect_batch_bytes(
+        &self,
+        py: Python<'_>,
+        buffers: Vec<Bound<'_, PyBytes>>,
+        skip_errors: bool,
+    ) -> PyResult<Vec<Vec<PyMarker>>> {
+        if buffers.is_empty() {
+            return Ok(Vec::new());
+        }
+        let raw_buffers: Vec<Vec<u8>> =
+            buffers.into_iter().map(|b| b.as_bytes().to_vec()).collect();
+        let params = self.params.clone();
+        let bank = self.bank.clone();
+        let results = py.allow_threads(move || {
+            run_chunked_batch(raw_buffers, &params, &bank, skip_errors, |buf| {
+                load_gray_bytes(buf)
+            })
+        })?;
+        Ok(results
+            .into_iter()
+            .map(|v| v.into_iter().map(PyMarker::from).collect())
+            .collect())
+    }
+
+    #[pyo3(signature = (images, color_order="rgb", *, skip_errors=false))]
     fn detect_batch_arrays(
         &self,
         py: Python<'_>,
         images: Vec<Bound<'_, PyAny>>,
         color_order: &str,
+        skip_errors: bool,
     ) -> PyResult<Vec<Vec<PyMarker>>> {
+        if images.is_empty() {
+            return Ok(Vec::new());
+        }
         let order = ColorOrder::parse(color_order)?;
-        let mut grays = Vec::with_capacity(images.len());
-        for obj in &images {
-            grays.push(gray_from_pyany(obj, order)?);
+        let mut loaded: Vec<Option<GrayImage>> = Vec::with_capacity(images.len());
+        let mut valid_indices: Vec<usize> = Vec::with_capacity(images.len());
+        for (idx, obj) in images.iter().enumerate() {
+            match gray_from_pyany(obj, order) {
+                Ok(gray) => {
+                    valid_indices.push(idx);
+                    loaded.push(Some(gray));
+                }
+                Err(_) if skip_errors => {
+                    loaded.push(None);
+                }
+                Err(e) => return Err(e),
+            }
         }
         let params = self.params.clone();
         let bank = self.bank.clone();
+        let n_images = images.len();
         let results =
             py.allow_threads(move || -> PyResult<Vec<Vec<cctag_core::DetectedMarker>>> {
-                let refs: Vec<&GrayImage> = grays.iter().collect();
-                let raw =
-                    detect_batch_with_bank(&refs, &params, &bank).map_err(crate::map_core_error)?;
-                raw.into_iter()
-                    .map(|r| r.map_err(crate::map_core_error))
-                    .collect()
+                let mut out: Vec<Vec<cctag_core::DetectedMarker>> =
+                    (0..n_images).map(|_| Vec::new()).collect();
+                if !valid_indices.is_empty() {
+                    let refs: Vec<&GrayImage> = valid_indices
+                        .iter()
+                        .filter_map(|&idx| loaded[idx].as_ref())
+                        .collect();
+                    let raw = detect_batch_with_bank(&refs, &params, &bank)
+                        .map_err(crate::map_core_error)?;
+                    for (slot, result) in valid_indices.into_iter().zip(raw) {
+                        match result {
+                            Ok(markers) => out[slot] = markers,
+                            Err(_) if skip_errors => out[slot] = Vec::new(),
+                            Err(e) => return Err(crate::map_core_error(e)),
+                        }
+                    }
+                }
+                Ok(out)
             })?;
         Ok(results
             .into_iter()

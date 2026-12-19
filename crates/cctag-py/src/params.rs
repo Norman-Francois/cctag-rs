@@ -1,4 +1,4 @@
-//! Exposition PyO3 de `Params` (33 paramètres + presets) et `MarkerBank`.
+//! PyO3 exposure of `Params` (33 parameters + presets) and `MarkerBank`.
 
 use std::fs::File;
 use std::path::PathBuf;
@@ -6,6 +6,8 @@ use std::path::PathBuf;
 use cctag_core::{MarkerBank, Params};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
+
+use crate::InvalidParamsError;
 
 #[pyclass(name = "Params", module = "cctag._cctag")]
 #[derive(Clone, Debug, PartialEq)]
@@ -240,7 +242,7 @@ impl PyParams {
         Ok(Self { inner: p })
     }
 
-    // --- Méthodes ---
+    // --- Methods ---
 
     fn validate(&self) -> PyResult<()> {
         self.inner.validate().map_err(crate::map_core_error)
@@ -321,6 +323,35 @@ impl PyParams {
         Ok(d)
     }
 
+    /// Serializes this configuration to a JSON string (compatible with `cctag-cli`).
+    #[pyo3(signature = (*, indent=2))]
+    fn to_json(&self, py: Python<'_>, indent: Option<usize>) -> PyResult<String> {
+        let dict = self.to_dict(py)?;
+        let json = py.import("json")?;
+        let kwargs = PyDict::new(py);
+        kwargs.set_item("indent", indent)?;
+        json.call_method("dumps", (dict,), Some(&kwargs))?.extract()
+    }
+
+    /// Deserializes a `Params` instance from a JSON object string and validates it.
+    #[classmethod]
+    fn from_json<'py>(
+        cls: &Bound<'py, pyo3::types::PyType>,
+        json_str: &str,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let py = cls.py();
+        let json = py.import("json")?;
+        let loaded = json
+            .call_method1("loads", (json_str,))
+            .map_err(|e| InvalidParamsError::new_err(format!("invalid params JSON: {e}")))?;
+        let kwargs = loaded.downcast::<PyDict>().map_err(|_| {
+            InvalidParamsError::new_err(
+                "params JSON must be an object mapping field names to values",
+            )
+        })?;
+        cls.call((), Some(kwargs))
+    }
+
     fn __eq__(&self, other: &Self) -> bool {
         self.inner == other.inner
     }
@@ -335,7 +366,7 @@ impl PyParams {
         )
     }
 
-    // --- Getters & Setters des 33 champs ---
+    // --- Getters & Setters for the 33 fields ---
 
     #[getter]
     fn canny_thr_low(&self) -> f32 {

@@ -1,4 +1,4 @@
-//! Classes Python `Status`, `Ellipse` et `Marker`.
+//! Python classes `Status`, `Ellipse`, and `Marker`.
 
 use cctag_core::{DetectedMarker, DetectionStatus, Ellipse, Point2};
 use numpy::{PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray2, PyUntypedArrayMethods};
@@ -23,6 +23,9 @@ impl From<DetectionStatus> for PyStatus {
             DetectionStatus::Unidentified => Self::Unidentified,
             DetectionStatus::NoSelectedCuts => Self::NoSelectedCuts,
             DetectionStatus::Rejected => Self::Rejected,
+            // Conservative fallback for future non-exhaustive DetectionStatus variants so
+            // unknown statuses are never mistaken for Reliable detections.
+            _ => Self::Rejected,
         }
     }
 }
@@ -113,7 +116,7 @@ impl PyEllipse {
         (min.x, min.y, max.x, max.y)
     }
 
-    /// Échantillonne `n` points `(N, 2)` float32 uniformément en paramètre angulaire.
+    /// Samples `n` float32 points of shape `(N, 2)` uniformly in angular parameter.
     #[pyo3(signature = (n=64))]
     fn sample_points<'py>(&self, py: Python<'py>, n: usize) -> PyResult<Bound<'py, PyArray2<f32>>> {
         let pts = self.inner.sample_points(n);
@@ -125,12 +128,12 @@ impl PyEllipse {
         PyArray1::from_vec(py, flat).reshape([pts.len(), 2])
     }
 
-    /// Vrai si `(x, y)` est à l'intérieur ou sur le contour de l'ellipse.
+    /// Returns `True` if `(x, y)` lies inside or on the ellipse boundary.
     fn contains(&self, x: f32, y: f32) -> bool {
         self.inner.contains(Point2::new(x, y))
     }
 
-    /// Matrice conique symétrique `(3, 3)` float32 telle que `x^T C x = 0` sur le contour.
+    /// Symmetric float32 conic matrix of shape `(3, 3)` such that `x^T C x = 0` on the contour.
     fn conic<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f32>>> {
         let c = self.inner.conic();
         let flat = vec![
@@ -190,7 +193,7 @@ where
     let shape = points.shape();
     if shape[1] != 2 {
         return Err(InvalidImageError::new_err(format!(
-            "forme (N, 2) attendue, reçu ({}, {})",
+            "expected shape (N, 2), got ({}, {})",
             shape[0], shape[1]
         )));
     }
@@ -261,7 +264,7 @@ impl PyMarker {
             .map(|e| PyEllipse { inner: e })
     }
 
-    /// Homographie image → plan du marqueur, shape `(3, 3)` float32 (C-contiguë).
+    /// Image-to-marker-plane homography, C-contiguous float32 array of shape `(3, 3)`.
     #[getter]
     fn homography<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f32>>> {
         PyArray1::from_slice(py, &self.inner.homography).reshape([3, 3])
@@ -299,7 +302,7 @@ impl PyMarker {
             .map(|(min, max)| (min.x, min.y, max.x, max.y))
     }
 
-    /// Coins du carré circonscrit `[-1, 1]²` projetés dans l'image, shape `(4, 2)` float32.
+    /// Corners of the circumscribed square `[-1, 1]^2` projected into the image, shape `(4, 2)` float32.
     fn quad_corners<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyArray2<f32>>>> {
         let Some(corners) = self.inner.quad_corners() else {
             return Ok(None);
@@ -317,14 +320,14 @@ impl PyMarker {
         Ok(Some(PyArray1::from_vec(py, flat).reshape([4, 2])?))
     }
 
-    /// Projette un point image `(x, y)` dans le plan normalisé du marqueur.
+    /// Projects an image point `(x, y)` into the normalized marker plane.
     fn image_to_plane(&self, x: f32, y: f32) -> Option<(f32, f32)> {
         self.inner
             .image_to_plane(Point2::new(x, y))
             .map(|p| (p.x, p.y))
     }
 
-    /// Projette un lot de points `(N, 2)` float32 de l'image vers le plan du marqueur.
+    /// Projects a batch of float32 points `(N, 2)` from the image to the marker plane.
     fn image_to_plane_many<'py>(
         &self,
         py: Python<'py>,
@@ -333,14 +336,14 @@ impl PyMarker {
         map_points_2d(py, points, |p| self.inner.image_to_plane(p))
     }
 
-    /// Projette un point du plan du marqueur `(x, y)` vers les coordonnées image.
+    /// Projects a point `(x, y)` from the marker plane back to image coordinates.
     fn plane_to_image(&self, x: f32, y: f32) -> Option<(f32, f32)> {
         self.inner
             .plane_to_image(Point2::new(x, y))
             .map(|p| (p.x, p.y))
     }
 
-    /// Projette un lot de points `(N, 2)` float32 du plan du marqueur vers l'image.
+    /// Projects a batch of float32 points `(N, 2)` from the marker plane back to the image.
     fn plane_to_image_many<'py>(
         &self,
         py: Python<'py>,

@@ -1,4 +1,4 @@
-//! Bindings Python (`_cctag`) pour `cctag-core` via PyO3 et `rust-numpy`.
+//! Python bindings (`_cctag`) for `cctag-core` via PyO3 and `rust-numpy`.
 
 mod detector;
 mod extras;
@@ -13,25 +13,25 @@ pyo3::create_exception!(
     _cctag,
     CctagError,
     PyException,
-    "Exception de base levée par cctag."
+    "Base exception raised by cctag."
 );
 pyo3::create_exception!(
     _cctag,
     InvalidParamsError,
     CctagError,
-    "Paramètres de détection invalides."
+    "Invalid detection parameters."
 );
 pyo3::create_exception!(
     _cctag,
     InvalidImageError,
     CctagError,
-    "Image vide, corrompue ou format/dtype non supporté."
+    "Empty, corrupted, or unsupported image format/dtype."
 );
 pyo3::create_exception!(
     _cctag,
     BankError,
     CctagError,
-    "Erreur de chargement ou d'identification dans la banque de marqueurs."
+    "Error loading or identifying a signature in the marker bank."
 );
 
 pub(crate) fn map_core_error(err: cctag_core::CctagError) -> PyErr {
@@ -44,6 +44,8 @@ pub(crate) fn map_core_error(err: cctag_core::CctagError) -> PyErr {
         cctag_core::CctagError::EllipseFitting(_) | cctag_core::CctagError::Identification(_) => {
             CctagError::new_err(msg)
         }
+        // Fallback for future non-exhaustive CctagError variants.
+        _ => CctagError::new_err(msg),
     }
 }
 
@@ -66,6 +68,7 @@ fn _cctag(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
 
     m.add_function(wrap_pyfunction!(extras::draw_overlay_array, m)?)?;
     m.add_function(wrap_pyfunction!(extras::draw_overlay_file, m)?)?;
+    m.add_function(wrap_pyfunction!(extras::draw_overlay_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(extras::generate, m)?)?;
     m.add_function(wrap_pyfunction!(extras::generate_svg, m)?)?;
     Ok(())

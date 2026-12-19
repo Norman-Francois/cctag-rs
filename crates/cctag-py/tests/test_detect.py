@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 from pathlib import Path
 
 import cctag
@@ -10,7 +11,7 @@ FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "golden"
 
 
 class _FakePILImage:
-    """Objet minimal imitant une PIL.Image sans nécessiter Pillow en test."""
+    """Minimal PIL.Image duck-type used to test without requiring Pillow."""
 
     def __init__(self, arr: np.ndarray, mode: str) -> None:
         self._arr = arr
@@ -29,7 +30,7 @@ class _FakePILImage:
 
 
 def _make_tinted_rgb(gray: np.ndarray) -> np.ndarray:
-    """Construit une image couleur asymétrique (R != G != B) pour tester RGB vs BGR."""
+    """Build an asymmetric color image (R != G != B) to distinguish RGB from BGR."""
     r = gray
     g = (gray.astype(np.float32) * 0.90).astype(np.uint8)
     b = (gray.astype(np.float32) * 0.55).astype(np.uint8)
@@ -85,11 +86,11 @@ def test_detect_non_contiguous_and_channel_last_1() -> None:
     gray = cctag.generate(marker_id=7, crowns=3, size=256)
     rgb = _make_tinted_rgb(gray)
 
-    # Vue non contiguë BGR obtenue par inversion des canaux sans .copy()
+    # Non-contiguous BGR view created by reversing channels without .copy().
     bgr_view = rgb[:, :, ::-1]
     assert not bgr_view.flags.c_contiguous
 
-    # ROI décalée non contiguë sur un grand canvas
+    # Shifted non-contiguous ROI inside a larger canvas.
     canvas = np.full((320, 320, 3), 255, dtype=np.uint8)
     canvas[30:286, 40:296] = bgr_view
     roi = canvas[30:286, 40:296]
@@ -99,7 +100,7 @@ def test_detect_non_contiguous_and_channel_last_1() -> None:
     assert len(res_roi) == 1
     assert res_roi[0].id == 7
 
-    # Forme (H, W, 1)
+    # Channel-last grayscale shape (H, W, 1).
     gray_3d = gray[:, :, None]
     res_1ch = cctag.detect(gray_3d, reliable_only=True)
     assert len(res_1ch) == 1
@@ -128,4 +129,22 @@ def test_detect_invalid_inputs_raise_clean_errors() -> None:
         cctag.detect(np.zeros((64, 64, 3), dtype=np.uint8), color_order="hsv")  # type: ignore[arg-type]
 
     with pytest.raises(cctag.InvalidImageError):
-        cctag.detect(Path("/chemin/inexistant/image_absente.png"))
+        cctag.detect(Path("/nonexistent/path/missing_image.png"))
+
+    with pytest.raises(cctag.InvalidImageError):
+        cctag.detect(b"not a valid image payload")
+
+
+def test_detect_bytes_bytearray_and_bytesio() -> None:
+    raw = (FIXTURES / "01.png").read_bytes()
+    expected = [0, 15, 16, 19, 20]
+
+    for source in (raw, bytearray(raw), io.BytesIO(raw)):
+        res = cctag.detect(source, reliable_only=True)
+        assert sorted(m.id for m in res if m.id is not None) == expected
+
+    # Verify BytesIO works even when the cursor is at EOF (getvalue() semantics).
+    stream = io.BytesIO(raw)
+    stream.seek(0, io.SEEK_END)
+    res_eof = cctag.detect(stream, reliable_only=True)
+    assert sorted(m.id for m in res_eof if m.id is not None) == expected

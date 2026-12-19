@@ -76,3 +76,34 @@ def test_params_validation_errors() -> None:
     p.n_crowns = 2
     with pytest.raises(cctag.InvalidParamsError):
         p.validate()
+
+
+def test_params_json_roundtrip_and_errors() -> None:
+    p = cctag.Params(
+        n_crowns=4,
+        canny_thr_low=0.012,
+        canny_thr_high=0.04,
+        num_threads=2,
+        max_concurrent_images=3,
+        seed=7,
+    )
+    payload = p.to_json()
+    restored = cctag.Params.from_json(payload)
+    assert restored == p
+
+    compact = p.to_json(indent=None)
+    assert "\n" not in compact
+    assert cctag.Params.from_json(compact) == p
+
+    partial = cctag.Params.from_json('{"n_crowns": 4, "num_threads": null}')
+    assert partial.n_crowns == 4
+    assert partial.num_threads is None
+
+    with pytest.raises(cctag.InvalidParamsError):
+        cctag.Params.from_json("{not valid json")
+
+    with pytest.raises(cctag.InvalidParamsError):
+        cctag.Params.from_json("[1, 2, 3]")
+
+    with pytest.raises(cctag.InvalidParamsError):
+        cctag.Params.from_json('{"n_crowns": 9}')
