@@ -40,8 +40,6 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::{self, BufRead, BufReader, IsTerminal, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
 use std::time::Instant;
 
 use cctag_core::overlay::{render_overlay, OverlayStyle};
@@ -52,7 +50,9 @@ use cctag_core::{
 };
 use clap::{error::ErrorKind, CommandFactory, Parser, Subcommand, ValueEnum};
 use image::DynamicImage;
+use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
 use rayon::prelude::*;
+use walkdir::WalkDir;
 
 use completions::{generate_completion_script, CompletionShell};
 use export::{
@@ -174,7 +174,7 @@ enum Command {
     Generate(GenerateArgs),
     /// Print or save an editable starter `params.json` configuration.
     InitConfig(InitConfigArgs),
-    /// Generate shell completion scripts without external dependencies.
+    /// Generate shell completion scripts via `clap_complete`.
     Completions(CompletionsArgs),
 }
 
@@ -405,19 +405,24 @@ fn is_supported_image(path: &Path) -> bool {
 }
 
 fn collect_dir_images(dir: &Path, recursive: bool, out: &mut Vec<PathBuf>) -> io::Result<()> {
-    let mut entries: Vec<PathBuf> = fs::read_dir(dir)?
-        .filter_map(|e| e.ok().map(|entry| entry.path()))
-        .collect();
-    entries.sort();
-    for entry in entries {
-        if entry.is_dir() {
-            if recursive {
-                collect_dir_images(&entry, true, out)?;
+    let mut walker = WalkDir::new(dir).follow_links(false).sort_by_file_name();
+    if !recursive {
+        walker = walker.max_depth(1);
+    }
+    let mut found = Vec::new();
+    for entry_res in walker {
+        match entry_res {
+            Ok(entry) => {
+                if entry.file_type().is_file() && is_supported_image(entry.path()) {
+                    found.push(entry.into_path());
+                }
             }
-        } else if entry.is_file() && is_supported_image(&entry) {
-            out.push(entry);
+            Err(err) if err.depth() == 0 => return Err(io::Error::from(err)),
+            Err(_) => continue,
         }
     }
+    found.sort();
+    out.extend(found);
     Ok(())
 }
 
@@ -684,21 +689,29 @@ fn run_detect(args: &DetectArgs) -> Result<(), Box<dyn std::error::Error>> {
     let detector = Detector::with_bank(pool_params, bank)?;
 
     let show_progress = io::stderr().is_terminal() && !args.quiet && !args.stats;
-    let total_files = jobs_indexed.len();
-    let completed = AtomicUsize::new(0);
-    let progress_lock = Mutex::new(());
+    let progress = ProgressBar::with_draw_target(
+        Some(jobs_indexed.len() as u64),
+        if show_progress {
+            ProgressDrawTarget::stderr()
+        } else {
+            ProgressDrawTarget::hidden()
+        },
+    );
+    if show_progress {
+        if let Ok(style) = ProgressStyle::with_template(
+            "[{elapsed_precise}] [{bar:40.cyan/blue}] {pos}/{len} ({per_sec}, {eta}) {msg}",
+        ) {
+            progress.set_style(style.progress_chars("#>-"));
+        }
+    }
     let need_overlay_buf = args.overlay.is_some() || args.debug_dir.is_some();
 
     let report_progress = |path: &Path| {
         if show_progress {
-            let done = completed.fetch_add(1, Ordering::Relaxed) + 1;
             let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("image");
-            if let Ok(_guard) = progress_lock.lock() {
-                let mut err = io::stderr().lock();
-                let _ = write!(err, "\r[{done}/{total_files}] {name}            ");
-                let _ = err.flush();
-            }
+            progress.set_message(name.to_string());
         }
+        progress.inc(1);
     };
 
     let t_total = Instant::now();
@@ -819,11 +832,7 @@ fn run_detect(args: &DetectArgs) -> Result<(), Box<dyn std::error::Error>> {
         }
         out
     });
-    if show_progress {
-        let mut err = io::stderr().lock();
-        let _ = writeln!(err);
-        let _ = err.flush();
-    }
+    progress.finish_and_clear();
     let total_ms = t_total.elapsed().as_secs_f64() * 1000.0;
 
     if let Some(debug_dir) = &args.debug_dir {
@@ -907,10 +916,61 @@ mod tests {
     }
 
     #[test]
-    fn csv_escape_handles_special_chars() {
-        assert_eq!(export::csv_escape("simple.png"), "simple.png");
-        assert_eq!(export::csv_escape("a,b.png"), "\"a,b.png\"");
-        assert_eq!(export::csv_escape("a\"b.png"), "\"a\"\"b.png\"");
+    fn csv_and_metashape_escape_commas_quotes_and_newlines() {
+        let img = cctag_core::render_marker_gray(2, 3, 256, 0.15).expect("render marker");
+        let bank = MarkerBank::new(3).expect("bank");
+        let params = Params::default();
+        let markers = detect_with_bank(&img, &params, &bank).expect("detect");
+        assert_eq!(markers.len(), 1);
+
+        let tricky_names = [
+            "simple.png",
+            "dir/a,b.png",
+            "dir/a\"b.png",
+            "dir/a, \"b\"\nc.png",
+        ];
+
+        for fmt in [OutputFormat::Csv, OutputFormat::Metashape] {
+            for label in tricky_names {
+                let mut buf = Vec::new();
+                write_single_output(&mut buf, fmt, label, &markers).expect("write csv");
+                let mut rdr = csv::ReaderBuilder::new().from_reader(buf.as_slice());
+                let expected_header = match fmt {
+                    OutputFormat::Csv => {
+                        vec![
+                            "image",
+                            "id",
+                            "status",
+                            "x",
+                            "y",
+                            "a_outer",
+                            "b_outer",
+                            "angle_rad",
+                            "quality",
+                            "pyramid_level",
+                        ]
+                    }
+                    OutputFormat::Metashape => {
+                        vec!["image", "marker_id", "x_px", "y_px", "status", "quality"]
+                    }
+                    _ => unreachable!(),
+                };
+                let headers: Vec<&str> = rdr.headers().expect("headers").iter().collect();
+                assert_eq!(headers, expected_header);
+                let rows: Vec<csv::StringRecord> =
+                    rdr.records().map(|r| r.expect("valid csv row")).collect();
+                assert_eq!(rows.len(), 1);
+                assert_eq!(&rows[0][0], label);
+                assert_eq!(&rows[0][1], "2");
+                if fmt == OutputFormat::Csv {
+                    assert_eq!(&rows[0][2], "Reliable");
+                    assert_eq!(rows[0].len(), 10);
+                } else {
+                    assert_eq!(&rows[0][4], "Reliable");
+                    assert_eq!(rows[0].len(), 6);
+                }
+            }
+        }
     }
 
     #[test]
@@ -1016,7 +1076,6 @@ mod tests {
                 "generate",
                 "init-config",
                 "completions",
-                "low-contrast",
                 "metashape",
                 "meshroom",
                 "colmap",
@@ -1025,8 +1084,8 @@ mod tests {
                 "--debug-dir",
                 "--quiet",
                 "--paper",
+                "--preset",
                 "pdf",
-                "powershell",
             ] {
                 let needle = if shell == CompletionShell::Fish {
                     token.trim_start_matches('-')
@@ -1036,6 +1095,20 @@ mod tests {
                 assert!(
                     script.contains(needle),
                     "shell {shell:?} completion missing token `{needle}`"
+                );
+            }
+            // `clap_complete`'s PowerShell generator omits enum value completions,
+            // and both Fish and PowerShell omit positional enum values.
+            if shell != CompletionShell::Powershell {
+                assert!(
+                    script.contains("low-contrast"),
+                    "shell {shell:?} completion missing enum value `low-contrast`"
+                );
+            }
+            if matches!(shell, CompletionShell::Bash | CompletionShell::Zsh) {
+                assert!(
+                    script.contains("powershell"),
+                    "shell {shell:?} completion missing positional value `powershell`"
                 );
             }
         }

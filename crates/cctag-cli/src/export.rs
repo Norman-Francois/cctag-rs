@@ -115,55 +115,69 @@ pub fn status_name(status: DetectionStatus) -> &'static str {
     }
 }
 
-pub fn csv_escape(s: &str) -> String {
-    if s.contains(',') || s.contains('"') || s.contains('\n') {
-        format!("\"{}\"", s.replace('"', "\"\""))
-    } else {
-        s.to_string()
-    }
+const CSV_HEADER: &[&str] = &[
+    "image",
+    "id",
+    "status",
+    "x",
+    "y",
+    "a_outer",
+    "b_outer",
+    "angle_rad",
+    "quality",
+    "pyramid_level",
+];
+
+const METASHAPE_HEADER: &[&str] = &["image", "marker_id", "x_px", "y_px", "status", "quality"];
+
+fn new_csv_writer<W: Write>(out: W) -> csv::Writer<W> {
+    csv::WriterBuilder::new()
+        .has_headers(false)
+        .from_writer(out)
 }
 
-fn write_csv_rows(
-    out: &mut impl Write,
+fn write_csv_rows<W: Write>(
+    wtr: &mut csv::Writer<W>,
     image_label: &str,
     markers: &[DetectedMarker],
-) -> std::io::Result<()> {
-    let escaped = csv_escape(image_label);
+) -> csv::Result<()> {
     for m in markers {
         let id_str = m.id.map_or_else(String::new, |v| v.to_string());
         let (a, b, angle) = m
             .outer_ellipse()
             .map(|e| (e.a, e.b, e.angle))
             .unwrap_or((0.0, 0.0, 0.0));
-        writeln!(
-            out,
-            "{escaped},{id_str},{},{:.6},{:.6},{a:.6},{b:.6},{angle:.6},{:.6},{}",
+        wtr.write_record([
+            image_label,
+            id_str.as_str(),
             status_name(m.status),
-            m.center.x,
-            m.center.y,
-            m.quality,
-            m.pyramid_level
-        )?;
+            &format!("{:.6}", m.center.x),
+            &format!("{:.6}", m.center.y),
+            &format!("{a:.6}"),
+            &format!("{b:.6}"),
+            &format!("{angle:.6}"),
+            &format!("{:.6}", m.quality),
+            &m.pyramid_level.to_string(),
+        ])?;
     }
     Ok(())
 }
 
-fn write_metashape_rows(
-    out: &mut impl Write,
+fn write_metashape_rows<W: Write>(
+    wtr: &mut csv::Writer<W>,
     image_label: &str,
     markers: &[DetectedMarker],
-) -> std::io::Result<()> {
-    let escaped = csv_escape(image_label);
+) -> csv::Result<()> {
     for m in markers {
         let id_str = m.id.map_or_else(String::new, |v| v.to_string());
-        writeln!(
-            out,
-            "{escaped},{id_str},{:.6},{:.6},{},{:.6}",
-            m.center.x,
-            m.center.y,
+        wtr.write_record([
+            image_label,
+            id_str.as_str(),
+            &format!("{:.6}", m.center.x),
+            &format!("{:.6}", m.center.y),
             status_name(m.status),
-            m.quality
-        )?;
+            &format!("{:.6}", m.quality),
+        ])?;
     }
     Ok(())
 }
@@ -243,15 +257,16 @@ pub fn write_single_output(
             writeln!(out, "{}", serde_json::to_string_pretty(markers)?)?;
         }
         OutputFormat::Csv => {
-            writeln!(
-                out,
-                "image,id,status,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level"
-            )?;
-            write_csv_rows(out, image_label, markers)?;
+            let mut wtr = new_csv_writer(out);
+            wtr.write_record(CSV_HEADER)?;
+            write_csv_rows(&mut wtr, image_label, markers)?;
+            wtr.flush()?;
         }
         OutputFormat::Metashape => {
-            writeln!(out, "image,marker_id,x_px,y_px,status,quality")?;
-            write_metashape_rows(out, image_label, markers)?;
+            let mut wtr = new_csv_writer(out);
+            wtr.write_record(METASHAPE_HEADER)?;
+            write_metashape_rows(&mut wtr, image_label, markers)?;
+            wtr.flush()?;
         }
         OutputFormat::Meshroom => {
             let export = MeshroomExport {
@@ -308,27 +323,28 @@ pub fn write_batch_output(
             writeln!(out, "{}", serde_json::to_string_pretty(results)?)?;
         }
         OutputFormat::Csv => {
-            writeln!(
-                out,
-                "image,id,status,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level"
-            )?;
+            let mut wtr = new_csv_writer(out);
+            wtr.write_record(CSV_HEADER)?;
             for item in results {
                 if let Some(ms) = &item.markers {
-                    write_csv_rows(out, &item.path, ms)?;
+                    write_csv_rows(&mut wtr, &item.path, ms)?;
                 } else if let (Some(err), false) = (&item.error, quiet) {
                     eprintln!("{}: ERROR {err}", item.path);
                 }
             }
+            wtr.flush()?;
         }
         OutputFormat::Metashape => {
-            writeln!(out, "image,marker_id,x_px,y_px,status,quality")?;
+            let mut wtr = new_csv_writer(out);
+            wtr.write_record(METASHAPE_HEADER)?;
             for item in results {
                 if let Some(ms) = &item.markers {
-                    write_metashape_rows(out, &item.path, ms)?;
+                    write_metashape_rows(&mut wtr, &item.path, ms)?;
                 } else if let (Some(err), false) = (&item.error, quiet) {
                     eprintln!("{}: ERROR {err}", item.path);
                 }
             }
+            wtr.flush()?;
         }
         OutputFormat::Meshroom => {
             let export = MeshroomExport {

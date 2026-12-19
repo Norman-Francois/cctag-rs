@@ -452,3 +452,169 @@ fn generate_pdf_sheet_creates_valid_multipage_a4_pdf() {
     assert!(text.contains("CCTag3 #0"));
     assert!(text.contains("CCTag3 #8"));
 }
+
+#[test]
+fn csv_and_metashape_handle_filenames_with_commas_and_quotes() {
+    let tmp = TempDir::new("csv_special");
+    let comma_img = tmp.path().join("cam,0.png");
+    let quote_img = tmp.path().join("cam\"1.png");
+    save_marker_8bit(&comma_img, 0, 3, 256);
+    save_marker_8bit(&quote_img, 1, 3, 256);
+
+    for (fmt, expected_header, expected_cols) in [
+        (
+            "csv",
+            vec![
+                "image",
+                "id",
+                "status",
+                "x",
+                "y",
+                "a_outer",
+                "b_outer",
+                "angle_rad",
+                "quality",
+                "pyramid_level",
+            ],
+            10,
+        ),
+        (
+            "metashape",
+            vec!["image", "marker_id", "x_px", "y_px", "status", "quality"],
+            6,
+        ),
+    ] {
+        let out = cctag_cmd()
+            .args([
+                "detect",
+                "-i",
+                comma_img.to_str().unwrap(),
+                quote_img.to_str().unwrap(),
+                "--format",
+                fmt,
+            ])
+            .output()
+            .expect("run csv/metashape batch");
+        assert!(
+            out.status.success(),
+            "fmt={fmt} stderr: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        // Piped stderr must remain clean (progress bar hidden when non-TTY).
+        assert!(
+            out.stderr.is_empty(),
+            "fmt={fmt} expected empty stderr when piped, got: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+
+        let raw = String::from_utf8(out.stdout).expect("utf8 csv output");
+        assert!(
+            raw.contains("cam\"\"1.png"),
+            "fmt={fmt} expected RFC 4180 doubled quotes in raw output:\n{raw}"
+        );
+        let mut rdr = csv::ReaderBuilder::new().from_reader(raw.as_bytes());
+        let headers: Vec<&str> = rdr.headers().expect("header row").iter().collect();
+        assert_eq!(headers, expected_header);
+
+        let rows: Vec<csv::StringRecord> = rdr
+            .records()
+            .map(|r| r.expect("valid csv record"))
+            .collect();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].len(), expected_cols);
+        assert_eq!(rows[1].len(), expected_cols);
+        // Sorted order: `"` (0x22) < `,` (0x2c)
+        assert_eq!(&rows[0][0], quote_img.to_str().unwrap());
+        assert_eq!(&rows[0][1], "1");
+        assert_eq!(&rows[1][0], comma_img.to_str().unwrap());
+        assert_eq!(&rows[1][1], "0");
+
+        // Verify `{:.6}` formatting on coordinate columns.
+        let (x_idx, y_idx) = if fmt == "csv" { (3, 4) } else { (2, 3) };
+        for row in &rows {
+            for col_idx in [x_idx, y_idx] {
+                let (_, frac) = row[col_idx]
+                    .split_once('.')
+                    .expect("float with decimal point");
+                assert_eq!(
+                    frac.len(),
+                    6,
+                    "fmt={fmt} expected 6 decimals in {}",
+                    &row[col_idx]
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn directory_traversal_respects_recursive_flag_and_sorts_deterministically() {
+    let tmp = TempDir::new("walkdir");
+    let sub = tmp.path().join("sub");
+    let deep = sub.join("deep");
+    fs::create_dir_all(&deep).expect("create nested dirs");
+
+    let img_root = tmp.path().join("a.png");
+    let img_sub = sub.join("b.png");
+    let img_deep = deep.join("c.png");
+    save_marker_8bit(&img_root, 0, 3, 256);
+    save_marker_8bit(&img_sub, 1, 3, 256);
+    save_marker_8bit(&img_deep, 2, 3, 256);
+    fs::write(tmp.path().join("ignore.txt"), b"not an image").expect("write txt");
+
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(tmp.path(), sub.join("loop_to_root")).expect("create symlink loop");
+
+    // Non-recursive: only top-level image.
+    let non_rec = cctag_cmd()
+        .args([
+            "detect",
+            "-i",
+            tmp.path().to_str().unwrap(),
+            "--format",
+            "json",
+        ])
+        .output()
+        .expect("run non-recursive detect");
+    assert!(
+        non_rec.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&non_rec.stderr)
+    );
+    assert!(non_rec.stderr.is_empty());
+    let non_rec_arr: Vec<Value> = serde_json::from_slice(&non_rec.stdout).expect("valid JSON");
+    assert_eq!(non_rec_arr.len(), 1);
+    assert_eq!(non_rec_arr[0]["path"], img_root.to_str().unwrap());
+    assert_eq!(non_rec_arr[0]["markers"][0]["id"], 0);
+
+    // Recursive: finds all nested images in sorted order without looping on symlinks.
+    let rec = cctag_cmd()
+        .args([
+            "detect",
+            "-i",
+            tmp.path().to_str().unwrap(),
+            "--recursive",
+            "--format",
+            "json",
+        ])
+        .output()
+        .expect("run recursive detect");
+    assert!(
+        rec.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&rec.stderr)
+    );
+    assert!(rec.stderr.is_empty());
+    let rec_arr: Vec<Value> = serde_json::from_slice(&rec.stdout).expect("valid JSON");
+    let paths: Vec<&str> = rec_arr
+        .iter()
+        .map(|entry| entry["path"].as_str().unwrap())
+        .collect();
+    let mut expected = vec![
+        img_root.to_str().unwrap(),
+        img_sub.to_str().unwrap(),
+        img_deep.to_str().unwrap(),
+    ];
+    expected.sort();
+    assert_eq!(paths, expected);
+}
