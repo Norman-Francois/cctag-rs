@@ -47,6 +47,12 @@
 //!
 //! - **`parallel`** *(activée par défaut)* : parallélisme CPU intra-image et batch via `rayon`.
 //!   Désactivez-la avec `default-features = false` pour compiler sans `rayon`.
+//! - **`serde`** *(activée par défaut)* : dérives `Serialize` / `Deserialize` sur les types publics.
+//! - **`image-io`** *(activée par défaut)* : active les codecs PNG/JPEG/TIFF/BMP et `detect_file`.
+//! - **`overlay`** : helpers de rendu graphique sur images/tampons bruts.
+//! - **`internals`** : expose les modules internes `imaging`, `detection` et `identify`.
+
+#![forbid(unsafe_code)]
 
 pub mod bank;
 pub mod error;
@@ -60,14 +66,29 @@ mod parallel;
 pub mod params;
 
 /// Couche image (le nom `imaging` évite un conflit avec la crate `image`).
+#[cfg(feature = "internals")]
 #[path = "image/mod.rs"]
 pub mod imaging;
+#[cfg(not(feature = "internals"))]
+#[allow(unused_imports, dead_code)]
+#[path = "image/mod.rs"]
+pub(crate) mod imaging;
 
+#[cfg(feature = "internals")]
 #[path = "detect/mod.rs"]
 pub mod detection;
+#[cfg(not(feature = "internals"))]
+#[allow(unused_imports, dead_code)]
+#[path = "detect/mod.rs"]
+pub(crate) mod detection;
 
+#[cfg(feature = "internals")]
 #[path = "identify/mod.rs"]
 pub mod identify;
+#[cfg(not(feature = "internals"))]
+#[allow(unused_imports, dead_code)]
+#[path = "identify/mod.rs"]
+pub(crate) mod identify;
 
 pub use bank::{MarkerBank, MAX_IDENTIFICATION_DISTANCE};
 pub use error::{CctagError, Result};
@@ -78,13 +99,16 @@ pub use generator::{
 pub use geom::{EdgeId, EdgePoint, Ellipse, Point2};
 pub use params::Params;
 
+#[cfg(feature = "serde")]
 use serde::Serialize;
 
 /// Type scalaire utilisé dans tout le pipeline (ADR-0003).
 pub type Scalar = f32;
 
 /// Statut d'un marqueur détecté (ADR-0009).
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub enum DetectionStatus {
     /// Identification fiable : seul cas considéré comme valide par CCTag.
     Reliable,
@@ -97,7 +121,8 @@ pub enum DetectionStatus {
 }
 
 /// Marqueur détecté : API publique plate, sans lifetime ni generic (ADR-0001).
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct DetectedMarker {
     /// Identifiant 0-based issu de la banque (`0..31` pour 3 couronnes, `0..127` pour 4),
     /// identique à `CCTag::id()` dans l'implémentation C++.
@@ -204,6 +229,7 @@ pub fn detect_with_bank(
 }
 
 /// Charge une image depuis un fichier disque (PNG, JPEG, TIFF, BMP) et détecte les marqueurs.
+#[cfg(feature = "image-io")]
 pub fn detect_file(
     path: impl AsRef<std::path::Path>,
     params: &Params,
@@ -220,16 +246,12 @@ pub fn detect_image(image: &image::DynamicImage, params: &Params) -> Result<Vec<
     detect(&image.to_luma8(), params)
 }
 
-/// Détecte les marqueurs depuis un tampon brut 8 bits par pixel (`u8`), en gérant le `stride`
-/// (nombre d'octets entre deux lignes consécutives, utile pour caméras/GStreamer/FFI).
-pub fn detect_raw_gray(
+fn raw_gray_to_image(
     data: &[u8],
     width: u32,
     height: u32,
     stride: usize,
-    params: &Params,
-) -> Result<Vec<DetectedMarker>> {
-    params.validate()?;
+) -> Result<image::GrayImage> {
     let w = width as usize;
     let h = height as usize;
     if w == 0 || h == 0 {
@@ -250,7 +272,7 @@ pub fn detect_raw_gray(
             data.len()
         )));
     }
-    let gray = if stride == w {
+    if stride == w {
         image::GrayImage::from_raw(width, height, data[..w * h].to_vec())
     } else {
         let mut buf = Vec::with_capacity(w * h);
@@ -260,7 +282,20 @@ pub fn detect_raw_gray(
         }
         image::GrayImage::from_raw(width, height, buf)
     }
-    .ok_or_else(|| CctagError::InvalidImage("tampon gris invalide".into()))?;
+    .ok_or_else(|| CctagError::InvalidImage("tampon gris invalide".into()))
+}
+
+/// Détecte les marqueurs depuis un tampon brut 8 bits par pixel (`u8`), en gérant le `stride`
+/// (nombre d'octets entre deux lignes consécutives, utile pour caméras/GStreamer/FFI).
+pub fn detect_raw_gray(
+    data: &[u8],
+    width: u32,
+    height: u32,
+    stride: usize,
+    params: &Params,
+) -> Result<Vec<DetectedMarker>> {
+    params.validate()?;
+    let gray = raw_gray_to_image(data, width, height, stride)?;
     detect(&gray, params)
 }
 
@@ -298,26 +333,22 @@ pub fn color_buffer_to_gray(
     let gray_buf: Vec<u8> = match channels {
         1 => data.to_vec(),
         3 => data
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .map(|&[c0, c1, c2]| {
+            .chunks_exact(3)
+            .map(|c| {
                 if bgr {
-                    rgb_to_luma(c2, c1, c0)
+                    rgb_to_luma(c[2], c[1], c[0])
                 } else {
-                    rgb_to_luma(c0, c1, c2)
+                    rgb_to_luma(c[0], c[1], c[2])
                 }
             })
             .collect(),
         4 => data
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|&[c0, c1, c2, _]| {
+            .chunks_exact(4)
+            .map(|c| {
                 if bgr {
-                    rgb_to_luma(c2, c1, c0)
+                    rgb_to_luma(c[2], c[1], c[0])
                 } else {
-                    rgb_to_luma(c0, c1, c2)
+                    rgb_to_luma(c[0], c[1], c[2])
                 }
             })
             .collect(),
@@ -421,6 +452,134 @@ pub fn detect_batch_with_bank(
             .map(|image| detection::detect_pipeline_in_pool(image, params, bank))
             .collect())
     })
+}
+
+/// Détecteur réutilisable conservant des [`Params`] validés et une [`MarkerBank`] préchargée.
+#[derive(Clone, Debug)]
+pub struct Detector {
+    params: Params,
+    bank: MarkerBank,
+}
+
+impl Detector {
+    /// Crée un détecteur validé avec la banque intégrée correspondant à `params.n_crowns`.
+    pub fn new(params: Params) -> Result<Self> {
+        params.validate()?;
+        let bank = MarkerBank::new(params.n_crowns)?;
+        Ok(Self { params, bank })
+    }
+
+    /// Crée un détecteur validé avec une banque explicite (fichier ou personnalisée).
+    pub fn with_bank(params: Params, bank: MarkerBank) -> Result<Self> {
+        params.validate()?;
+        if bank.is_empty() {
+            return Err(CctagError::Bank("banque vide".into()));
+        }
+        Ok(Self { params, bank })
+    }
+
+    /// Retourne les paramètres validés utilisés par ce détecteur.
+    #[inline]
+    pub fn params(&self) -> &Params {
+        &self.params
+    }
+
+    /// Retourne la banque de marqueurs utilisée par ce détecteur.
+    #[inline]
+    pub fn bank(&self) -> &MarkerBank {
+        &self.bank
+    }
+
+    /// Détecte les marqueurs d'une image en niveaux de gris.
+    pub fn detect(&self, image: &image::GrayImage) -> Result<Vec<DetectedMarker>> {
+        detect_with_bank(image, &self.params, &self.bank)
+    }
+
+    /// Charge une image depuis un fichier disque (PNG, JPEG, TIFF, BMP) et détecte les marqueurs.
+    #[cfg(feature = "image-io")]
+    pub fn detect_file(&self, path: impl AsRef<std::path::Path>) -> Result<Vec<DetectedMarker>> {
+        let img = image::open(path.as_ref())
+            .map_err(|e| CctagError::InvalidImage(e.to_string()))?
+            .to_luma8();
+        self.detect(&img)
+    }
+
+    /// Détecte les marqueurs depuis une [`image::DynamicImage`] (convertie en luminance).
+    pub fn detect_image(&self, image: &image::DynamicImage) -> Result<Vec<DetectedMarker>> {
+        self.detect(&image.to_luma8())
+    }
+
+    /// Détecte les marqueurs depuis un tampon brut 8 bits par pixel (`u8`) avec `stride`.
+    pub fn detect_raw_gray(
+        &self,
+        data: &[u8],
+        width: u32,
+        height: u32,
+        stride: usize,
+    ) -> Result<Vec<DetectedMarker>> {
+        let gray = raw_gray_to_image(data, width, height, stride)?;
+        self.detect(&gray)
+    }
+
+    fn detect_raw_color(
+        &self,
+        data: &[u8],
+        width: u32,
+        height: u32,
+        channels: usize,
+        bgr: bool,
+    ) -> Result<Vec<DetectedMarker>> {
+        let gray = color_buffer_to_gray(data, width, height, channels, bgr)?;
+        self.detect(&gray)
+    }
+
+    /// Détecte les marqueurs depuis un tampon brut RGB24 (`width * height * 3` octets).
+    pub fn detect_raw_rgb(
+        &self,
+        data: &[u8],
+        width: u32,
+        height: u32,
+    ) -> Result<Vec<DetectedMarker>> {
+        self.detect_raw_color(data, width, height, 3, false)
+    }
+
+    /// Détecte les marqueurs depuis un tampon brut BGR24 (ordre OpenCV, `width * height * 3` octets).
+    pub fn detect_raw_bgr(
+        &self,
+        data: &[u8],
+        width: u32,
+        height: u32,
+    ) -> Result<Vec<DetectedMarker>> {
+        self.detect_raw_color(data, width, height, 3, true)
+    }
+
+    /// Détecte les marqueurs depuis un tampon brut RGBA32 (`width * height * 4` octets, alpha ignoré).
+    pub fn detect_raw_rgba(
+        &self,
+        data: &[u8],
+        width: u32,
+        height: u32,
+    ) -> Result<Vec<DetectedMarker>> {
+        self.detect_raw_color(data, width, height, 4, false)
+    }
+
+    /// Détecte les marqueurs depuis un tampon brut BGRA32 (ordre OpenCV avec alpha, `width * height * 4` octets).
+    pub fn detect_raw_bgra(
+        &self,
+        data: &[u8],
+        width: u32,
+        height: u32,
+    ) -> Result<Vec<DetectedMarker>> {
+        self.detect_raw_color(data, width, height, 4, true)
+    }
+
+    /// Détecte les marqueurs sur un lot d'images en parallèle (ordre d'entrée préservé).
+    pub fn detect_batch(
+        &self,
+        images: &[&image::GrayImage],
+    ) -> Result<Vec<Result<Vec<DetectedMarker>>>> {
+        detect_batch_with_bank(images, &self.params, &self.bank)
+    }
 }
 
 #[cfg(test)]
@@ -528,11 +687,9 @@ mod tests {
 
         // Vérifie la formule BT.601 et l'égalité stricte RGB / BGR / RGBA / BGRA
         let expected_bt601: Vec<u8> = rgb
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .map(|&[r, g, b]| {
-                (0.299 * r as f64 + 0.587 * g as f64 + 0.114 * b as f64).round() as u8
+            .chunks_exact(3)
+            .map(|c| {
+                (0.299 * c[0] as f64 + 0.587 * c[1] as f64 + 0.114 * c[2] as f64).round() as u8
             })
             .collect();
         let fast_rgb_gray = color_buffer_to_gray(&rgb, w, h, 3, false).unwrap();
@@ -555,5 +712,47 @@ mod tests {
         assert_eq!(m_rgb, m_rgba);
         assert_eq!(m_rgb, m_bgra);
         assert_eq!(m_rgb.iter().find(|m| m.is_reliable()).unwrap().id, Some(3));
+    }
+
+    #[test]
+    fn detector_reuses_validated_params_and_bank() {
+        let gray = render_marker_gray(5, 3, 256, 0.15).unwrap();
+        let params = Params::three_crowns().with_layers(2);
+        let bank = MarkerBank::new(3).unwrap();
+
+        let detector = Detector::new(params.clone()).unwrap();
+        assert_eq!(detector.params(), &params);
+        assert_eq!(detector.bank(), &bank);
+
+        let detector_bank = Detector::with_bank(params.clone(), bank).unwrap();
+        let expected = detect(&gray, &params).unwrap();
+        assert_eq!(detector.detect(&gray).unwrap(), expected);
+        assert_eq!(detector_bank.detect(&gray).unwrap(), expected);
+
+        let dyn_img = image::DynamicImage::ImageLuma8(gray.clone());
+        assert_eq!(detector.detect_image(&dyn_img).unwrap(), expected);
+
+        let w = gray.width();
+        let h = gray.height();
+        assert_eq!(
+            detector
+                .detect_raw_gray(gray.as_raw(), w, h, w as usize)
+                .unwrap(),
+            expected
+        );
+
+        let rgb: Vec<u8> = gray.as_raw().iter().flat_map(|&g| [g, g, g]).collect();
+        let rgba: Vec<u8> = gray.as_raw().iter().flat_map(|&g| [g, g, g, 255]).collect();
+        assert_eq!(detector.detect_raw_rgb(&rgb, w, h).unwrap(), expected);
+        assert_eq!(detector.detect_raw_bgr(&rgb, w, h).unwrap(), expected);
+        assert_eq!(detector.detect_raw_rgba(&rgba, w, h).unwrap(), expected);
+        assert_eq!(detector.detect_raw_bgra(&rgba, w, h).unwrap(), expected);
+
+        let batch = detector.detect_batch(&[&gray, &gray]).unwrap();
+        assert_eq!(batch.len(), 2);
+        assert_eq!(batch[0].as_ref().unwrap(), &expected);
+        assert_eq!(batch[1].as_ref().unwrap(), &expected);
+
+        assert!(Detector::new(Params::new(5)).is_err());
     }
 }

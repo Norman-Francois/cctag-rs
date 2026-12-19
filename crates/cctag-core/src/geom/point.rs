@@ -12,10 +12,12 @@
 
 use std::ops::{Add, Mul, Sub};
 
+#[cfg(feature = "serde")]
 use serde::Serialize;
 
 /// Point 2D en coordonnées affines, en `f32`.
-#[derive(Copy, Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct Point2 {
     pub x: f32,
     pub y: f32,

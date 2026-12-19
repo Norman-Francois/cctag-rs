@@ -352,7 +352,7 @@ mod tests {
             style.cross_color[1],
             style.cross_color[0],
         ];
-        assert!(bgr_buf.as_chunks::<3>().0.contains(&expected_bgr_cross));
+        assert!(bgr_buf.chunks_exact(3).any(|px| px == expected_bgr_cross));
         assert!(draw_markers_raw(&mut [0u8; 4], 2, 2, &markers, &style, false).is_err());
     }
 

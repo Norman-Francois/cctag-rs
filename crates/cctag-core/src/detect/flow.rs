@@ -643,7 +643,11 @@ mod tests {
             &voter_counts,
             &mut segment,
         );
-        assert_eq!(segment.len(), 2, "segment should stop at 2 points: {segment:?}");
+        assert_eq!(
+            segment.len(),
+            2,
+            "segment should stop at 2 points: {segment:?}"
+        );
     }
 
     #[test]
@@ -675,8 +679,14 @@ mod tests {
         );
         // segment is [4, 3, 2, 1, 0]; window = 2 newest points at front (4, 3) stay unmarked.
         assert_eq!(segment.len(), 5, "unexpected segment: {segment:?}");
-        assert!(!processed_in[segment[0] as usize], "newest front point must stay unmarked");
-        assert!(!processed_in[segment[1] as usize], "second front point must stay unmarked");
+        assert!(
+            !processed_in[segment[0] as usize],
+            "newest front point must stay unmarked"
+        );
+        assert!(
+            !processed_in[segment[1] as usize],
+            "second front point must stay unmarked"
+        );
         for &id in segment.iter().skip(2) {
             assert!(processed_in[id as usize], "older point {id} must be marked");
         }

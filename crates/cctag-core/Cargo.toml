@@ -16,22 +16,28 @@ all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
-default = ["parallel"]
+default = ["parallel", "serde", "image-io"]
 parallel = ["dep:rayon"]
+serde = ["dep:serde"]
+image-io = ["image/png", "image/jpeg", "image/tiff", "image/bmp"]
 overlay = []
+internals = []
 
 [dependencies]
 image.workspace = true
 nalgebra.workspace = true
 thiserror.workspace = true
-serde.workspace = true
+serde = { workspace = true, optional = true }
 rayon = { workspace = true, optional = true }
 
 [dev-dependencies]
 criterion.workspace = true
-imageproc.workspace = true
 serde_json.workspace = true
 
 [[bench]]
 name = "pipeline"
 harness = false
+
+[[example]]
+name = "dump_stages"
+required-features = ["internals"]

@@ -24,11 +24,13 @@
 //! assert!(invalid.validate().is_err());
 //! ```
 
+#[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
 /// Paramètres complets du pipeline. Aucune surcharge globale (ADR-0004).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct Params {
     /// Seuil bas de Canny, normalisé.
     pub canny_thr_low: f32,
@@ -280,9 +282,7 @@ impl Params {
                 "trop de niveaux traités".into(),
             ));
         }
-        if self.imaged_center_n_grid_sample < 5
-            || self.imaged_center_n_grid_sample.is_multiple_of(2)
-        {
+        if self.imaged_center_n_grid_sample < 5 || self.imaged_center_n_grid_sample % 2 == 0 {
             return Err(crate::error::CctagError::Config(
                 "imaged_center_n_grid_sample doit être impair et >= 5".into(),
             ));
@@ -393,6 +393,7 @@ mod tests {
         assert!(Params::rejects_for_insufficient_outer_points(0.95, 40.0));
     }
 
+    #[cfg(feature = "serde")]
     #[test]
     fn serde_roundtrip() {
         let p = Params::default();

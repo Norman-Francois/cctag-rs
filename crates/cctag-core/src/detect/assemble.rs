@@ -288,39 +288,3 @@ pub fn finalize_level_markers_with_rng(
 
     out
 }
-
-/// Assemble les candidats compatibles in-place (utilisé pour l'inspection étape par étape).
-#[deprecated(
-    note = "no-op conservé pour compatibilité; utiliser finalize_level_markers_with_rng"
-)]
-pub fn assemble(
-    candidates: &mut [Candidate],
-    collection: &EdgePointCollection,
-    vote: &VoteResult,
-    params: &Params,
-) {
-    let mut rng = Pcg32::new(params.seed);
-    let markers =
-        finalize_level_markers_with_rng(candidates, collection, vote, params, 0, 1.0, &mut rng);
-    let _ = markers;
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    #[allow(deprecated)]
-    fn deprecated_assemble_noop_compiles_and_runs() {
-        let collection = EdgePointCollection::from_points(8, 8, Vec::new());
-        let vote = VoteResult {
-            seeds: Vec::new(),
-            voters: Vec::new(),
-            before: Vec::new(),
-            after: Vec::new(),
-        };
-        let mut candidates = Vec::new();
-        assemble(&mut candidates, &collection, &vote, &Params::default());
-        assert!(candidates.is_empty());
-    }
-}
