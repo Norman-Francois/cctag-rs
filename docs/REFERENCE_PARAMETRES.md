@@ -20,7 +20,7 @@ Tous les paramètres du pipeline sont regroupés dans la structure [`Params`](..
 | :--- | :---: | :---: | :--- | :--- |
 | `canny_thr_low` | `f32` | `0.01` | `_cannyThrLow` | Seuil bas d'hystérésis Canny normalisé (multiplié par `256.0` dans S2). Abaisser (ex. `0.005`) pour les images très peu contrastées ; augmenter sur images bruitées. |
 | `canny_thr_high` | `f32` | `0.04` | `_cannyThrHigh` | Seuil haut Canny normalisé (doit vérifier `canny_thr_low < canny_thr_high`). |
-| `max_edges` | `u32` | `20_000` | `MAX_POINTS` | Champ hérité du dimensionnement C++. En Rust pur, `EdgePointCollection` est dynamique et ne tronque pas les points de contour (ADR-0021). |
+| `max_edges` | `u32` | `20_000` | `MAX_POINTS` | Champ conservé pour compatibilité JSON/API C++ (sans effet actif). En Rust pur, `EdgePointCollection` est dynamique et ne tronque pas les points de contour (ADR-0021). |
 
 ### S3 — Vote sur les lignes de champ (`Bresenham` + sauts radiaux)
 
@@ -28,7 +28,7 @@ Tous les paramètres du pipeline sont regroupés dans la structure [`Params`](..
 | :--- | :---: | :---: | :--- | :--- |
 | `dist_search` | `usize` | `30` | `_distSearch` | Distance maximale (en pixels au niveau courant) d'un saut de descente de champ le long du gradient. |
 | `thr_gradient_mag_in_vote` | `i32` | `2500` | `_thrGradientMagInVote` | Seuil sur la magnitude au carré (`dx² + dy²`) conditionnant la ré-actualisation locale du gradient après le premier pas dans `field_descent`. |
-| `angle_voting` | `f32` | `0.0` | `_angleVoting` | Seuil minimal sur `-g_a · g_b` entre deux contours consécutifs pour valider un saut aller/retour le long d'une ligne de champ. |
+| `angle_voting` | `f32` | `0.0` | `_angleVoting` | Seuil minimal sur `-g_a · g_b >= 0` si `0.0`, ou `-g_a · g_b >= angle_voting * ||g_a|| * ||g_b||` sinon, pour valider un saut aller/retour le long d'une ligne de champ (ADR-0039). |
 | `ratio_voting` | `f32` | `4.0` | `_ratioVoting` | Facteur maximal autorisé entre deux largeurs de couronnes consécutives le long d'une chaîne de `2N - 1` sauts. |
 | `min_votes_to_select_candidate` | `usize` | `3` | `_minVotesToSelectCandidate` | Nombre minimal de votes reçus par un point interne pour être retenu comme *seed*. |
 | `maximum_nb_seeds` | `usize` | `500` | `_maximumNbSeeds` | Plafond minimal de *seeds* parcourus dans la boucle 1 (le plafond effectif vaut `max(height / 2, maximum_nb_seeds)`). |
@@ -56,16 +56,16 @@ Tous les paramètres du pipeline sont regroupés dans la structure [`Params`](..
 
 | Champ | Type | Défaut | Équivalent C++ | Rôle et impact |
 | :--- | :---: | :---: | :--- | :--- |
-| `do_identification` | `bool` | `true` | `_doIdentification` | Si `false`, renvoie la localisation géométrique (`Unidentified`, ellipse externe et centre initial) sans rectification ni vote Orazio. |
+| `do_identification` | `bool` | `true` | `_doIdentification` | Si `false`, renvoie la localisation géométrique (`Unidentified`, ellipse externe et centre initial, dédupliquée inter-niveaux) sans rectification ni vote Orazio (ADR-0039). |
 | `n_samples_outer_ellipse` | `usize` | `150` | `_nSamplesOuterEllipse` | Nombre maximal de points externes ordonnés angulairement retenus pour générer les coupes initiales. |
 | `num_cuts_in_ident_step` | `usize` | `22` | `_numCutsInIdentStep` | Nombre maximal de coupes radiales sélectionnées uniformément (parmi celles ayant `var / var_max > 0.5`). |
-| `num_samples_outer_edge_points_refinement` | `usize` | `20` | `_numSamplesOuterEdgePointsRefinement` | Nombre d'échantillons le long de la normale lors de l'affinement sous-pixel (`outer_edge_refinement`). |
-| `imaged_center_n_grid_sample` | `usize` | `5` | `_imagedCenterNGridSample` | Côté de la grille de recherche du centre imagé (doit être **impair**, ex. `3`, `5`, `7`). |
-| `imaged_center_neighbour_size` | `f32` | `0.20` | `_imagedCenterNeighbourSize` | Demi-largeur initiale de la fenêtre de recherche du centre dans le repère conditionné. |
+| `num_samples_outer_edge_points_refinement` | `usize` | `20` | `_numSamplesOuterEdgePointsRefinement` | Nombre d'échantillons le long de la normale lors de l'affinement sous-pixel (`outer_edge_refinement`, `>= 2`). |
+| `imaged_center_n_grid_sample` | `usize` | `5` | `_imagedCenterNGridSample` | Côté de la grille de recherche du centre imagé (doit être **impair et `>= 5`**, ex. `5`, `7`, `9`). |
+| `imaged_center_neighbour_size` | `f32` | `0.20` | `_imagedCenterNeighbourSize` | Demi-largeur initiale de la fenêtre de recherche du centre dans le repère conditionné (fini et `> 0.0`). |
 | `min_ident_proba` | `f32` | `1e-6` | `_minIdentProba` | Probabilité Orazio minimale pour classer le marqueur en `DetectionStatus::Reliable` (sinon `Unidentified`). |
-| `sample_cut_length` | `usize` | `100` | `_sampleCutLength` | Paramètre structurel C++ (`SIGNAL_LENGTH = 100` dans le cœur d'identification). |
-| `cuts_selection_trials` | `usize` | `500` | `_cutsSelectionTrials` | Champ conservé pour compatibilité C++ (`select_cuts` utilise une sélection déterministe uniforme). |
-| `use_lm_dif` | `bool` | `true` | `_useLMDIF` | Champ conservé pour compatibilité C++ (l'optimisation utilise la grille multi-échelle fidèle au C++, ADR-0022). |
+| `sample_cut_length` | `usize` | `100` | `_sampleCutLength` | Nombre d'échantillons par coupe radiale rectifiée (`>= 2`, défaut `100`, ADR-0039). |
+| `cuts_selection_trials` | `usize` | `500` | `_cutsSelectionTrials` | Champ conservé pour compatibilité JSON/API C++ sans effet actif (`select_cuts` utilise une sélection déterministe uniforme). |
+| `use_lm_dif` | `bool` | `true` | `_useLMDIF` | Champ conservé pour compatibilité JSON/API C++ sans effet actif (l'optimisation utilise la grille multi-échelle fidèle au C++, ADR-0022). |
 
 ### Exécution CPU & maîtrise mémoire (extensions Rust)
 
@@ -78,14 +78,17 @@ Tous les paramètres du pipeline sont regroupés dans la structure [`Params`](..
 
 ## 2. Règles de validation (`Params::validate()`)
 
-Six invariants sont vérifiés avant toute détection (renvoie `CctagError::Config` en cas d'échec) :
+Les invariants suivants sont vérifiés avant toute détection (renvoie `CctagError::Config` en cas d'échec, ADR-0039) :
 
 1. `num_threads != Some(0)` (utiliser `None` pour auto).
 2. `max_concurrent_images >= 1`.
 3. `n_crowns == 3 || n_crowns == 4`.
-4. `number_of_processed_multires_layers <= number_of_multires_layers`.
-5. `imaged_center_n_grid_sample` impair (`% 2 == 1`).
-6. `canny_thr_low < canny_thr_high` (comparaison flottante stricte, exclut `NaN`).
+4. `number_of_multires_layers >= 1`, `number_of_processed_multires_layers >= 1` et `number_of_processed_multires_layers <= number_of_multires_layers`.
+5. `imaged_center_n_grid_sample >= 5` et impair (`% 2 == 1`).
+6. `canny_thr_low` et `canny_thr_high` finis, `canny_thr_low >= 0.0` et `canny_thr_low < canny_thr_high`.
+7. `sample_cut_length >= 2`.
+8. `num_samples_outer_edge_points_refinement >= 2`.
+9. `imaged_center_neighbour_size` fini et `> 0.0`.
 
 ---
 
