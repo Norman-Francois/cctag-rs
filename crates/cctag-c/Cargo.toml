@@ -1,0 +1,20 @@
+[workspace]
+
+[package]
+name = "cctag-c"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "MPL-2.0"
+description = "C FFI bindings for the pure-Rust CCTag fiducial marker detector"
+repository = "https://github.com/Norman-Francois/cctag-rs"
+readme = "README.md"
+keywords = ["cctag", "ffi", "c-bindings", "fiducial", "computer-vision"]
+categories = ["api-bindings", "computer-vision"]
+
+[lib]
+name = "cctag"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+cctag-core = { path = "../cctag-core", features = ["parallel", "overlay"] }
