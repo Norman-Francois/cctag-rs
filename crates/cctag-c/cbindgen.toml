@@ -1,0 +1,26 @@
+language = "C"
+include_guard = "CCTAG_H"
+cpp_compat = true
+documentation = true
+documentation_style = "doxy"
+usize_is_size_t = true
+
+header = """/*
+ * C ABI for cctag-rs (MPL-2.0).
+ * Generated via cbindgen from crates/cctag-c/src/lib.rs.
+ * Regenerate with:
+ *   cbindgen --config crates/cctag-c/cbindgen.toml --crate cctag-c --output crates/cctag-c/include/cctag.h
+ */"""
+
+[enum]
+rename_variants = "None"
+prefix_with_name = false
+
+[export]
+include = [
+    "CctagStatus",
+    "CctagDetectionStatus",
+    "CctagEllipse",
+    "CctagMarker",
+    "CctagResult",
+]

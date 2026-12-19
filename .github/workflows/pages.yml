@@ -1,0 +1,91 @@
+name: Pages
+
+on:
+  push:
+    branches: [master, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build WASM demo and documentation site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/cctag-wasm
+
+      - name: Install wasm-pack
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+
+      - name: Build cctag-wasm package
+        run: wasm-pack build crates/cctag-wasm --release --target web --out-dir pkg
+
+      - name: Build MkDocs site (when mkdocs.yml is present)
+        if: hashFiles('mkdocs.yml') != ''
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Render documentation into site/
+        run: |
+          mkdir -p site
+          if [ -f mkdocs.yml ]; then
+            python -m pip install --upgrade pip mkdocs-material
+            mkdocs build --strict --site-dir site
+          else
+            cat <<'EOF' > site/index.html
+          <!doctype html>
+          <html lang="en">
+            <head>
+              <meta charset="utf-8" />
+              <meta http-equiv="refresh" content="0; url=./demo/" />
+              <title>CCTag Rust</title>
+            </head>
+            <body>
+              <p>Redirecting to the <a href="./demo/">CCTag WebAssembly demo</a>…</p>
+            </body>
+          </html>
+          EOF
+          fi
+
+      - name: Assemble interactive demo into site/demo/
+        run: |
+          mkdir -p site/demo/pkg
+          cp -r web/. site/demo/
+          cp -r crates/cctag-wasm/pkg/. site/demo/pkg/
+          rm -f site/demo/pkg/.gitignore
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CCTag Rust — Interactive WebAssembly Demo</title>
+    <meta
+      name="description"
+      content="Detect and generate CCTag concentric fiducial markers directly in your browser using pure-Rust WebAssembly."
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">◎</span>
+        <div>
+          <h1>CCTag Rust Demo</h1>
+          <p class="subtitle">
+            Client-side concentric fiducial detection via WebAssembly
+            <span id="wasm-version" class="version-badge" hidden></span>
+          </p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <a
+          class="btn btn-ghost"
+          href="https://github.com/Norman-Francois/cctag-rs"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          GitHub
+        </a>
+        <button
+          id="theme-toggle"
+          class="btn btn-ghost"
+          type="button"
+          aria-label="Toggle color theme"
+          title="Toggle light/dark theme"
+        >
+          <span id="theme-icon" aria-hidden="true">◐</span>
+          <span id="theme-label">Theme</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="container">
+      <section
+        id="wasm-fallback"
+        class="alert alert-warning"
+        role="alert"
+        hidden
+      >
+        <h2>WebAssembly module not built yet</h2>
+        <p id="wasm-fallback-reason">
+          Could not load <code>./pkg/cctag_wasm.js</code>. Build the package locally and serve this directory over HTTP:
+        </p>
+        <pre><code>wasm-pack build crates/cctag-wasm --target web --out-dir ../../web/pkg</code></pre>
+        <p class="hint">
+          Then serve <code>web/</code> (e.g. <code>python3 -m http.server -d web 8000</code>) and reload.
+        </p>
+      </section>
+
+      <div class="workspace">
+        <aside class="panel controls-panel" aria-label="Detection controls">
+          <div class="control-group">
+            <h2>Settings</h2>
+
+            <div class="field">
+              <span class="field-label">Marker crowns</span>
+              <div class="segmented" role="radiogroup" aria-label="Number of crowns">
+                <label class="segment">
+                  <input type="radio" name="crowns" value="3" checked />
+                  <span>3 crowns (0–31)</span>
+                </label>
+                <label class="segment">
+                  <input type="radio" name="crowns" value="4" />
+                  <span>4 crowns (0–127)</span>
+                </label>
+              </div>
+            </div>
+
+            <label class="toggle-row" for="reliable-only">
+              <input id="reliable-only" type="checkbox" checked />
+              <span>Show reliable markers only</span>
+            </label>
+          </div>
+
+          <div class="control-group">
+            <h2>Input source</h2>
+
+            <div
+              id="drop-zone"
+              class="drop-zone"
+              tabindex="0"
+              role="button"
+              aria-label="Upload an image by clicking or dragging and dropping"
+            >
+              <input
+                id="file-input"
+                type="file"
+                accept="image/*"
+                hidden
+              />
+              <span class="drop-icon" aria-hidden="true">⬆</span>
+              <strong>Drop an image here</strong>
+              <span>or click to choose PNG, JPEG, WebP, etc.</span>
+            </div>
+
+            <div class="sample-row">
+              <label class="inline-field" for="sample-id">
+                <span>Sample ID</span>
+                <input
+                  id="sample-id"
+                  type="number"
+                  min="0"
+                  max="31"
+                  value="5"
+                />
+              </label>
+              <label class="toggle-row compact" for="sample-cross">
+                <input id="sample-cross" type="checkbox" />
+                <span>Add center cross</span>
+              </label>
+            </div>
+
+            <div class="button-stack">
+              <button
+                id="btn-sample"
+                class="btn btn-primary"
+                type="button"
+                disabled
+              >
+                Generate &amp; detect sample target
+              </button>
+              <button
+                id="btn-webcam"
+                class="btn btn-secondary"
+                type="button"
+                disabled
+              >
+                Start webcam detection
+              </button>
+              <button
+                id="btn-download-svg"
+                class="btn btn-ghost"
+                type="button"
+                disabled
+              >
+                Download printable SVG
+              </button>
+            </div>
+          </div>
+
+          <div class="control-group stats-grid" aria-live="polite">
+            <div class="stat">
+              <span class="stat-label">Markers</span>
+              <span id="stat-count" class="stat-value">0</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Frame time</span>
+              <span id="stat-ms" class="stat-value">—</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">FPS</span>
+              <span id="stat-fps" class="stat-value">—</span>
+            </div>
+          </div>
+
+          <p id="status-message" class="status-message" role="status">
+            Loading WebAssembly module…
+          </p>
+        </aside>
+
+        <section class="panel viewer-panel" aria-label="Detection viewer">
+          <div class="canvas-header">
+            <h2>Annotated Output</h2>
+            <span id="image-dims" class="meta-pill">No image</span>
+          </div>
+          <div class="canvas-stage">
+            <div id="canvas-empty" class="canvas-empty">
+              <p>
+                Drop an image, start the webcam, or click
+                <strong>Generate &amp; detect sample target</strong> to run CCTag in the browser.
+              </p>
+            </div>
+            <canvas id="output-canvas" hidden></canvas>
+            <video id="webcam-video" playsinline muted hidden></video>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel results-panel" aria-label="Detected markers">
+        <div class="results-header">
+          <h2>Detected Markers</h2>
+          <div class="export-actions">
+            <button
+              id="btn-export-json"
+              class="btn btn-ghost"
+              type="button"
+              disabled
+            >
+              Download JSON
+            </button>
+            <button
+              id="btn-export-csv"
+              class="btn btn-ghost"
+              type="button"
+              disabled
+            >
+              Download CSV
+            </button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">ID</th>
+                <th scope="col">Center X (px)</th>
+                <th scope="col">Center Y (px)</th>
+                <th scope="col">Quality</th>
+                <th scope="col">Status</th>
+                <th scope="col">Pyramid Level</th>
+              </tr>
+            </thead>
+            <tbody id="markers-tbody">
+              <tr class="empty-row">
+                <td colspan="6">No markers detected yet.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>
+        Runs 100% locally in your browser — images and video never leave your device.
+        Powered by <code>cctag-core</code> &amp; <code>cctag-wasm</code> (MPL-2.0).
+      </p>
+    </footer>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
