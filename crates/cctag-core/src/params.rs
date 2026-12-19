@@ -1,13 +1,13 @@
-//! Paramètres de détection ([`Params`]) et constantes heuristiques.
+//! Detection parameters ([`Params`]) and heuristic constants.
 //!
-//! Les valeurs par défaut reproduisent `cctag::Parameters` (`Params.hpp`), enrichies
-//! des réglages de parallélisme et de mémoire ([`Params::num_threads`],
-//! [`Params::max_concurrent_images`]). Aucune surcharge globale mutable n'existe (ADR-0004).
+//! Default values mirror `cctag::Parameters` (`Params.hpp`), extended with
+//! parallelism and memory controls ([`Params::num_threads`],
+//! [`Params::max_concurrent_images`]). There is no mutable global override (ADR-0004).
 //!
-//! Pour le détail complet des 33 champs et des profils recommandés, voir aussi le guide
-//! [`guides::parametres`](crate::guides::parametres) (en mode doc).
+//! For full details on all 33 fields and recommended presets, see
+//! [`guides::parameters`](crate::guides::parameters) (when building docs).
 //!
-//! # Exemple et validation
+//! # Example and validation
 //!
 //! ```rust
 //! use cctag_core::Params;
@@ -27,85 +27,82 @@
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-/// Paramètres complets du pipeline. Aucune surcharge globale (ADR-0004).
+/// Complete detection pipeline parameters. No global overrides exist (ADR-0004).
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
 pub struct Params {
-    /// Seuil bas de Canny, normalisé.
+    /// Low Canny hysteresis threshold, normalized.
     pub canny_thr_low: f32,
-    /// Seuil haut de Canny, normalisé.
+    /// High Canny hysteresis threshold, normalized.
     pub canny_thr_high: f32,
-    /// Distance maximale de recherche le long d'une ligne de champ, en pixels.
+    /// Maximum search distance along a field line, in pixels.
     pub dist_search: usize,
-    /// Magnitude de gradient minimale pendant le vote.
+    /// Minimum squared gradient magnitude during voting.
     pub thr_gradient_mag_in_vote: i32,
-    /// Angle maximal entre deux gradients consécutifs (0 = défaut CCTag).
+    /// Maximum angle threshold between consecutive gradients (`0.0` = CCTag default).
     pub angle_voting: f32,
-    /// Ratio de distance maximal entre deux points consécutifs du vote.
+    /// Maximum distance ratio between consecutive crown edge points during voting.
     pub ratio_voting: f32,
-    /// Vote moyen minimal.
+    /// Minimum average vote threshold.
     pub average_vote_min: f32,
-    /// Distance médiane maximale au contour pour accepter une ellipse.
+    /// Maximum median distance to the contour to accept a fitted ellipse.
     pub thr_median_distance_ellipse: f32,
-    /// Nombre de seeds traités.
+    /// Maximum number of seeds processed (floor of `max(height / 2, maximum_nb_seeds)`).
     pub maximum_nb_seeds: usize,
-    /// Nombre de candidats retenus après la première boucle.
+    /// Maximum number of candidates kept after the first loop.
     pub maximum_nb_candidates_loop_two: usize,
-    /// Nombre de couronnes du marqueur (3 ou 4).
+    /// Number of marker crowns/rings (3 or 4).
     pub n_crowns: usize,
-    /// Nombre minimal de points pour retenir un segment.
+    /// Minimum number of points required to keep a segment candidate.
     pub min_points_segment_candidate: usize,
-    /// Nombre minimal de votes pour devenir seed.
+    /// Minimum number of votes required for an edge point to become a seed.
     pub min_votes_to_select_candidate: usize,
-    /// Seuil d'élimination d'outliers (LMeDs).
+    /// Outlier rejection threshold (LMeDs).
     pub thresh_robust_estimation_of_outer_ellipse: f32,
-    /// Largeur du hull elliptique pendant l'ellipse growing.
+    /// Elliptic hull half-width during ellipse growing.
     pub ellipse_growing_elliptic_hull_width: f32,
-    /// Fenêtre de liage sur le segment elliptique interne.
+    /// Linking window size on the inner elliptic segment.
     pub window_size_on_inner_elliptic_segment: usize,
-    /// Nombre de niveaux de la pyramide.
+    /// Number of multi-resolution pyramid layers built.
     pub number_of_multires_layers: usize,
-    /// Nombre de niveaux traités.
+    /// Number of multi-resolution pyramid layers processed.
     pub number_of_processed_multires_layers: usize,
-    /// Nombre de points échantillonnés sur l'ellipse externe.
+    /// Number of points sampled on the outer ellipse.
     pub n_samples_outer_ellipse: usize,
-    /// Nombre de coupes radiales lors de l'identification.
+    /// Number of radial cuts selected during identification.
     pub num_cuts_in_ident_step: usize,
-    /// Nombre d'échantillons pour l'affinement sous-pixel.
+    /// Number of samples used for subpixel outer-edge refinement.
     pub num_samples_outer_edge_points_refinement: usize,
-    /// Nombre d'essais de sélection des coupes.
+    /// Number of cut-selection trials.
     ///
-    /// Conservé pour compatibilité JSON/API avec CCTag ; sans effet dans
-    /// l'implémentation actuelle.
+    /// Kept for JSON/API compatibility with CCTag; unused in the current implementation.
     pub cuts_selection_trials: usize,
-    /// Longueur d'une coupe en échantillons (`>= 2`, défaut `100`).
+    /// Length of a radial cut in samples (`>= 2`, default `100`).
     pub sample_cut_length: usize,
-    /// Taille du côté de la grille de recherche du centre (impair et `>= 5`).
+    /// Side length of the center-refinement search grid (odd and `>= 5`).
     pub imaged_center_n_grid_sample: usize,
-    /// Taille relative de la grille par rapport au grand axe (`> 0.0`, fini).
+    /// Relative size of the center search grid with respect to the major axis (`> 0.0`, finite).
     pub imaged_center_neighbour_size: f32,
-    /// Probabilité d'identification minimale.
+    /// Minimum identification probability required for [`DetectionStatus::Reliable`](crate::DetectionStatus::Reliable).
     pub min_ident_proba: f32,
-    /// Utilise Levenberg-Marquardt pour l'optimisation du centre.
+    /// Whether to use Levenberg-Marquardt for center optimization.
     ///
-    /// Conservé pour compatibilité JSON/API avec CCTag ; sans effet dans
-    /// l'implémentation actuelle.
+    /// Kept for JSON/API compatibility with CCTag; unused in the current implementation.
     pub use_lm_dif: bool,
-    /// Recherche un second segment complémentaire.
+    /// Search for a complementary second segment when quality is intermediate.
     pub search_for_another_segment: bool,
-    /// Effectue l'étape d'identification.
+    /// Run the identification stage (S7). Set to `false` for localization only.
     pub do_identification: bool,
-    /// Nombre maximal de points de contour alloués.
+    /// Maximum number of allocated edge points.
     ///
-    /// Conservé pour compatibilité JSON/API avec CCTag ; sans effet dans
-    /// l'implémentation actuelle.
+    /// Kept for JSON/API compatibility with CCTag; unused in the current implementation.
     pub max_edges: u32,
-    /// Graine du RNG local : garantit le déterminisme (ADR-0005).
+    /// Local PRNG seed ensuring deterministic execution (ADR-0005).
     pub seed: u64,
-    /// Nombre de threads CPU (`None` = automatique, `Some(1)` = séquentiel, `Some(n)` = `n` threads).
+    /// CPU thread count (`None` = automatic, `Some(1)` = sequential, `Some(n)` = `n` threads).
     pub num_threads: Option<usize>,
-    /// Nombre maximal d'images décodées/traitées simultanément en mode batch (`>= 1`).
+    /// Maximum number of images decoded/processed concurrently in batch mode (`>= 1`).
     pub max_concurrent_images: usize,
 }
 
@@ -150,7 +147,7 @@ impl Default for Params {
 }
 
 impl Params {
-    /// Crée une configuration standard pour `n_crowns` couronnes (`3` ou `4`).
+    /// Creates a standard configuration for `n_crowns` crowns (`3` or `4`).
     pub fn new(n_crowns: usize) -> Self {
         Self {
             n_crowns,
@@ -158,17 +155,17 @@ impl Params {
         }
     }
 
-    /// Configuration par défaut pour marqueurs 3 couronnes (`32` IDs `0..=31`).
+    /// Default configuration for 3-crown markers (`32` IDs, `0..=31`).
     pub fn three_crowns() -> Self {
         Self::new(3)
     }
 
-    /// Configuration par défaut pour marqueurs 4 couronnes (`128` IDs `0..=127`).
+    /// Default configuration for 4-crown markers (`128` IDs, `0..=127`).
     pub fn four_crowns() -> Self {
         Self::new(4)
     }
 
-    /// Profil pour très grands marqueurs proches de la caméra (`5` niveaux de pyramide).
+    /// Preset for very large markers close to the camera (`5` pyramid layers).
     pub fn for_large_markers(n_crowns: usize) -> Self {
         Self {
             n_crowns,
@@ -178,7 +175,7 @@ impl Params {
         }
     }
 
-    /// Profil pour images faiblement contrastées ou sous-exposées (seuils Canny abaissés).
+    /// Preset for low-contrast or underexposed images (lowered Canny and vote thresholds).
     pub fn for_low_contrast(n_crowns: usize) -> Self {
         Self {
             n_crowns,
@@ -189,7 +186,7 @@ impl Params {
         }
     }
 
-    /// Profil sobre en RAM (`max_concurrent_images = 1`) pour machines contraintes.
+    /// Low-memory preset (`max_concurrent_images = 1`) for constrained machines.
     pub fn low_memory(n_crowns: usize) -> Self {
         Self {
             n_crowns,
@@ -198,7 +195,7 @@ impl Params {
         }
     }
 
-    /// Profil de localisation géométrique pure sans identification Orazio.
+    /// Pure geometric localization preset with Orazio identification disabled.
     pub fn localize_only(n_crowns: usize) -> Self {
         Self {
             n_crowns,
@@ -207,84 +204,84 @@ impl Params {
         }
     }
 
-    /// Définit le nombre de threads CPU (`None` = auto, `Some(1)` = séquentiel).
+    /// Sets the CPU thread count (`None` = auto, `Some(1)` = sequential).
     pub fn with_threads(mut self, num_threads: Option<usize>) -> Self {
         self.num_threads = num_threads;
         self
     }
 
-    /// Définit le nombre maximal d'images traitées simultanément en mode batch.
+    /// Sets the maximum number of images processed concurrently in batch mode.
     pub fn with_max_concurrent_images(mut self, max_concurrent_images: usize) -> Self {
         self.max_concurrent_images = max_concurrent_images;
         self
     }
 
-    /// Définit le nombre de niveaux construits et traités dans la pyramide.
+    /// Sets the number of pyramid layers built and processed.
     pub fn with_layers(mut self, layers: usize) -> Self {
         self.number_of_multires_layers = layers;
         self.number_of_processed_multires_layers = layers;
         self
     }
 
-    /// Définit la graine du PRNG local `Pcg32`.
+    /// Sets the local `Pcg32` PRNG seed.
     pub fn with_seed(mut self, seed: u64) -> Self {
         self.seed = seed;
         self
     }
 
-    /// Active ou désactive l'étape d'identification Orazio.
+    /// Enables or disables the Orazio identification stage (S7).
     pub fn with_identification(mut self, do_identification: bool) -> Self {
         self.do_identification = do_identification;
         self
     }
 
-    /// Nombre de cercles concentriques = 2 × couronnes.
+    /// Number of concentric circles (`2 × n_crowns`).
     #[inline]
     pub fn n_circles(&self) -> usize {
         2 * self.n_crowns
     }
 
-    /// Indique si le parallélisme CPU intra-image est actif pour cette configuration.
+    /// Returns whether intra-image CPU parallelism is enabled for this configuration.
     #[inline]
     pub(crate) fn use_parallel(&self) -> bool {
         cfg!(feature = "parallel") && self.num_threads != Some(1)
     }
 
-    /// Vérifie la cohérence des paramètres.
+    /// Validates parameter consistency and bounds.
     pub fn validate(&self) -> std::result::Result<(), crate::error::CctagError> {
         if self.num_threads == Some(0) {
             return Err(crate::error::CctagError::Config(
-                "num_threads doit être >= 1".into(),
+                "num_threads must be >= 1".into(),
             ));
         }
         if self.max_concurrent_images == 0 {
             return Err(crate::error::CctagError::Config(
-                "max_concurrent_images doit être >= 1".into(),
+                "max_concurrent_images must be >= 1".into(),
             ));
         }
         if self.n_crowns == 0 || (self.n_crowns != 3 && self.n_crowns != 4) {
             return Err(crate::error::CctagError::Config(
-                "n_crowns doit valoir 3 ou 4".into(),
+                "n_crowns must be 3 or 4".into(),
             ));
         }
         if self.number_of_multires_layers == 0 {
             return Err(crate::error::CctagError::Config(
-                "number_of_multires_layers doit être >= 1".into(),
+                "number_of_multires_layers must be >= 1".into(),
             ));
         }
         if self.number_of_processed_multires_layers == 0 {
             return Err(crate::error::CctagError::Config(
-                "number_of_processed_multires_layers doit être >= 1".into(),
+                "number_of_processed_multires_layers must be >= 1".into(),
             ));
         }
         if self.number_of_processed_multires_layers > self.number_of_multires_layers {
             return Err(crate::error::CctagError::Config(
-                "trop de niveaux traités".into(),
+                "number_of_processed_multires_layers must be <= number_of_multires_layers".into(),
             ));
         }
         if self.imaged_center_n_grid_sample < 5 || self.imaged_center_n_grid_sample % 2 == 0 {
             return Err(crate::error::CctagError::Config(
-                "imaged_center_n_grid_sample doit être impair et >= 5".into(),
+                "imaged_center_n_grid_sample must be odd and >= 5".into(),
             ));
         }
         if !self.canny_thr_low.is_finite()
@@ -292,38 +289,38 @@ impl Params {
             || self.canny_thr_low < 0.0
         {
             return Err(crate::error::CctagError::Config(
-                "les seuils Canny doivent être finis et >= 0.0".into(),
+                "Canny thresholds must be finite and >= 0.0".into(),
             ));
         }
         if self.canny_thr_low.partial_cmp(&self.canny_thr_high) != Some(std::cmp::Ordering::Less) {
             return Err(crate::error::CctagError::Config(
-                "les seuils Canny doivent être croissants".into(),
+                "canny_thr_low must be strictly less than canny_thr_high".into(),
             ));
         }
         if self.sample_cut_length < 2 {
             return Err(crate::error::CctagError::Config(
-                "sample_cut_length doit être >= 2".into(),
+                "sample_cut_length must be >= 2".into(),
             ));
         }
         if self.num_samples_outer_edge_points_refinement < 2 {
             return Err(crate::error::CctagError::Config(
-                "num_samples_outer_edge_points_refinement doit être >= 2".into(),
+                "num_samples_outer_edge_points_refinement must be >= 2".into(),
             ));
         }
         if !self.imaged_center_neighbour_size.is_finite()
             || self.imaged_center_neighbour_size <= 0.0
         {
             return Err(crate::error::CctagError::Config(
-                "imaged_center_neighbour_size doit être fini et > 0.0".into(),
+                "imaged_center_neighbour_size must be finite and > 0.0".into(),
             ));
         }
         Ok(())
     }
 
-    // --- Heuristiques conservées pour compatibilité (ADR-0008) -----------------
+    // --- Heuristics retained for compatibility (ADR-0008) ---------------------
 
-    /// Rejet historique : `(qualite_max, points_reels_min, points_reels_max)`.
-    /// Une dernière borne à `+inf` signifie « pas de borne supérieure ».
+    /// Legacy rejection table: `(max_quality, min_real_points, max_real_points)`.
+    /// A final upper bound of `+inf` means "no upper bound".
     pub const REAL_SIZE_REJECTION: [(f32, f32, f32); 5] = [
         (0.35, 300.0, f32::INFINITY),
         (0.45, 200.0, 300.0),
@@ -331,10 +328,10 @@ impl Params {
         (0.50, 70.0, 100.0),
         (0.96, 50.0, 70.0),
     ];
-    /// En dessous de ce nombre de points réels, le candidat est rejeté.
+    /// Below this number of real outer-contour points, a candidate is rejected.
     pub const ABSOLUTE_MIN_REAL_SIZE: f32 = 50.0;
 
-    /// Vrai si le candidat doit être rejeté faute de points sur l'ellipse externe.
+    /// Returns `true` if a candidate should be rejected due to insufficient outer-ellipse points.
     pub fn rejects_for_insufficient_outer_points(quality: f32, real_points: f32) -> bool {
         if real_points < Self::ABSOLUTE_MIN_REAL_SIZE {
             return true;
@@ -344,27 +341,27 @@ impl Params {
             .any(|&(qmax, lo, hi)| quality <= qmax && real_points >= lo && real_points < hi)
     }
 
-    /// Facteur du rayon de recherche lors de l'assemblage de deux segments.
+    /// Search radius multiplier when assembling two complementary segments.
     pub const ASSEMBLY_SEARCH_RADIUS_FACTOR: f32 = 2.5;
-    /// Bornes du rapport de longueur entre deux segments assemblables.
+    /// Flow-length ratio bounds between two segments eligible for assembly.
     pub const ASSEMBLY_FLOW_LENGTH_MIN_RATIO: f32 = 0.666;
     pub const ASSEMBLY_FLOW_LENGTH_MAX_RATIO: f32 = 1.5;
-    /// Fenêtre de qualité où l'on cherche un second segment.
+    /// Quality window in which a complementary second segment is searched.
     pub const ASSEMBLY_QUALITY_MIN: f32 = 0.25;
     pub const ASSEMBLY_QUALITY_MAX: f32 = 0.70;
 
-    /// Bornes du rapport demi-axes (étape de création des candidats).
+    /// Semi-axis ratio bounds during candidate creation.
     pub const AXIS_RATIO_LOOSE_MIN: f32 = 0.05;
     pub const AXIS_RATIO_LOOSE_MAX: f32 = 20.0;
-    /// Bornes du rapport demi-axes (validation finale).
+    /// Semi-axis ratio bounds during final validation.
     pub const AXIS_RATIO_STRICT_MIN: f32 = 0.125;
     pub const AXIS_RATIO_STRICT_MAX: f32 = 8.0;
 
-    /// Largeur du hull elliptique utilisé pour la rétro-projection.
+    /// Elliptic hull width used during full-resolution reprojection.
     pub const RETRO_HULL_WIDTH: f32 = 3.6;
-    /// Nombre maximal d'itérations de l'élimination d'outliers.
+    /// Maximum number of outlier-removal iterations.
     pub const OUTLIER_MAX_ITERATIONS: usize = 60;
-    /// Seuil utilisé lors de la rétro-projection pleine résolution.
+    /// Outlier threshold used during full-resolution reprojection.
     pub const RETRO_OUTLIER_THRESHOLD: f32 = 20.0;
 }
 
@@ -386,9 +383,9 @@ mod tests {
     #[test]
     fn legacy_quality_heuristic() {
         assert!(Params::rejects_for_insufficient_outer_points(0.30, 300.0));
-        // Palier historique : qualité <= 0.96 et 50 <= points < 70 → rejet.
+        // Legacy band: quality <= 0.96 and 50 <= points < 70 -> rejected.
         assert!(Params::rejects_for_insufficient_outer_points(0.95, 60.0));
-        // Au-delà de 0.96, ce palier ne s'applique plus.
+        // Above 0.96, this band no longer applies.
         assert!(!Params::rejects_for_insufficient_outer_points(0.97, 60.0));
         assert!(Params::rejects_for_insufficient_outer_points(0.95, 40.0));
     }

@@ -1,15 +1,15 @@
-//! Représentation géométrique des ellipses (`a >= b > 0`, `angle ∈ (-π/2, π/2]`, ADR-0007).
+//! Geometric representation of ellipses (`a >= b > 0`, `angle ∈ (-π/2, π/2]`, ADR-0007).
 //!
-//! Contrairement à l'implémentation C++ qui stocke simultanément les paramètres et la matrice
-//! conique (en utilisant souvent l'axe `y` comme axe majeur `b >= a`), `cctag-core` stocke
-//! uniquement `(center, a, b, angle)` comme source de vérité et calcule la conique à la demande.
+//! Unlike the C++ implementation—which stores both the parameters and the conic matrix
+//! (often treating the `y` axis as the major axis `b >= a`)—`cctag-core` stores only
+//! `(center, a, b, angle)` as the single source of truth and computes the conic on demand.
 //!
-//! # Exemple
+//! # Example
 //!
 //! ```rust
 //! use cctag_core::{Ellipse, Point2};
 //!
-//! // Même si l'utilisateur passe a < b, Ellipse::new normalise a >= b et décale l'angle de π/2.
+//! // Even when passed a < b, Ellipse::new normalizes a >= b and shifts angle by π/2.
 //! let e = Ellipse::new(Point2::new(100.0, 200.0), 10.0, 25.0, 0.0)?;
 //! assert_eq!(e.a, 25.0);
 //! assert_eq!(e.b, 10.0);
@@ -28,19 +28,19 @@ use crate::error::{CctagError, Result};
 
 const EPS: f32 = 1e-6;
 
-/// Ellipse définie par son centre, ses demi-axes et son angle.
+/// Ellipse defined by its center, semi-axes, and orientation angle.
 ///
-/// Invariants garantis par `new` : `a >= b > 0` et `angle` dans `(-pi/2, pi/2]`.
-/// La conique 3x3 est un accesseur dérivé, jamais stockée.
+/// Invariants enforced by [`Ellipse::new`]: `a >= b > 0` and `angle ∈ (-pi/2, pi/2]`.
+/// The 3×3 conic matrix is derived on demand and never stored.
 #[derive(Copy, Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct Ellipse {
     pub center: Point2,
-    /// Demi-axe majeur.
+    /// Semi-major axis.
     pub a: f32,
-    /// Demi-axe mineur.
+    /// Semi-minor axis.
     pub b: f32,
-    /// Angle du demi-axe majeur, en radians.
+    /// Angle of the semi-major axis, in radians.
     pub angle: f32,
 }
 
@@ -55,7 +55,7 @@ fn normalize_angle(mut angle: f32) -> f32 {
 }
 
 impl Ellipse {
-    /// Construit une ellipse en garantissant les invariants.
+    /// Constructs an ellipse while enforcing its canonical invariants.
     pub fn new(center: Point2, a: f32, b: f32, angle: f32) -> Result<Self> {
         if !center.x.is_finite()
             || !center.y.is_finite()
@@ -64,12 +64,12 @@ impl Ellipse {
             || !angle.is_finite()
         {
             return Err(CctagError::EllipseFitting(
-                "paramètre d'ellipse non fini".into(),
+                "non-finite ellipse parameter".into(),
             ));
         }
         let (mut a, mut b) = (a.abs(), b.abs());
         if a < EPS || b < EPS {
-            return Err(CctagError::EllipseFitting("demi-axe dégénéré".into()));
+            return Err(CctagError::EllipseFitting("degenerate semi-axis".into()));
         }
         let mut angle = angle;
         if a < b {
@@ -84,13 +84,13 @@ impl Ellipse {
         })
     }
 
-    /// Cercle de centre `center` et de rayon `radius`.
+    /// Circle with the given `center` and `radius`.
     #[inline]
     pub fn circle(center: Point2, radius: f32) -> Result<Self> {
         Self::new(center, radius, radius, 0.0)
     }
 
-    /// Matrice conique 3x3 telle que `x^T C x = 0` sur le contour.
+    /// 3×3 conic matrix such that `x^T C x = 0` on the ellipse contour.
     pub fn conic(&self) -> Matrix3<f32> {
         let ct = self.angle.cos();
         let st = self.angle.sin();
@@ -109,10 +109,10 @@ impl Ellipse {
         Matrix3::new(q11, q12, -px, q12, q22, -py, -px, -py, k)
     }
 
-    /// Construit une ellipse à partir d'une conique 3x3 symétrique.
+    /// Constructs an ellipse from a symmetric 3×3 conic matrix.
     ///
-    /// Port exact de `Ellipse::computeParameters` (`Ellipse.cpp:103-156`),
-    /// invariant au facteur d'échelle et au signe de la matrice conique.
+    /// Exact port of `Ellipse::computeParameters` (`Ellipse.cpp:103-156`),
+    /// invariant to global scale and sign of the conic matrix.
     pub fn from_conic(c: &Matrix3<f32>) -> Result<Self> {
         let par0 = c[(0, 0)];
         let par1 = 2.0 * c[(0, 1)];
@@ -135,7 +135,7 @@ impl Ellipse {
         let avv = par0 * sin_squared + par2 * cos_squared - par1 * cos_sin;
 
         if auu == 0.0 || avv == 0.0 || !auu.is_finite() || !avv.is_finite() {
-            return Err(CctagError::EllipseFitting("conique dégénérée".into()));
+            return Err(CctagError::EllipseFitting("degenerate conic".into()));
         }
 
         let tu_centre = -au / (2.0 * auu);
@@ -145,14 +145,16 @@ impl Ellipse {
         let cx = tu_centre * cost - tv_centre * sint;
         let cy = tu_centre * sint + tv_centre * cost;
         if !cx.is_finite() || !cy.is_finite() || cx.abs() > 1e6 || cy.abs() > 1e6 {
-            return Err(CctagError::EllipseFitting("centre hors limites".into()));
+            return Err(CctagError::EllipseFitting(
+                "ellipse center out of bounds".into(),
+            ));
         }
 
         let ru = -w_centre / auu;
         let rv = -w_centre / avv;
         if !ru.is_finite() || !rv.is_finite() || ru <= 0.0 || rv <= 0.0 {
             return Err(CctagError::EllipseFitting(
-                "conique non définie positive".into(),
+                "conic is not positive definite".into(),
             ));
         }
 
@@ -161,7 +163,7 @@ impl Ellipse {
         Self::new(Point2::new(cx, cy), a, b, thetarad)
     }
 
-    /// Rayon de l'ellipse dans la direction globale `theta`.
+    /// Radius of the ellipse along global direction `theta`.
     #[inline]
     pub fn radius_in_direction(&self, theta: f32) -> f32 {
         let phi = theta - self.angle;
@@ -170,7 +172,7 @@ impl Ellipse {
         1.0 / (cp * cp / (self.a * self.a) + sp * sp / (self.b * self.b)).sqrt()
     }
 
-    /// Distance radiale signée d'un point à l'ellipse : `|p - centre| - rayon(theta)`.
+    /// Signed radial distance from a point to the ellipse: `|p - center| - radius(theta)`.
     #[inline]
     pub fn radial_distance(&self, p: Point2) -> f32 {
         let d = p - self.center;
@@ -178,7 +180,7 @@ impl Ellipse {
         r - self.radius_in_direction(d.angle())
     }
 
-    /// Périmètre rastérisé (`rasterizeEllipsePerimeter`, `EllipseFromPoints.cpp:233`).
+    /// Rasterized perimeter (`rasterizeEllipsePerimeter`, `EllipseFromPoints.cpp:233`).
     pub fn rasterize_perimeter(&self) -> f32 {
         let ca = self.angle.cos();
         let sa = self.angle.sin();
@@ -207,7 +209,7 @@ impl Ellipse {
         (diff1 + diff2) * 2.0
     }
 
-    /// Test `isInEllipse` de CCTag (`p^T Q p * p^T Q center > 0`).
+    /// CCTag `isInEllipse` test (`p^T Q p * p^T Q center > 0`).
     #[inline]
     pub fn is_in_ellipse(&self, p: Point2) -> bool {
         let c = self.conic();
@@ -225,13 +227,13 @@ impl Ellipse {
         s1 * s2 > 0.0
     }
 
-    /// Périmètre (approximation de Ramanujan, suffisante pour les tests de qualité).
+    /// Perimeter (Ramanujan approximation, sufficient for quality checks).
     #[inline]
     pub fn perimeter(&self) -> f32 {
         PI * (3.0 * (self.a + self.b) - ((3.0 * self.a + self.b) * (self.a + 3.0 * self.b)).sqrt())
     }
 
-    /// Test d'appartenance (y compris le contour).
+    /// Membership test including the contour boundary.
     #[inline]
     pub fn contains(&self, p: Point2) -> bool {
         let d = p - self.center;
@@ -242,7 +244,7 @@ impl Ellipse {
         (u * u) / (self.a * self.a) + (v * v) / (self.b * self.b) <= 1.0 + EPS
     }
 
-    /// Abscisses des intersections de l'ellipse avec l'horizontale `y`, triées.
+    /// Sorted x-coordinates where the ellipse intersects the horizontal line `y`.
     pub fn intersect_horizontal(&self, y: f32) -> Vec<f32> {
         let ct = self.angle.cos();
         let st = self.angle.sin();
@@ -267,7 +269,7 @@ impl Ellipse {
         out
     }
 
-    /// Valeur algébrique de la conique en `p` (négative à l'intérieur).
+    /// Algebraic conic value at `p` (negative inside the ellipse).
     pub fn conic_value(&self, p: Point2) -> f32 {
         let conic = self.conic();
         let (x, y) = (p.x, p.y);
@@ -279,7 +281,7 @@ impl Ellipse {
             + conic[(2, 2)]
     }
 
-    /// Projection radiale d'un point sur le contour de l'ellipse.
+    /// Radial projection of a point onto the ellipse contour.
     pub fn point_on_ellipse(&self, p: Point2) -> Point2 {
         let direction = p - self.center;
         let radius = direction.norm();
@@ -289,7 +291,7 @@ impl Ellipse {
         self.center + direction * (self.radius_in_direction(direction.angle()) / radius)
     }
 
-    /// Distance polaire point-ellipse de CCTag : `conic(p)^2 / |grad conic|^2`.
+    /// CCTag polar point-to-ellipse distance: `conic(p)^2 / |grad conic|^2`.
     pub fn polar_distance(&self, p: Point2) -> f32 {
         let conic = self.conic();
         let x = p.x;
@@ -304,18 +306,18 @@ impl Ellipse {
         value * value / denominator
     }
 
-    /// Ellipse homothétique de facteur `scale`.
+    /// Homothetically scaled ellipse with the same center and angle.
     pub fn scaled(&self, scale: f32) -> Result<Self> {
         Self::new(self.center, self.a * scale, self.b * scale, self.angle)
     }
 
-    /// Aire géométrique : `π · a · b`.
+    /// Geometric area: `π · a · b`.
     #[inline]
     pub fn area(&self) -> f32 {
         PI * self.a * self.b
     }
 
-    /// Excentricité dans `[0, 1)` : `sqrt(1 - (b/a)²)`.
+    /// Eccentricity in `[0, 1)`: `sqrt(1 - (b/a)²)`.
     #[inline]
     pub fn eccentricity(&self) -> f32 {
         (1.0 - (self.b * self.b) / (self.a * self.a))
@@ -323,7 +325,7 @@ impl Ellipse {
             .sqrt()
     }
 
-    /// Échantillonne `n` points uniformément répartis en paramètre angulaire sur le contour.
+    /// Samples `n` points uniformly in eccentric angle along the contour.
     pub fn sample_points(&self, n: usize) -> Vec<Point2> {
         if n == 0 {
             return Vec::new();
@@ -343,7 +345,7 @@ impl Ellipse {
             .collect()
     }
 
-    /// Boîte englobante analytique alignée aux axes : `(min, max)`.
+    /// Analytic axis-aligned bounding box: `(min, max)`.
     pub fn bounding_box(&self) -> (Point2, Point2) {
         let (ca, sa) = (self.angle.cos(), self.angle.sin());
         let dx = (self.a * ca).hypot(self.b * sa);

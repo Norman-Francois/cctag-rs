@@ -1,7 +1,7 @@
-//! Générateur de mires CCTag imprimables et synthétiques (PNG / SVG).
+//! Generator for printable and synthetic CCTag targets (PNG / SVG).
 //!
-//! Génère des marqueurs strictement conformes aux tables officielles (`r_i = r_outer / ratio`) :
-//! couronne la plus externe noire, alternance noir/blanc vers le disque central blanc.
+//! Produces markers strictly matching the official ratio tables (`r_i = r_outer / ratio`):
+//! outermost ring in black, alternating black/white rings down to a white inner disk.
 
 use std::fmt::Write as _;
 
@@ -14,7 +14,7 @@ fn marker_radii(id: usize, n_crowns: usize, outer_radius: f32) -> Result<Vec<f32
     let bank = MarkerBank::new(n_crowns)?;
     let ratios = bank.signature(id).ok_or_else(|| {
         CctagError::Bank(format!(
-            "identifiant {id} hors limites pour {n_crowns} couronnes (max {})",
+            "marker ID {id} is out of range for {n_crowns} crowns (max {})",
             bank.len().saturating_sub(1)
         ))
     })?;
@@ -26,11 +26,11 @@ fn marker_radii(id: usize, n_crowns: usize, outer_radius: f32) -> Result<Vec<f32
     Ok(radii)
 }
 
-/// Génère une image en niveaux de gris (`size_px × size_px`) contenant le marqueur `id`
-/// centré, sur-échantillonné `8×8` en convention pixel OpenCV.
+/// Generates a square grayscale image (`size_px × size_px`) containing marker `id`
+/// centered and `8×8` supersampled using OpenCV pixel coordinates.
 ///
-/// - `margin_ratio` : fraction de `size_px` laissée en marge blanche de chaque côté (`0.0..0.45`).
-///   Une marge recommandée est `0.12..0.20` (zone blanche de garde pour Canny et S7).
+/// - `margin_ratio`: fraction of `size_px` left as a white margin on each side (`0.0..0.45`).
+///   A margin in `0.12..0.20` is recommended to give Canny and S7 a clean white guard band.
 pub fn render_marker_gray(
     id: usize,
     n_crowns: usize,
@@ -40,8 +40,8 @@ pub fn render_marker_gray(
     render_marker_gray_with_cross(id, n_crowns, size_px, margin_ratio, false)
 }
 
-/// Variante de [`render_marker_gray`] permettant d'ajouter une petite croix grise
-/// au centre du disque blanc (`add_cross = true`, équivalent à `--addCross` de CCTag).
+/// Variant of [`render_marker_gray`] that optionally adds a small light-gray cross
+/// at the center of the inner white disk (`add_cross = true`, equivalent to CCTag `--addCross`).
 pub fn render_marker_gray_with_cross(
     id: usize,
     n_crowns: usize,
@@ -50,11 +50,11 @@ pub fn render_marker_gray_with_cross(
     add_cross: bool,
 ) -> Result<GrayImage> {
     if size_px < 16 {
-        return Err(CctagError::Config("size_px doit être >= 16 pixels".into()));
+        return Err(CctagError::Config("size_px must be >= 16 pixels".into()));
     }
     if !margin_ratio.is_finite() || !(0.0..0.45).contains(&margin_ratio) {
         return Err(CctagError::Config(
-            "margin_ratio doit être dans [0.0, 0.45)".into(),
+            "margin_ratio must be finite and in [0.0, 0.45)".into(),
         ));
     }
 
@@ -99,11 +99,11 @@ pub fn render_marker_gray_with_cross(
     Ok(image)
 }
 
-/// Génère un document SVG vectoriel autonome dimensionné en millimètres, prêt à imprimer.
+/// Generates a standalone vector SVG document sized in millimeters, ready for printing.
 ///
-/// - `outer_radius_mm` : rayon de la couronne externe noire (`> 0`).
-/// - `margin_mm` : marge blanche autour du marqueur (`>= 0`, recommandé `>= 0.25 * outer_radius_mm`).
-/// - `show_id_label` : si `true` et `margin_mm >= 3.0`, inscrit discrètement `#id` en coin inférieur.
+/// - `outer_radius_mm`: radius of the outermost black ring (`> 0`).
+/// - `margin_mm`: white margin around the marker (`>= 0`, recommended `>= 0.25 * outer_radius_mm`).
+/// - `show_id_label`: if `true` and `margin_mm >= 3.0`, prints a subtle `#id` label in the bottom margin.
 pub fn render_marker_svg(
     id: usize,
     n_crowns: usize,
@@ -121,8 +121,8 @@ pub fn render_marker_svg(
     )
 }
 
-/// Variante de [`render_marker_svg`] permettant d'ajouter une petite croix grise centrée
-/// (`add_cross = true`, équivalent à `--addCross` dans `alicevision/CCTag`).
+/// Variant of [`render_marker_svg`] that optionally adds a centered light-gray cross
+/// (`add_cross = true`, equivalent to `--addCross` in `alicevision/CCTag`).
 pub fn render_marker_svg_with_cross(
     id: usize,
     n_crowns: usize,
@@ -133,12 +133,12 @@ pub fn render_marker_svg_with_cross(
 ) -> Result<String> {
     if !outer_radius_mm.is_finite() || outer_radius_mm <= 0.0 {
         return Err(CctagError::Config(
-            "outer_radius_mm doit être strictement positif".into(),
+            "outer_radius_mm must be finite and > 0".into(),
         ));
     }
     if !margin_mm.is_finite() || margin_mm < 0.0 {
         return Err(CctagError::Config(
-            "margin_mm doit être positif ou nul".into(),
+            "margin_mm must be finite and >= 0".into(),
         ));
     }
 
@@ -234,7 +234,7 @@ mod tests {
         let center_px = img_cross.get_pixel(128, 128).0[0];
         assert!(
             (150..=230).contains(&center_px),
-            "pixel central attendu gris clair, reçu {center_px}"
+            "expected light-gray center pixel, got {center_px}"
         );
         assert_eq!(img_no_cross.get_pixel(128, 128).0[0], 255);
 

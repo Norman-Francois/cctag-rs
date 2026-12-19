@@ -1,7 +1,7 @@
-//! Points 2D affines en coordonnées pixels `f32` (ADR-0007 : pas de coordonnée homogène).
+//! Affine 2D points in `f32` pixel coordinates (ADR-0007: no homogeneous coordinates).
 //!
-//! Convention de repère : `(0, 0)` correspond au centre du pixel en haut à gauche, `x` vers la
-//! droite et `y` vers le bas (identique à OpenCV).
+//! Coordinate convention: `(0, 0)` is the center of the top-left pixel, `x` points
+//! right, and `y` points down (matching OpenCV).
 //!
 //! ```rust
 //! use cctag_core::Point2;
@@ -15,7 +15,7 @@ use std::ops::{Add, Mul, Sub};
 #[cfg(feature = "serde")]
 use serde::Serialize;
 
-/// Point 2D en coordonnées affines, en `f32`.
+/// 2D point in affine `f32` coordinates.
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct Point2 {
@@ -44,7 +44,7 @@ impl Point2 {
         self.x * other.x + self.y * other.y
     }
 
-    /// Angle polaire dans `(-pi, pi]`.
+    /// Polar angle in `(-pi, pi]`.
     #[inline]
     pub fn angle(self) -> f32 {
         self.y.atan2(self.x)

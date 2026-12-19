@@ -1,26 +1,26 @@
-//! Point de contour issu de Canny, référencé par indice (ADR-0010).
+//! Canny edge point referenced by index (ADR-0010).
 
-/// Identifiant d'un point de contour dans une `EdgePointCollection`.
+/// Identifier of an edge point within an `EdgePointCollection`.
 pub type EdgeId = u32;
 
-/// Point de contour avec position sous-pixel et gradient.
+/// Edge point with subpixel position and image gradient.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct EdgePoint {
-    /// Position x sous-pixel.
+    /// Subpixel x coordinate.
     pub x: f32,
-    /// Position y sous-pixel.
+    /// Subpixel y coordinate.
     pub y: f32,
-    /// Composante x du gradient (non normalisée).
+    /// Unnormalized x gradient component.
     pub gx: f32,
-    /// Composante y du gradient (non normalisée).
+    /// Unnormalized y gradient component.
     pub gy: f32,
-    /// Norme du gradient : `hypot(gx, gy)`.
+    /// Gradient magnitude: `hypot(gx, gy)`.
     pub magnitude: f32,
-    /// Nombre de votes reçus lors de l'étape S3.
+    /// Number of votes received during stage S3.
     pub votes: u32,
-    /// Segment auquel le point appartient, rempli par S4.
+    /// Segment ID owning this point, populated by stage S4.
     pub segment: Option<EdgeId>,
-    /// Longueur moyenne de la ligne de champ reconstruite lors du vote.
+    /// Mean length of the field line reconstructed during voting.
     pub flow_length: f32,
 }
 
@@ -39,7 +39,7 @@ impl EdgePoint {
         }
     }
 
-    /// Gradient unitaire. Renvoie `None` si la magnitude est nulle.
+    /// Unit gradient vector. Returns `None` if the magnitude is zero.
     #[inline]
     pub fn unit_gradient(&self) -> Option<(f32, f32)> {
         if self.magnitude <= f32::EPSILON {
@@ -48,8 +48,8 @@ impl EdgePoint {
         Some((self.gx / self.magnitude, self.gy / self.magnitude))
     }
 
-    /// Direction de la ligne de champ : ici la direction du gradient (radiale pour
-    /// des ellipses concentriques). Le signe du pas donne l'aller/le retour.
+    /// Field-line direction: the gradient direction (radial for concentric ellipses).
+    /// The step sign chooses forward vs. backward traversal.
     #[inline]
     pub fn field_direction(&self) -> Option<(f32, f32)> {
         self.unit_gradient()

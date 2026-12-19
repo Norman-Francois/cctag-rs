@@ -1,36 +1,36 @@
 //! # CCTag Rust (`cctag-core`)
 //!
-//! Portage **100 % Rust**, déterministe et parallélisé d'[`alicevision/CCTag`](https://github.com/alicevision/CCTag)
-//! — détecteur et identificateur de marqueurs fiduciaires circulaires concentriques
-//! (Calvet et al., CVPR 2016) pour la photogrammétrie, la robotique et la métrologie.
+//! Deterministic, parallelized **100% pure-Rust** port of [`alicevision/CCTag`](https://github.com/alicevision/CCTag)
+//! — a concentric circular fiducial marker detector and identifier (Calvet et al., CVPR 2016)
+//! built for photogrammetry, robotics, and metrology.
 //!
-//! - **Zéro dépendance C++** : ni OpenCV, ni Eigen, ni Boost, ni CUDA requis.
-//! - **Déterministe bit à bit** : sorties identiques quel que soit le nombre de threads
-//!   ([`Params::num_threads`]), avec réduction ordonnée sous `rayon`.
-//! - **Maîtrise RAM sur 24+ MP** : grille compacte `4 o/px`, traitement niveau par niveau sans
-//!   clones redondants et paquets bornés par [`Params::max_concurrent_images`].
-//! - **API plate prête FFI** : aucun générique, trait ou lifetime dans les signatures publiques.
+//! - **Zero C++ dependencies**: no OpenCV, Eigen, Boost, or CUDA required.
+//! - **Bit-exact determinism**: identical outputs regardless of thread count
+//!   ([`Params::num_threads`]), using ordered reductions under `rayon`.
+//! - **Bounded RAM on 24+ MP images**: compact `4 B/px` lookup grid, layer-by-layer processing
+//!   without redundant clones, and batch concurrency capped by [`Params::max_concurrent_images`].
+//! - **Flat FFI-ready API**: no generics, traits, or lifetimes in root public signatures.
 //!
-//! ## Documentation et guides complets (format web)
+//! ## Guides and handbook (`cargo doc`)
 //!
-//! Parcourez le manuel complet intégré dans [`guides`] :
-//! - [`guides::utilisateur`] : marqueurs 3/4 couronnes, bonnes pratiques terrain, manuel CLI, recettes, RAM/CPU ;
-//! - [`guides::api_rust`] : intégration Rust, batch, banques personnalisées, ellipses, homographie, FFI ;
-//! - [`guides::parametres`] : les 33 champs de [`Params`], règles de validation et profils ;
-//! - [`guides::algorithme`] : pipeline mathématique S1–S7, conventions et déterminisme Rayon ;
-//! - [`guides::architecture`] : couches, validation oracle C++ et benchmarks mesurés.
+//! Explore the integrated handbook in [`guides`]:
+//! - [`guides::user_guide`]: 3/4-crown markers, capture best practices, CLI reference, recipes, RAM/CPU sizing;
+//! - [`guides::rust_api`]: Rust integration, [`Detector`], batch mode, custom banks, ellipses, homography, FFI;
+//! - [`guides::parameters`]: all 33 [`Params`] fields, validation rules, and built-in presets;
+//! - [`guides::algorithm`]: mathematical pipeline S1–S7, coordinate conventions, and Rayon determinism;
+//! - [`guides::architecture`]: layered design, C++ oracle validation, benchmarks, and ADRs 0001–0039.
 //!
-//! ## Exemple rapide
+//! ## Quick start
 //!
 //! ```rust
 //! use cctag_core::{detect, DetectionStatus, Params};
 //! use image::{GrayImage, Luma};
 //!
-//! // Image de test minimale (une image réelle contient des marqueurs 3 ou 4 couronnes).
+//! // Minimal test image (real images contain 3- or 4-crown CCTag markers).
 //! let img = GrayImage::from_pixel(64, 64, Luma([255]));
 //! let params = Params {
 //!     n_crowns: 3,
-//!     num_threads: Some(1), // ou None pour utiliser tous les cœurs
+//!     num_threads: Some(1), // or None to use all CPU cores
 //!     ..Params::default()
 //! };
 //!
@@ -43,14 +43,14 @@
 //! # Ok::<(), cctag_core::CctagError>(())
 //! ```
 //!
-//! ## Features Cargo
+//! ## Cargo features
 //!
-//! - **`parallel`** *(activée par défaut)* : parallélisme CPU intra-image et batch via `rayon`.
-//!   Désactivez-la avec `default-features = false` pour compiler sans `rayon`.
-//! - **`serde`** *(activée par défaut)* : dérives `Serialize` / `Deserialize` sur les types publics.
-//! - **`image-io`** *(activée par défaut)* : active les codecs PNG/JPEG/TIFF/BMP et `detect_file`.
-//! - **`overlay`** : helpers de rendu graphique sur images/tampons bruts.
-//! - **`internals`** : expose les modules internes `imaging`, `detection` et `identify`.
+//! - **`parallel`** *(enabled by default)*: intra-image and batch CPU parallelism via `rayon`.
+//!   Disable with `default-features = false` to build without `rayon`.
+//! - **`serde`** *(enabled by default)*: `Serialize` / `Deserialize` derives on public types.
+//! - **`image-io`** *(enabled by default)*: PNG/JPEG/TIFF/BMP codecs and `detect_file`.
+//! - **`overlay`**: pure-Rust rendering helpers for annotated RGB/BGR images and raw buffers.
+//! - **`internals`**: exposes internal modules `imaging`, `detection`, and `identify`.
 
 #![forbid(unsafe_code)]
 
@@ -65,7 +65,7 @@ pub mod overlay;
 mod parallel;
 pub mod params;
 
-/// Couche image (le nom `imaging` évite un conflit avec la crate `image`).
+/// Image layer (named `imaging` to avoid colliding with the `image` crate).
 #[cfg(feature = "internals")]
 #[path = "image/mod.rs"]
 pub mod imaging;
@@ -102,69 +102,70 @@ pub use params::Params;
 #[cfg(feature = "serde")]
 use serde::Serialize;
 
-/// Type scalaire utilisé dans tout le pipeline (ADR-0003).
+/// Scalar type used across the entire pipeline (ADR-0003).
 pub type Scalar = f32;
 
-/// Statut d'un marqueur détecté (ADR-0009).
+/// Status of a detected marker candidate (ADR-0009).
 #[non_exhaustive]
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(Serialize))]
 pub enum DetectionStatus {
-    /// Identification fiable : seul cas considéré comme valide par CCTag.
+    /// Reliably identified: the only status considered valid by CCTag.
     Reliable,
-    /// Localisé mais non identifié.
+    /// Geometrically localized, but identification did not succeed.
     Unidentified,
-    /// Aucune coupe selectable lors de l'identification.
+    /// No radial cuts could be selected during identification.
     NoSelectedCuts,
-    /// Rejeté par les contrôles géométriques.
+    /// Rejected by geometric validation checks.
     Rejected,
 }
 
-/// Marqueur détecté : API publique plate, sans lifetime ni generic (ADR-0001).
+/// Detected marker: flat public API without lifetimes or generics (ADR-0001).
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct DetectedMarker {
-    /// Identifiant 0-based issu de la banque (`0..31` pour 3 couronnes, `0..127` pour 4),
-    /// identique à `CCTag::id()` dans l'implémentation C++.
+    /// 0-based marker bank ID (`0..=31` for 3 crowns, `0..=127` for 4 crowns),
+    /// matching `CCTag::id()` in the C++ implementation.
     pub id: Option<usize>,
-    /// Centre image estimé.
+    /// Estimated subpixel image center.
     pub center: Point2,
-    /// Ellipses concentriques, de la plus interne à la plus externe.
+    /// Concentric ellipses, ordered from innermost to outermost.
     pub ellipses: Vec<Ellipse>,
-    /// Homographie image → plan du marqueur, ligne par ligne (row-major).
+    /// Image-to-marker-plane homography in row-major order.
     pub homography: [f32; 9],
-    /// Indice du niveau de pyramide où le marqueur a été détecté.
+    /// Index of the pyramid layer where the marker was originally detected.
     pub pyramid_level: usize,
-    /// Facteur d'échelle entre ce niveau et l'image d'origine.
+    /// Scale factor between that pyramid layer and the original image.
     pub scale: f32,
-    /// Qualité du marqueur : `1.0 / residual` (avec `residual >= 1e-6`) lorsque
-    /// l'identification est exécutée (`do_identification == true`), ou
-    /// `scale * sum(normGradient)` en mode localisation seule (`do_identification == false`).
+    /// Marker quality score: `1.0 / residual` (with `residual >= 1e-6`) when
+    /// identification runs (`do_identification == true`), or `scale * sum(normGradient)`
+    /// in localization-only mode (`do_identification == false`).
     pub quality: f32,
+    /// Final classification status of this candidate.
     pub status: DetectionStatus,
 }
 
 impl DetectedMarker {
-    /// Vrai si le marqueur a été identifié de façon fiable (`DetectionStatus::Reliable`).
+    /// Returns `true` if the marker was reliably identified ([`DetectionStatus::Reliable`]).
     #[inline]
     pub fn is_reliable(&self) -> bool {
         self.status == DetectionStatus::Reliable
     }
 
-    /// Ellipse la plus externe (cercle frontière de référence).
+    /// Outermost ellipse (reference boundary circle in the marker plane).
     #[inline]
     pub fn outer_ellipse(&self) -> Option<&Ellipse> {
         self.ellipses.last()
     }
 
-    /// Ellipse la plus interne détectée ou rétro-projetée.
+    /// Innermost detected or reprojected ellipse.
     #[inline]
     pub fn inner_ellipse(&self) -> Option<&Ellipse> {
         self.ellipses.first()
     }
 
-    /// Projette un point image `(x, y)` (pixels) dans le plan normalisé du marqueur
-    /// (où l'ellipse externe devient le cercle unité centré en `(0, 0)`).
+    /// Projects an image point `(x, y)` (pixels) into the normalized marker plane
+    /// (where the outer ellipse maps to the unit circle centered at `(0, 0)`).
     pub fn image_to_plane(&self, p: Point2) -> Option<Point2> {
         let h = &self.homography;
         let x = h[0] * p.x + h[1] * p.y + h[2];
@@ -177,7 +178,7 @@ impl DetectedMarker {
         }
     }
 
-    /// Projette un point du plan du marqueur vers les coordonnées image (pixels).
+    /// Projects a point from the normalized marker plane back to image pixel coordinates.
     pub fn plane_to_image(&self, p: Point2) -> Option<Point2> {
         let h = nalgebra::Matrix3::from_row_slice(&self.homography);
         let inv = h.try_inverse()?;
@@ -191,7 +192,7 @@ impl DetectedMarker {
         }
     }
 
-    /// Projette les 4 coins du carré circonscrit `[-1, 1]²` du plan marqueur vers l'image.
+    /// Projects the 4 corners of the circumscribed square `[-1, 1]²` into image coordinates.
     pub fn quad_corners(&self) -> Option<[Point2; 4]> {
         Some([
             self.plane_to_image(Point2::new(-1.0, -1.0))?,
@@ -201,21 +202,20 @@ impl DetectedMarker {
         ])
     }
 
-    /// Boîte englobante alignée aux axes de l'ellipse externe : `(min, max)`.
+    /// Axis-aligned bounding box of the outer ellipse: `(min, max)`.
     pub fn bounding_box(&self) -> Option<(Point2, Point2)> {
         self.outer_ellipse().map(Ellipse::bounding_box)
     }
 }
 
-/// Point d'entrée principal : détecte les marqueurs d'une image en niveaux de gris.
-///
-/// La banque utilisée est celle intégrée pour `params.n_crowns`.
+/// Main entry point: detects markers in a grayscale image using the built-in bank
+/// for `params.n_crowns`.
 pub fn detect(image: &image::GrayImage, params: &Params) -> Result<Vec<DetectedMarker>> {
     let bank = MarkerBank::new(params.n_crowns)?;
     detect_with_bank(image, params, &bank)
 }
 
-/// Variante avec banque explicite (fichier ou personnalisée).
+/// Detects markers in a grayscale image using an explicit (file-loaded or custom) bank.
 pub fn detect_with_bank(
     image: &image::GrayImage,
     params: &Params,
@@ -223,12 +223,12 @@ pub fn detect_with_bank(
 ) -> Result<Vec<DetectedMarker>> {
     params.validate()?;
     if bank.is_empty() {
-        return Err(CctagError::Bank("banque vide".into()));
+        return Err(CctagError::Bank("marker bank is empty".into()));
     }
     detection::detect_pipeline(image, params, bank)
 }
 
-/// Charge une image depuis un fichier disque (PNG, JPEG, TIFF, BMP) et détecte les marqueurs.
+/// Loads an image from disk (PNG, JPEG, TIFF, BMP) and detects markers in it.
 #[cfg(feature = "image-io")]
 pub fn detect_file(
     path: impl AsRef<std::path::Path>,
@@ -241,7 +241,7 @@ pub fn detect_file(
     detect(&img, params)
 }
 
-/// Détecte les marqueurs depuis une [`image::DynamicImage`] (convertie en luminance).
+/// Detects markers in an [`image::DynamicImage`] (converted to 8-bit luminance).
 pub fn detect_image(image: &image::DynamicImage, params: &Params) -> Result<Vec<DetectedMarker>> {
     detect(&image.to_luma8(), params)
 }
@@ -255,20 +255,22 @@ fn raw_gray_to_image(
     let w = width as usize;
     let h = height as usize;
     if w == 0 || h == 0 {
-        return Err(CctagError::InvalidImage("dimensions nulles".into()));
+        return Err(CctagError::InvalidImage(
+            "image dimensions must be non-zero".into(),
+        ));
     }
     if stride < w {
         return Err(CctagError::InvalidImage(format!(
-            "stride ({stride}) inférieur à la largeur ({w})"
+            "stride ({stride}) is smaller than image width ({w})"
         )));
     }
     let required = (h - 1)
         .checked_mul(stride)
         .and_then(|off| off.checked_add(w))
-        .ok_or_else(|| CctagError::InvalidImage("dépassement de taille tampon".into()))?;
+        .ok_or_else(|| CctagError::InvalidImage("image buffer size overflow".into()))?;
     if data.len() < required {
         return Err(CctagError::InvalidImage(format!(
-            "tampon trop petit ({} octets < {required} requis)",
+            "image buffer too small ({} bytes < {required} required)",
             data.len()
         )));
     }
@@ -282,11 +284,11 @@ fn raw_gray_to_image(
         }
         image::GrayImage::from_raw(width, height, buf)
     }
-    .ok_or_else(|| CctagError::InvalidImage("tampon gris invalide".into()))
+    .ok_or_else(|| CctagError::InvalidImage("invalid grayscale buffer".into()))
 }
 
-/// Détecte les marqueurs depuis un tampon brut 8 bits par pixel (`u8`), en gérant le `stride`
-/// (nombre d'octets entre deux lignes consécutives, utile pour caméras/GStreamer/FFI).
+/// Detects markers from a raw 8-bit grayscale buffer (`u8`) with explicit row `stride`
+/// (bytes per row, useful for cameras, GStreamer, and FFI).
 pub fn detect_raw_gray(
     data: &[u8],
     width: u32,
@@ -301,13 +303,13 @@ pub fn detect_raw_gray(
 
 #[inline]
 fn rgb_to_luma(r: u8, g: u8, b: u8) -> u8 {
-    // Coefficients fixes BT.601 (identiques à OpenCV cvtColor BGR2GRAY / RGB2GRAY).
-    // Somme exacte : 19595 + 38470 + 7471 = 65536, préservant r == g == b -> v bit à bit.
+    // Fixed-point BT.601 coefficients (matching OpenCV cvtColor BGR2GRAY / RGB2GRAY).
+    // Exact sum: 19595 + 38470 + 7471 = 65536, preserving r == g == b -> v bit-for-bit.
     ((19_595 * r as u32 + 38_470 * g as u32 + 7_471 * b as u32 + 32_768) >> 16) as u8
 }
 
-/// Convertit un tampon brut entrelacé (1, 3 ou 4 canaux, RGB ou BGR) en image luminance 8 bits
-/// sans allouer de copie couleur intermédiaire (luminance BT.601 compatible OpenCV).
+/// Converts a raw interleaved buffer (1, 3, or 4 channels, RGB or BGR) into an 8-bit
+/// luminance image without allocating an intermediate color copy (OpenCV-compatible BT.601).
 pub fn color_buffer_to_gray(
     data: &[u8],
     width: u32,
@@ -317,16 +319,16 @@ pub fn color_buffer_to_gray(
 ) -> Result<image::GrayImage> {
     if !matches!(channels, 1 | 3 | 4) {
         return Err(CctagError::InvalidImage(format!(
-            "nombre de canaux non supporté ({channels}, attendu 1, 3 ou 4)"
+            "unsupported channel count ({channels}, expected 1, 3, or 4)"
         )));
     }
     let expected = (width as usize)
         .checked_mul(height as usize)
         .and_then(|px| px.checked_mul(channels))
-        .ok_or_else(|| CctagError::InvalidImage("dépassement de taille image".into()))?;
+        .ok_or_else(|| CctagError::InvalidImage("image buffer size overflow".into()))?;
     if width == 0 || height == 0 || data.len() != expected {
         return Err(CctagError::InvalidImage(format!(
-            "tampon image invalide ({} octets pour {width}x{height}x{channels})",
+            "invalid image buffer ({} bytes for {width}x{height}x{channels})",
             data.len()
         )));
     }
@@ -355,7 +357,7 @@ pub fn color_buffer_to_gray(
         _ => unreachable!(),
     };
     image::GrayImage::from_raw(width, height, gray_buf)
-        .ok_or_else(|| CctagError::InvalidImage("tampon luminance invalide".into()))
+        .ok_or_else(|| CctagError::InvalidImage("invalid luminance buffer".into()))
 }
 
 fn detect_raw_color(
@@ -371,7 +373,7 @@ fn detect_raw_color(
     detect(&gray, params)
 }
 
-/// Détecte les marqueurs depuis un tampon brut RGB24 (`width * height * 3` octets).
+/// Detects markers from a raw RGB24 buffer (`width * height * 3` bytes).
 pub fn detect_raw_rgb(
     data: &[u8],
     width: u32,
@@ -381,7 +383,7 @@ pub fn detect_raw_rgb(
     detect_raw_color(data, width, height, 3, false, params)
 }
 
-/// Détecte les marqueurs depuis un tampon brut BGR24 (ordre OpenCV, `width * height * 3` octets).
+/// Detects markers from a raw BGR24 buffer (OpenCV order, `width * height * 3` bytes).
 pub fn detect_raw_bgr(
     data: &[u8],
     width: u32,
@@ -391,7 +393,7 @@ pub fn detect_raw_bgr(
     detect_raw_color(data, width, height, 3, true, params)
 }
 
-/// Détecte les marqueurs depuis un tampon brut RGBA32 (`width * height * 4` octets, alpha ignoré).
+/// Detects markers from a raw RGBA32 buffer (`width * height * 4` bytes, alpha ignored).
 pub fn detect_raw_rgba(
     data: &[u8],
     width: u32,
@@ -401,7 +403,7 @@ pub fn detect_raw_rgba(
     detect_raw_color(data, width, height, 4, false, params)
 }
 
-/// Détecte les marqueurs depuis un tampon brut BGRA32 (ordre OpenCV avec alpha, `width * height * 4` octets).
+/// Detects markers from a raw BGRA32 buffer (OpenCV order with alpha, `width * height * 4` bytes).
 pub fn detect_raw_bgra(
     data: &[u8],
     width: u32,
@@ -411,10 +413,10 @@ pub fn detect_raw_bgra(
     detect_raw_color(data, width, height, 4, true, params)
 }
 
-/// Détecte les marqueurs sur un lot d'images en parallèle (ordre d'entrée préservé).
+/// Detects markers across a batch of images in parallel (input order preserved).
 ///
-/// La banque utilisée est celle intégrée pour `params.n_crowns`. Le parallélisme
-/// est piloté par `params.num_threads` et la feature Cargo `parallel`.
+/// Uses the built-in bank for `params.n_crowns`. Parallelism is controlled by
+/// `params.num_threads` and the `parallel` Cargo feature.
 pub fn detect_batch(
     images: &[&image::GrayImage],
     params: &Params,
@@ -423,7 +425,7 @@ pub fn detect_batch(
     detect_batch_with_bank(images, params, &bank)
 }
 
-/// Variante batch avec banque explicite (ordre d'entrée préservé).
+/// Batch detection variant with an explicit marker bank (input order preserved).
 pub fn detect_batch_with_bank(
     images: &[&image::GrayImage],
     params: &Params,
@@ -431,7 +433,7 @@ pub fn detect_batch_with_bank(
 ) -> Result<Vec<Result<Vec<DetectedMarker>>>> {
     params.validate()?;
     if bank.is_empty() {
-        return Err(CctagError::Bank("banque vide".into()));
+        return Err(CctagError::Bank("marker bank is empty".into()));
     }
     parallel::run_with_threads(params.num_threads, || {
         #[cfg(feature = "parallel")]
@@ -454,7 +456,7 @@ pub fn detect_batch_with_bank(
     })
 }
 
-/// Détecteur réutilisable conservant des [`Params`] validés et une [`MarkerBank`] préchargée.
+/// Reusable detector holding validated [`Params`] and a preloaded [`MarkerBank`].
 #[derive(Clone, Debug)]
 pub struct Detector {
     params: Params,
@@ -462,40 +464,40 @@ pub struct Detector {
 }
 
 impl Detector {
-    /// Crée un détecteur validé avec la banque intégrée correspondant à `params.n_crowns`.
+    /// Creates a validated detector using the built-in bank for `params.n_crowns`.
     pub fn new(params: Params) -> Result<Self> {
         params.validate()?;
         let bank = MarkerBank::new(params.n_crowns)?;
         Ok(Self { params, bank })
     }
 
-    /// Crée un détecteur validé avec une banque explicite (fichier ou personnalisée).
+    /// Creates a validated detector with an explicit (file-loaded or custom) bank.
     pub fn with_bank(params: Params, bank: MarkerBank) -> Result<Self> {
         params.validate()?;
         if bank.is_empty() {
-            return Err(CctagError::Bank("banque vide".into()));
+            return Err(CctagError::Bank("marker bank is empty".into()));
         }
         Ok(Self { params, bank })
     }
 
-    /// Retourne les paramètres validés utilisés par ce détecteur.
+    /// Returns the validated parameters used by this detector.
     #[inline]
     pub fn params(&self) -> &Params {
         &self.params
     }
 
-    /// Retourne la banque de marqueurs utilisée par ce détecteur.
+    /// Returns the marker bank used by this detector.
     #[inline]
     pub fn bank(&self) -> &MarkerBank {
         &self.bank
     }
 
-    /// Détecte les marqueurs d'une image en niveaux de gris.
+    /// Detects markers in a grayscale image.
     pub fn detect(&self, image: &image::GrayImage) -> Result<Vec<DetectedMarker>> {
         detect_with_bank(image, &self.params, &self.bank)
     }
 
-    /// Charge une image depuis un fichier disque (PNG, JPEG, TIFF, BMP) et détecte les marqueurs.
+    /// Loads an image from disk (PNG, JPEG, TIFF, BMP) and detects markers in it.
     #[cfg(feature = "image-io")]
     pub fn detect_file(&self, path: impl AsRef<std::path::Path>) -> Result<Vec<DetectedMarker>> {
         let img = image::open(path.as_ref())
@@ -504,12 +506,12 @@ impl Detector {
         self.detect(&img)
     }
 
-    /// Détecte les marqueurs depuis une [`image::DynamicImage`] (convertie en luminance).
+    /// Detects markers in an [`image::DynamicImage`] (converted to 8-bit luminance).
     pub fn detect_image(&self, image: &image::DynamicImage) -> Result<Vec<DetectedMarker>> {
         self.detect(&image.to_luma8())
     }
 
-    /// Détecte les marqueurs depuis un tampon brut 8 bits par pixel (`u8`) avec `stride`.
+    /// Detects markers from a raw 8-bit grayscale buffer (`u8`) with explicit row `stride`.
     pub fn detect_raw_gray(
         &self,
         data: &[u8],
@@ -533,7 +535,7 @@ impl Detector {
         self.detect(&gray)
     }
 
-    /// Détecte les marqueurs depuis un tampon brut RGB24 (`width * height * 3` octets).
+    /// Detects markers from a raw RGB24 buffer (`width * height * 3` bytes).
     pub fn detect_raw_rgb(
         &self,
         data: &[u8],
@@ -543,7 +545,7 @@ impl Detector {
         self.detect_raw_color(data, width, height, 3, false)
     }
 
-    /// Détecte les marqueurs depuis un tampon brut BGR24 (ordre OpenCV, `width * height * 3` octets).
+    /// Detects markers from a raw BGR24 buffer (OpenCV order, `width * height * 3` bytes).
     pub fn detect_raw_bgr(
         &self,
         data: &[u8],
@@ -553,7 +555,7 @@ impl Detector {
         self.detect_raw_color(data, width, height, 3, true)
     }
 
-    /// Détecte les marqueurs depuis un tampon brut RGBA32 (`width * height * 4` octets, alpha ignoré).
+    /// Detects markers from a raw RGBA32 buffer (`width * height * 4` bytes, alpha ignored).
     pub fn detect_raw_rgba(
         &self,
         data: &[u8],
@@ -563,7 +565,7 @@ impl Detector {
         self.detect_raw_color(data, width, height, 4, false)
     }
 
-    /// Détecte les marqueurs depuis un tampon brut BGRA32 (ordre OpenCV avec alpha, `width * height * 4` octets).
+    /// Detects markers from a raw BGRA32 buffer (OpenCV order with alpha, `width * height * 4` bytes).
     pub fn detect_raw_bgra(
         &self,
         data: &[u8],
@@ -573,7 +575,7 @@ impl Detector {
         self.detect_raw_color(data, width, height, 4, true)
     }
 
-    /// Détecte les marqueurs sur un lot d'images en parallèle (ordre d'entrée préservé).
+    /// Detects markers across a batch of images in parallel (input order preserved).
     pub fn detect_batch(
         &self,
         images: &[&image::GrayImage],
@@ -625,7 +627,7 @@ mod tests {
         let gray = render_marker_gray(5, 3, 256, 0.15).unwrap();
         let params = Params::three_crowns().with_layers(2);
 
-        // Stride avec padding explicite
+        // Explicit row stride padding
         let w = gray.width() as usize;
         let h = gray.height() as usize;
         let stride = w + 17;
@@ -637,7 +639,7 @@ mod tests {
         let m_ref = detect(&gray, &params).unwrap();
         assert_eq!(m_stride, m_ref);
 
-        // Tampon RGB24 (R=G=B=gray)
+        // RGB24 buffer (R=G=B=gray)
         let mut rgb_buf = Vec::with_capacity(w * h * 3);
         for &px in gray.as_raw() {
             rgb_buf.extend_from_slice(&[px, px, px]);
@@ -645,7 +647,7 @@ mod tests {
         let m_rgb = detect_raw_rgb(&rgb_buf, w as u32, h as u32, &params).unwrap();
         assert_eq!(m_rgb, m_ref);
 
-        // Helpers DetectedMarker
+        // DetectedMarker helpers
         let marker = m_ref.iter().find(|m| m.is_reliable()).unwrap();
         assert_eq!(marker.id, Some(5));
         assert!(marker.outer_ellipse().is_some());
@@ -670,7 +672,7 @@ mod tests {
         let w = gray.width();
         let h = gray.height();
 
-        // Image couleur teintée asymétrique (R != G != B) pour prouver le respect strict de l'ordre des canaux
+        // Asymmetric tinted color image (R != G != B) to verify exact channel ordering
         let mut rgb = Vec::with_capacity(w as usize * h as usize * 3);
         let mut bgr = Vec::with_capacity(w as usize * h as usize * 3);
         let mut rgba = Vec::with_capacity(w as usize * h as usize * 4);
@@ -685,7 +687,7 @@ mod tests {
             bgra.extend_from_slice(&[b, gr, r, 42]);
         }
 
-        // Vérifie la formule BT.601 et l'égalité stricte RGB / BGR / RGBA / BGRA
+        // Verify BT.601 formula and strict RGB / BGR / RGBA / BGRA parity
         let expected_bt601: Vec<u8> = rgb
             .chunks_exact(3)
             .map(|c| {
@@ -703,7 +705,7 @@ mod tests {
         assert_eq!(fast_rgb_gray.as_raw(), fast_rgba_gray.as_raw());
         assert_eq!(fast_rgb_gray.as_raw(), fast_bgra_gray.as_raw());
 
-        // Et vérifie l'équivalence exacte des détections
+        // Verify exact detection parity across all four layouts
         let m_rgb = detect_raw_rgb(&rgb, w, h, &params).unwrap();
         let m_bgr = detect_raw_bgr(&bgr, w, h, &params).unwrap();
         let m_rgba = detect_raw_rgba(&rgba, w, h, &params).unwrap();

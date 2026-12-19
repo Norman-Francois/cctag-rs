@@ -1,9 +1,9 @@
-//! Primitives géométriques 2D : [`Point2`], [`Ellipse`] et
+//! 2D geometric primitives: [`Point2`], [`Ellipse`], and
 //! [`EdgePoint`] / [`EdgeId`].
 //!
-//! Toutes les coordonnées utilisent le repère image OpenCV (`(0, 0)` au centre du pixel
-//! haut-gauche, axe `x` vers la droite, axe `y` vers le bas) et garantissent les
-//! invariants d'[`Ellipse`] (`a >= b > 0`, `angle ∈ (-π/2, π/2]`).
+//! All coordinates use the OpenCV image convention (`(0, 0)` at the center of the
+//! top-left pixel, `x` pointing right, `y` pointing down) and enforce the [`Ellipse`]
+//! invariants (`a >= b > 0`, `angle ∈ (-π/2, π/2]`).
 
 mod edge_point;
 mod ellipse;

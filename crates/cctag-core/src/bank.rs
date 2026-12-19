@@ -1,16 +1,16 @@
-//! Banque de marqueurs : tables officielles et matching euclidien (ADR-0003).
+//! Marker bank: official ratio tables and Euclidean matching (ADR-0003).
 //!
-//! Contient les tables intégrées issues d'`alicevision/CCTag` :
-//! - **3 couronnes** (`ID_THREE_CROWNS`) : 32 signatures de 5 ratios (`r_outer / r_i`),
-//!   identifiants **0-based** `0..=31` dans [`DetectedMarker::id`](crate::DetectedMarker::id).
-//! - **4 couronnes** (`ID_FOUR_CROWNS`) : 128 signatures de 7 ratios,
-//!   identifiants **0-based** `0..=127`.
+//! Contains the built-in tables from `alicevision/CCTag`:
+//! - **3 crowns** (`ID_THREE_CROWNS`): 32 signatures of 5 ratios (`r_outer / r_i`),
+//!   **0-based** identifiers `0..=31` in [`DetectedMarker::id`](crate::DetectedMarker::id).
+//! - **4 crowns** (`ID_FOUR_CROWNS`): 128 signatures of 7 ratios,
+//!   **0-based** identifiers `0..=127`.
 //!
-//! > **Note sur la convention d'indexation** : par fidélité à `CCTagMarkersBank::identify()`
-//! > du C++, [`MarkerBank::identify`] renvoie un identifiant **1-based** (`1..=32`), alors
-//! > que le pipeline complet ([`detect`](crate::detect)) renvoie `0-based` comme `CCTag::id()`.
+//! > **Indexing convention note**: to match C++ `CCTagMarkersBank::identify()`,
+//! > [`MarkerBank::identify`] returns a **1-based** identifier (`1..=32`), whereas
+//! > the full pipeline ([`detect`](crate::detect)) returns **0-based** IDs matching `CCTag::id()`.
 //!
-//! # Exemple
+//! # Example
 //!
 //! ```rust
 //! use cctag_core::MarkerBank;
@@ -18,7 +18,7 @@
 //! let bank = MarkerBank::new(3)?;
 //! assert_eq!(bank.len(), 32);
 //!
-//! // La signature d'index 0 (0-based) s'identifie en 1 (1-based) via `identify()`.
+//! // Signature at index 0 (0-based) identifies as 1 (1-based) via `identify()`.
 //! let sig0 = bank.signature(0).unwrap();
 //! assert_eq!(bank.identify(sig0)?, 1);
 //! # Ok::<(), cctag_core::CctagError>(())
@@ -32,17 +32,17 @@ use crate::error::{CctagError, Result};
 mod tables;
 pub use tables::{ID_FOUR_CROWNS, ID_THREE_CROWNS};
 
-/// Distance maximale acceptée par `identify()` (seuil du C++ : `0.6f`).
+/// Maximum Euclidean distance accepted by `identify()` (C++ threshold: `0.6f`).
 pub const MAX_IDENTIFICATION_DISTANCE: f32 = 0.6;
 
-/// Banque de signatures de ratios.
+/// Bank of marker radius-ratio signatures.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MarkerBank {
     signatures: Vec<Vec<f32>>,
 }
 
 impl MarkerBank {
-    /// Banque intégrée pour `n_crowns` couronnes (3 ou 4).
+    /// Returns the built-in bank for `n_crowns` crowns (3 or 4).
     pub fn new(n_crowns: usize) -> Result<Self> {
         let signatures = match n_crowns {
             3 => ID_THREE_CROWNS
@@ -55,14 +55,14 @@ impl MarkerBank {
                 .collect::<Vec<_>>(),
             _ => {
                 return Err(CctagError::Bank(format!(
-                    "banque indisponible pour {n_crowns} couronnes"
+                    "built-in marker bank unavailable for {n_crowns} crowns (expected 3 or 4)"
                 )))
             }
         };
         Ok(Self { signatures })
     }
 
-    /// Lit une banque depuis un flux texte (une signature par ligne).
+    /// Reads a marker bank from a text stream (one whitespace-separated signature per line).
     pub fn from_reader<R: Read>(reader: R) -> Result<Self> {
         let mut text = String::new();
         let mut reader = reader;
@@ -82,56 +82,57 @@ impl MarkerBank {
             })
             .collect::<Vec<_>>();
         if signatures.is_empty() {
-            return Err(CctagError::Bank("banque vide".into()));
+            return Err(CctagError::Bank("marker bank is empty".into()));
         }
         Ok(Self { signatures })
     }
 
-    /// Nombre de signatures de la banque.
+    /// Number of signatures in the bank.
     #[inline]
     pub fn len(&self) -> usize {
         self.signatures.len()
     }
 
+    /// Returns `true` if the bank contains no signatures.
     #[inline]
     pub fn is_empty(&self) -> bool {
         self.signatures.is_empty()
     }
 
-    /// Signature associée à un index (0-based).
+    /// Returns the signature associated with a 0-based `index`.
     #[inline]
     pub fn signature(&self, index: usize) -> Option<&[f32]> {
         self.signatures.get(index).map(Vec::as_slice)
     }
 
-    /// Toutes les signatures.
+    /// Returns all signatures stored in the bank.
     #[inline]
     pub fn signatures(&self) -> &[Vec<f32>] {
         &self.signatures
     }
 
-    /// Identifie un marqueur et renvoie son ID (1-based), comme dans le C++.
+    /// Identifies a marker signature and returns its **1-based** ID, matching C++.
     ///
-    /// La distance est euclidienne sur les éléments communs des deux vecteurs et
-    /// une distance supérieure à `0.6` est un échec.
+    /// Distance is Euclidean over the shared prefix length of both vectors;
+    /// any distance greater than [`MAX_IDENTIFICATION_DISTANCE`] (`0.6`) returns an error.
     pub fn identify(&self, marker: &[f32]) -> Result<usize> {
         let (distance, index) = self.distance(marker);
         if !distance.is_finite() {
-            return Err(CctagError::Bank("signature vide".into()));
+            return Err(CctagError::Bank("signature is empty".into()));
         }
         if distance > MAX_IDENTIFICATION_DISTANCE {
-            return Err(CctagError::Bank("signature inconnue".into()));
+            return Err(CctagError::Bank("unknown signature".into()));
         }
         Ok(index + 1)
     }
 
-    /// Variante **0-based** de [`MarkerBank::identify`] (`0..len`), cohérente avec
+    /// **0-based** variant of [`MarkerBank::identify`] (`0..len`), matching
     /// [`DetectedMarker::id`](crate::DetectedMarker::id).
     pub fn identify_zero_based(&self, marker: &[f32]) -> Result<usize> {
         self.identify(marker).map(|id| id - 1)
     }
 
-    /// Distance euclidienne minimale à une signature de la banque.
+    /// Minimum Euclidean distance to a signature in the bank, returning `(distance, index)`.
     pub fn distance(&self, marker: &[f32]) -> (f32, usize) {
         if marker.is_empty() {
             return (f32::NAN, 0);
