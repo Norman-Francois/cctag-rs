@@ -1,0 +1,78 @@
+site_name: cctag-rs
+site_description: Pure-Rust, deterministic CCTag fiducial marker detector for CLI, Python, Rust, C, and WebAssembly.
+site_url: https://norman-francois.github.io/cctag-rs/
+repo_name: Norman-Francois/cctag-rs
+repo_url: https://github.com/Norman-Francois/cctag-rs
+edit_uri: edit/master/docs/en/
+docs_dir: docs/en
+
+theme:
+  name: material
+  language: en
+  features:
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+
+plugins:
+  - search
+
+nav:
+  - Home: index.md
+  - Getting Started: getting-started.md
+  - Guides:
+      - CLI Guide: cli-guide.md
+      - Python Guide: python-guide.md
+      - Rust Guide: rust-guide.md
+      - Photogrammetry Workflows: photogrammetry-workflows.md
+  - Reference:
+      - Parameters Reference: parameters.md
+      - Architecture & Internals: architecture.md
+
+copyright: "Copyright &copy; CCTag Rust contributors &middot; Licensed under MPL-2.0"
