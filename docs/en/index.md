@@ -120,11 +120,56 @@ Generate a printable target and immediately detect it — no external sample ima
 
 ---
 
-## Where to Go Next
+## Choose Your Path
 
-- New here? Start with **[Getting Started](getting-started.md)** to install `cctag-rs` and choose between 3-crown and 4-crown targets.
-- Processing folders or exporting to photogrammetry tools? Read the **[CLI Guide](cli-guide.md)** and **[Photogrammetry Workflows](photogrammetry-workflows.md)**.
-- Building in Python, NumPy, OpenCV, Pandas, or Polars? Jump to the **[Python Guide](python-guide.md)**.
-- Embedding in Rust, C, or WebAssembly? See the **[Rust Guide](rust-guide.md)**.
-- Tuning detection thresholds or troubleshooting missed targets? Check the **[Parameters Reference](parameters.md)**.
-- Curious about the math, determinism, and memory budget? Explore **[Architecture & Internals](architecture.md)**.
+<div class="grid cards" markdown>
+
+-   🧭 **New to `cctag-rs`?**
+
+    ---
+
+    Install in 1 minute and complete your first printable-sheet photogrammetry survey step by step.
+
+    [Getting Started](getting-started.md) · [First Survey Tutorial](tutorials/first-survey.md)
+
+-   🧰 **Cookbook (10 Recipes)**
+
+    ---
+
+    Copy-pasteable CLI, Python & Rust recipes: 24 MP batches, OpenCV webcam, 16-bit TIFF, PDF sheets, FastAPI, homographies.
+
+    [Open the Cookbook](cookbook.md)
+
+-   🔍 **CLI & Photogrammetry**
+
+    ---
+
+    Batch folders, `init-config`, shell completions, and native exports for Metashape, Meshroom, and COLMAP.
+
+    [CLI Guide](cli-guide.md) · [Photogrammetry Workflows](photogrammetry-workflows.md)
+
+-   🐍 **Python / Data / OpenCV**
+
+    ---
+
+    NumPy, zero-copy `BGR`, `bytes`/`BytesIO`, `iter_detect_batch` + `tqdm`, harmonized Pandas/Polars tables, `mypy --strict`.
+
+    [Python Guide](python-guide.md)
+
+-   ⚙️ **Rust, C & WebAssembly**
+
+    ---
+
+    Reusable `Detector`, `#![forbid(unsafe_code)]`, optional feature flags, C ABI (`cctag-c`), and browser demo (`cctag-wasm`).
+
+    [Rust Guide](rust-guide.md) · [Live WASM Demo](https://norman-francois.github.io/cctag-rs/demo/)
+
+-   🔧 **Troubleshooting & Reference**
+
+    ---
+
+    Visual decision flowchart for missed targets, `--debug-dir` recipes, all 33 `Params` fields, and S1–S7 internals.
+
+    [Troubleshooting & FAQ](troubleshooting.md) · [Parameters](parameters.md) · [Architecture](architecture.md)
+
+</div>

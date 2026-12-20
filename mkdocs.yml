@@ -65,11 +65,16 @@ plugins:
 
 nav:
   - Home: index.md
-  - Getting Started: getting-started.md
+  - Tutorials:
+      - Getting Started: getting-started.md
+      - End-to-End Survey Tutorial: tutorials/first-survey.md
+  - Cookbook:
+      - Recipes & Examples: cookbook.md
+      - Troubleshooting & FAQ: troubleshooting.md
   - Guides:
       - CLI Guide: cli-guide.md
       - Python Guide: python-guide.md
-      - Rust Guide: rust-guide.md
+      - Rust, C & WASM Guide: rust-guide.md
       - Photogrammetry Workflows: photogrammetry-workflows.md
   - Reference:
       - Parameters Reference: parameters.md

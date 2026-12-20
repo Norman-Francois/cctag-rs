@@ -11,7 +11,7 @@ This guide covers installing `cctag-rs` for the **CLI**, **Python**, or **Rust**
 | **CLI (`cctag`)** | One-off checks, photogrammetry batches, printable SVG/PNG/PDF targets, shell scripts | Prebuilt binary *or* Rust `1.85+` |
 | **Python (`cctag-rs`)** | OpenCV/NumPy pipelines, Jupyter notebooks, Pandas/Polars analysis | Python `3.9+` (import name: `cctag`) |
 | **Rust (`cctag-core`)** | High-performance apps, embedded pipelines, zero-unsafe core integration | Rust `1.85+` (`MSRV`) |
-| **C (`cctag-c`) / WASM (`cctag-wasm`)** | Existing C/C++ hosts or in-browser detection demos | See [Rust Guide](rust-guide.md#c-ffi-and-webassembly) |
+| **C (`cctag-c`) / WASM (`cctag-wasm`)** | Existing C/C++ hosts or in-browser detection demos | See [Rust Guide](rust-guide.md#7-c-ffi-and-webassembly) |
 
 ---
 
