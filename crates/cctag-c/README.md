@@ -1,5 +1,7 @@
 # cctag-c
 
+> Full guide: [`docs/en/c-guide.md`](../../docs/en/c-guide.md) (API, error codes, ownership, OpenCV/C++ usage).
+
 C ABI bindings (`cdylib`, `staticlib`, and `rlib`) for [`cctag-core`](../cctag-core)
 with zero extra external crate dependencies.
 
@@ -24,6 +26,24 @@ cc -std=c99 -Wall -Wextra -Icrates/cctag-c/include \
   -lpthread -ldl -lm -o basic_example
 ./basic_example
 ```
+
+## API overview
+
+| Function | Purpose |
+| --- | --- |
+| `cctag_version()` | Static version string (do not free). |
+| `cctag_detect_gray(data, w, h, stride, n_crowns, &res)` | 8-bit grayscale with row stride in bytes. |
+| `cctag_detect_rgb(data, w, h, n_crowns, &res)` | Packed RGB24. |
+| `cctag_detect_bgr(data, w, h, n_crowns, &res)` | Packed BGR24 (OpenCV). |
+| `cctag_result_free(&res)` | Releases markers and error message. |
+
+`n_crowns` is `3` or `4`. IDs are 0-based. All candidates are returned: filter on `status == CCTAG_STATUS_RELIABLE`.
+Only default `Params` are used; no tuning, overlay or generator through the C API.
+
+## Examples
+
+- [`examples/basic.c`](examples/basic.c): API smoke test on a blank image.
+- [`examples/detect_pgm.c`](examples/detect_pgm.c): detect markers in a binary PGM (`detect_pgm image.pgm [n_crowns]`).
 
 ## Regenerating the header
 

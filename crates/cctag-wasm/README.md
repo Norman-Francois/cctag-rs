@@ -1,5 +1,7 @@
 # cctag-wasm
 
+> Full guide: [`docs/en/wasm-guide.md`](../../docs/en/wasm-guide.md) (JSON schema, JS example, performance tips, limits).
+
 Pure-Rust WebAssembly bindings (`wasm-bindgen`) for [`cctag-core`](../cctag-core).
 Built with `default-features = false, features = ["serde", "overlay"]` so it has
 **zero `rayon` dependency** and runs cleanly in any modern browser.
@@ -32,3 +34,19 @@ Add `--release` for optimized builds.
 
 All functions that can fail return a JS exception string on invalid dimensions,
 buffer lengths, crown counts, or marker IDs.
+
+## Quick example
+
+```js
+import init, { detect_rgba } from "./pkg/cctag_wasm.js";
+await init();
+const frame = ctx.getImageData(0, 0, w, h);               // RGBA
+const markers = JSON.parse(detect_rgba(frame.data, w, h, 3, true));
+```
+
+## Notes
+
+- Detection is **single-threaded** (no `rayon`); run it in a Web Worker and downscale large frames.
+- Only default parameters are exposed; results are a JSON string (`id` is `null` when unidentified).
+- Errors are thrown as JS strings.
+- Tests: `cargo test --manifest-path crates/cctag-wasm/Cargo.toml` (host target).

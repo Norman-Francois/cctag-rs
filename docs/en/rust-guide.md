@@ -194,6 +194,8 @@ cargo run --release -p cctag-core --example generate_targets
 
 ## 7. C FFI and WebAssembly
 
+Full guides: [C / C++ Guide](c-guide.md) and [WebAssembly Guide](wasm-guide.md).
+
 Beyond Rust, Python, and the CLI, the repository provides two lightweight companion crates:
 
 - **C ABI (`cctag-c`)**: builds `cdylib`, `staticlib`, and `rlib` with zero extra external dependencies. Public C header: [`crates/cctag-c/include/cctag.h`](https://github.com/Norman-Francois/cctag-rs/blob/master/crates/cctag-c/include/cctag.h). Exposes `cctag_version`, `cctag_detect_gray`, `cctag_detect_rgb`, `cctag_detect_bgr`, and `cctag_result_free`, with null-pointer checks and `catch_unwind` at the FFI boundary.

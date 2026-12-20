@@ -253,6 +253,8 @@ Detailed guides (currently in French) are available in [`docs/`](https://github.
 | [User & CLI Guide (FR)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/fr/GUIDE_UTILISATEUR.md) | Operators, photogrammetry users | 3/4-crown targets, field capture tips, CLI options, RAM/CPU sizing |
 | [Rust API Guide (FR)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/fr/GUIDE_API_RUST.md) | Rust developers | `cctag-core` integration, `detect`, `detect_batch`, raw buffers, geometry, overlay |
 | [Python API Guide (FR)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/fr/GUIDE_API_PYTHON.md) | Python / Data / OpenCV developers | `maturin`, NumPy/OpenCV `BGR`/PIL, presets, `DetectionResult`, GIL & batch, `mypy --strict` |
+| [C / C++ Guide (EN)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/c-guide.md) | C/C++ integrators | `cctag-c` build & link, API, error codes, ownership rules, OpenCV usage |
+| [WebAssembly Guide (EN)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/wasm-guide.md) | Web developers | `cctag-wasm` build, JS API, JSON output, Web Worker tips, limits |
 | [Parameter Reference (FR)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/fr/REFERENCE_PARAMETRES.md) | Advanced users, integrators | All 33 `Params` fields, thresholds, validation rules, profiles |
 | [Algorithm & Internals (FR)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/fr/ALGORITHME_ET_TECHNIQUE.md) | Researchers, contributors | S1–S7 mathematical pipeline, Rayon determinism, memory management |
 | [DAT (FR)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/fr/DAT.md) & [ADRs](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/README.md) | Architects | Technical Architecture Document and **39** Architecture Decision Records |
@@ -266,6 +268,9 @@ Detailed guides (currently in French) are available in [`docs/`](https://github.
 crates/cctag-core/       Pure-Rust library (S1–S7 detection, marker bank, generator, overlay, batch)
 crates/cctag-cli/        `cctag` CLI binary (single/batch detection, JSON/CSV/overlay, generator)
 crates/cctag-py/         `cctag-rs` Python bindings (PyO3 + rust-numpy, abi3, PEP 561 stubs)
+crates/cctag-c/          C ABI (`cdylib`/`staticlib`, `cctag.h`) — standalone crate
+crates/cctag-wasm/       WebAssembly bindings (`wasm-bindgen`) — standalone crate
+web/                     Browser demo powered by `cctag-wasm`
 docs/                    Guides, parameter reference, DAT, ADRs, oracle protocol, visual assets
 fixtures/                Test images and official CCTag golden fixtures
 scripts/                 C++ / Rust oracle comparison scripts

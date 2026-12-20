@@ -162,6 +162,16 @@ jobs:
       - name: Test cctag-c
         run: cargo test --manifest-path crates/cctag-c/Cargo.toml
 
+      - name: Compile and run C examples against libcctag.a
+        run: |
+          cargo build --release --manifest-path crates/cctag-c/Cargo.toml
+          for ex in basic detect_pgm; do
+            cc -std=c99 -Wall -Wextra -Werror -Icrates/cctag-c/include \
+              crates/cctag-c/examples/$ex.c crates/cctag-c/target/release/libcctag.a \
+              -lpthread -ldl -lm -o /tmp/$ex
+          done
+          /tmp/basic
+
       - name: Build cctag-wasm with wasm-pack
         run: wasm-pack build crates/cctag-wasm --target web --out-dir /tmp/cctag-wasm-pkg
 

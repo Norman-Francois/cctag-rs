@@ -74,7 +74,9 @@ nav:
   - Guides:
       - CLI Guide: cli-guide.md
       - Python Guide: python-guide.md
-      - Rust, C & WASM Guide: rust-guide.md
+      - Rust Guide: rust-guide.md
+      - C / C++ Guide: c-guide.md
+      - WebAssembly Guide: wasm-guide.md
       - Photogrammetry Workflows: photogrammetry-workflows.md
   - Reference:
       - Parameters Reference: parameters.md
