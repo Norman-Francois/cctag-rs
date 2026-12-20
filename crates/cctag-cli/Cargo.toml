@@ -34,7 +34,7 @@ indicatif = "0.17"
 rayon.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-walkdir = "2"
+walkdir = "3"
 
 [lints]
 workspace = true
