@@ -19,7 +19,7 @@ use crate::marker::PyMarker;
 use crate::InvalidImageError;
 use crate::InvalidParamsError;
 
-#[pyclass(name = "OverlayStyle", module = "cctag._cctag")]
+#[pyclass(name = "OverlayStyle", module = "cctag._cctag", from_py_object)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PyOverlayStyle {
     pub(crate) inner: OverlayStyle,
@@ -247,7 +247,7 @@ pub(crate) fn draw_overlay_array<'py>(
     let raw_markers: Vec<DetectedMarker> = markers.into_iter().map(|m| m.inner).collect();
     let style = style.map(|s| s.inner).unwrap_or_default();
 
-    py.allow_threads(|| {
+    py.detach(|| {
         draw_markers_raw(
             &mut buf,
             width,
@@ -275,7 +275,7 @@ pub(crate) fn draw_overlay_file<'py>(
     let raw_markers: Vec<DetectedMarker> = markers.into_iter().map(|m| m.inner).collect();
     let style = style.map(|s| s.inner).unwrap_or_default();
 
-    let (buf, w, h) = py.allow_threads(move || -> PyResult<(Vec<u8>, usize, usize)> {
+    let (buf, w, h) = py.detach(move || -> PyResult<(Vec<u8>, usize, usize)> {
         let dyn_img = image::open(&path).map_err(|e| {
             InvalidImageError::new_err(format!("failed to load '{}': {e}", path.display()))
         })?;
@@ -306,7 +306,7 @@ pub(crate) fn draw_overlay_bytes<'py>(
     let style = style.map(|s| s.inner).unwrap_or_default();
     let owned = data.as_bytes().to_vec();
 
-    let (buf, w, h) = py.allow_threads(move || -> PyResult<(Vec<u8>, usize, usize)> {
+    let (buf, w, h) = py.detach(move || -> PyResult<(Vec<u8>, usize, usize)> {
         let dyn_img = image::load_from_memory(&owned).map_err(|e| {
             InvalidImageError::new_err(format!("failed to decode image bytes: {e}"))
         })?;
@@ -334,7 +334,7 @@ pub(crate) fn generate<'py>(
     add_cross: bool,
 ) -> PyResult<Bound<'py, PyArray2<u8>>> {
     let gray = py
-        .allow_threads(|| {
+        .detach(|| {
             render_marker_gray_with_cross(marker_id, crowns, size, margin_ratio, add_cross)
         })
         .map_err(crate::map_core_error)?;
@@ -419,7 +419,7 @@ pub(crate) fn generate_pdf_sheet<'py>(
         show_ruler,
     };
     let pdf = py
-        .allow_threads(|| render_marker_sheet_pdf(&ids, crowns, &options))
+        .detach(|| render_marker_sheet_pdf(&ids, crowns, &options))
         .map_err(crate::map_core_error)?;
     Ok(PyBytes::new(py, &pdf))
 }

@@ -1,6 +1,8 @@
 //! Benchmark du pipeline complet sur une image synthétique.
 
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use std::hint::black_box;
+
+use criterion::{criterion_group, criterion_main, Criterion};
 
 fn benchmark_detect(c: &mut Criterion) {
     let image = cctag_core::render_marker_gray(0, 3, 256, 0.15).unwrap();

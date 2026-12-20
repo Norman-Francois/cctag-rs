@@ -9,7 +9,7 @@ use pyo3::types::PyDict;
 
 use crate::InvalidParamsError;
 
-#[pyclass(name = "Params", module = "cctag._cctag")]
+#[pyclass(name = "Params", module = "cctag._cctag", from_py_object)]
 #[derive(Clone, Debug, PartialEq)]
 pub struct PyParams {
     pub(crate) inner: Params,
@@ -344,7 +344,7 @@ impl PyParams {
         let loaded = json
             .call_method1("loads", (json_str,))
             .map_err(|e| InvalidParamsError::new_err(format!("invalid params JSON: {e}")))?;
-        let kwargs = loaded.downcast::<PyDict>().map_err(|_| {
+        let kwargs = loaded.cast::<PyDict>().map_err(|_| {
             InvalidParamsError::new_err(
                 "params JSON must be an object mapping field names to values",
             )
@@ -666,7 +666,7 @@ impl PyParams {
     }
 }
 
-#[pyclass(name = "MarkerBank", module = "cctag._cctag")]
+#[pyclass(name = "MarkerBank", module = "cctag._cctag", from_py_object)]
 #[derive(Clone, Debug)]
 pub struct PyMarkerBank {
     pub(crate) inner: MarkerBank,

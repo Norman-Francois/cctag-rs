@@ -170,7 +170,7 @@ impl PyEllipse {
     }
 }
 
-#[pyclass(frozen, name = "Marker", module = "cctag._cctag")]
+#[pyclass(frozen, name = "Marker", module = "cctag._cctag", from_py_object)]
 #[derive(Clone, Debug)]
 pub struct PyMarker {
     pub(crate) inner: DetectedMarker,

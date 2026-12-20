@@ -116,7 +116,7 @@ impl PyDetector {
     fn detect_file(&self, py: Python<'_>, path: PathBuf) -> PyResult<Vec<PyMarker>> {
         let params = self.params.clone();
         let bank = self.bank.clone();
-        let markers = py.allow_threads(move || {
+        let markers = py.detach(move || {
             let gray = load_gray_file(&path)?;
             detect_with_bank(&gray, &params, &bank).map_err(crate::map_core_error)
         })?;
@@ -127,7 +127,7 @@ impl PyDetector {
         let owned = data.as_bytes().to_vec();
         let params = self.params.clone();
         let bank = self.bank.clone();
-        let markers = py.allow_threads(move || {
+        let markers = py.detach(move || {
             let gray = load_gray_bytes(&owned)?;
             detect_with_bank(&gray, &params, &bank).map_err(crate::map_core_error)
         })?;
@@ -143,7 +143,7 @@ impl PyDetector {
         let params = self.params.clone();
         let bank = self.bank.clone();
         let markers = py
-            .allow_threads(move || detect_with_bank(&gray, &params, &bank))
+            .detach(move || detect_with_bank(&gray, &params, &bank))
             .map_err(crate::map_core_error)?;
         Ok(markers.into_iter().map(PyMarker::from).collect())
     }
@@ -160,7 +160,7 @@ impl PyDetector {
         let params = self.params.clone();
         let bank = self.bank.clone();
         let markers = py
-            .allow_threads(move || detect_with_bank(&gray, &params, &bank))
+            .detach(move || detect_with_bank(&gray, &params, &bank))
             .map_err(crate::map_core_error)?;
         Ok(markers.into_iter().map(PyMarker::from).collect())
     }
@@ -177,7 +177,7 @@ impl PyDetector {
         }
         let params = self.params.clone();
         let bank = self.bank.clone();
-        let results = py.allow_threads(move || {
+        let results = py.detach(move || {
             run_chunked_batch(paths, &params, &bank, skip_errors, |p| load_gray_file(p))
         })?;
         Ok(results
@@ -200,7 +200,7 @@ impl PyDetector {
             buffers.into_iter().map(|b| b.as_bytes().to_vec()).collect();
         let params = self.params.clone();
         let bank = self.bank.clone();
-        let results = py.allow_threads(move || {
+        let results = py.detach(move || {
             run_chunked_batch(raw_buffers, &params, &bank, skip_errors, |buf| {
                 load_gray_bytes(buf)
             })
@@ -241,7 +241,7 @@ impl PyDetector {
         let bank = self.bank.clone();
         let n_images = images.len();
         let results =
-            py.allow_threads(move || -> PyResult<Vec<Vec<cctag_core::DetectedMarker>>> {
+            py.detach(move || -> PyResult<Vec<Vec<cctag_core::DetectedMarker>>> {
                 let mut out: Vec<Vec<cctag_core::DetectedMarker>> =
                     (0..n_images).map(|_| Vec::new()).collect();
                 if !valid_indices.is_empty() {
