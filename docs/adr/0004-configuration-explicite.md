@@ -1,33 +1,33 @@
-# ADR-0004 — Configuration explicite au lieu de singletons globaux
+# ADR-0004 — Explicit configuration instead of global singletons
 
-- **Statut** : Accepté
-- **Date** : 2026-12-17
+- **Status**: Accepted
+- **Date**: 2026-12-17
 
-## Contexte
+## Context
 
-Le C++ original utilise plusieurs états globaux : `CCTagVisualDebug::instance()`,
-`CCTagFileDebug::instance()`, `Parameters::OverrideLoaded/Override` (paramètres
-surchargeant ceux passés en argument) et `std::srand(1)`. Ces singletons rendent les
-tests non isolés et le comportement dépendant de l'ordre d'exécution.
+The original C++ uses several pieces of global state: `CCTagVisualDebug::instance()`,
+`CCTagFileDebug::instance()`, `Parameters::OverrideLoaded/Override` (parameters
+overriding those passed as arguments) and `std::srand(1)`. These singletons make
+tests non-isolated and behavior dependent on execution order.
 
-## Décision
+## Decision
 
-- `Params` est un struct owned, construit explicitement, passé par référence à `detect`.
-  Aucune surcharge globale : ce que l'appelant passe est ce qui est utilisé.
-- Le debug/visualisation est un module optionnel de la CLI, jamais un singleton du core.
-- Aucun aléa global dans le core.
+- `Params` is an owned struct, built explicitly and passed by reference to `detect`.
+  No global override: what the caller passes is what is used.
+- Debug/visualization is an optional CLI module, never a core singleton.
+- No global randomness in the core.
 
-## Conséquences
+## Consequences
 
-- Positif : deux appels avec les mêmes paramètres donnent le même résultat, quel que
-  soit l'état du processus.
-- Positif : tests parallèles sûrs.
-- Négatif : les applications qui s'appuyaient sur la surcharge globale devront passer
-  leurs paramètres explicitement (migration simple).
+- Positive: two calls with the same parameters give the same result, regardless of
+  the process state.
+- Positive: parallel tests are safe.
+- Negative: applications that relied on the global override will have to pass
+  their parameters explicitly (simple migration).
 
-## Alternatives écartées
+## Rejected alternatives
 
-- **Conserver `Parameters::Override`** : fidélité mais anti-pattern dangereux pour une
-  bibliothèque.
-- **Thread-local** : meilleur pour la compatibilité mais toujours invisible dans la
-  signature, donc difficile à tester.
+- **Keeping `Parameters::Override`**: faithful, but a dangerous anti-pattern for a
+  library.
+- **Thread-local**: better for compatibility but still invisible in the
+  signature, hence hard to test.

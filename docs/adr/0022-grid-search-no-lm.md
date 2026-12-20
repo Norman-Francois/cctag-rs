@@ -1,31 +1,30 @@
-# ADR-0022 — Optimisation du centre par grille (pas de LM)
+# ADR-0022 — Center optimization by grid search (no LM)
 
-- **Statut** : Accepté — corrige la décision « LM exact » du plan
-- **Date** : 2026-12-18
+- **Status**: Accepted — corrects the "exact LM" decision of the plan
+- **Date**: 2026-12-18
 
-## Contexte
+## Context
 
-Le plan initial prévoyait un Levenberg-Marquardt exact pour
-`refineConicFamilyGlob`, sur la foi du paramètre `_useLMDif = true`. L'analyse
-des sources CCTag montre que ce paramètre et la déclaration
-`refineConicFamily(..., bool useLmDif)` sont **vestigiaux** : aucune
-implémentation LM n'existe dans le code actif. Le chemin CPU utilise une
-recherche en grille grossière→fine (`imageCenterOptimizationGlob`) dans un
-espace conditionné par l'ellipse, avec réduction de `neighbourSize` de moitié
-jusqu'à 0,02 px.
+The initial plan called for an exact Levenberg-Marquardt for
+`refineConicFamilyGlob`, based on the parameter `_useLMDif = true`. Analysis of
+the CCTag sources shows that this parameter and the declaration
+`refineConicFamily(..., bool useLmDif)` are **vestigial**: no LM implementation
+exists in the active code. The CPU path uses a coarse-to-fine grid search
+(`imageCenterOptimizationGlob`) in an ellipse-conditioned space, halving
+`neighbourSize` until it reaches 0.02 px.
 
-## Décision
+## Decision
 
-- Implémenter la recherche en grille réelle de CCTag, pas un LM.
-- Utiliser le coût `costFunctionGlob` (différences au carré entre paires de
-  coupes rectifiées).
-- Arrêt quand `neighbourSize × max(a,b) <= 0.02` px.
-- Residual final normalisé par l'amplitude du barcode médian ;
-  échec si `residual > 2.7`, qualité = `1 / residual`.
+- Implement CCTag's actual grid search, not an LM.
+- Use the `costFunctionGlob` cost (squared differences between pairs of
+  rectified cuts).
+- Stop when `neighbourSize × max(a,b) <= 0.02` px.
+- Final residual normalized by the amplitude of the median barcode;
+  failure if `residual > 2.7`, quality = `1 / residual`.
 
-## Conséquences
+## Consequences
 
-- Positif : fidélité au comportement réel de l'outil C++.
-- Positif : pas de dépendance d'optimisation supplémentaire.
-- Négatif : le paramètre `_useLMDif` reste exposé pour compatibilité mais est
-  sans effet, comme dans le C++.
+- Positive: fidelity to the actual behavior of the C++ tool.
+- Positive: no additional optimization dependency.
+- Negative: the `_useLMDif` parameter remains exposed for compatibility but has
+  no effect, as in the C++.

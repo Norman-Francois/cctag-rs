@@ -80,4 +80,4 @@ svg_text = cctag.generate_svg(marker_id=5, crowns=3, outer_radius_mm=50.0, add_c
 ### 5. Exceptions and Full Documentation
 
 - Exception hierarchy: `CctagError` ← `InvalidParamsError`, `InvalidImageError`, `BankError`.
-- Detailed API reference (geometry, GIL, batching, Jupyter, `mypy --strict`): [docs/fr/GUIDE_API_PYTHON.md](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/fr/GUIDE_API_PYTHON.md).
+- Detailed API reference (geometry, GIL, batching, Jupyter, `mypy --strict`): [docs/en/python-api-guide.md](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/python-api-guide.md).

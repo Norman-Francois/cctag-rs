@@ -1,28 +1,28 @@
-# ADR-0019 — Homographie exacte pour la rectification des coupes
+# ADR-0019 — Exact homography for cut rectification
 
-- **Statut** : Accepté
-- **Date** : 2026-12-17
+- **Status**: Accepted
+- **Date**: 2026-12-17
 
-## Contexte
+## Context
 
-La rectification affine (`to_canonical` / `from_canonical`) suppose une
-ellipse seen sous un faible angle. Les marqueurs de la photo utilisateur sont
-fortement inclinés : les signaux rectifiés ne coïncident pas entre coupes, ce
-qui fait échouer l'optimisation du centre et l'identification.
+Affine rectification (`to_canonical` / `from_canonical`) assumes an ellipse
+viewed at a small angle. Markers in the user's photo are strongly tilted:
+rectified signals do not coincide across cuts, causing center optimization and
+identification to fail.
 
-CCTag calcule une homographie plan → image à partir de la forme canonique de
-la conique et du centre imagé (`computeHomographyFromEllipseAndImagedCenter`).
+CCTag computes a plane → image homography from the canonical form of the conic
+and the imaged center (`computeHomographyFromEllipseAndImagedCenter`).
 
-## Décision
+## Decision
 
-- Remplacer la rectification affine par l'homographie canonique de CCTag.
-- Projeter l'extrémité de chaque coupe dans le plan canonique avec l'inverse
-  de l'homographie, puis échantillonner le signal le long du segment de
-  l'origine vers ce point.
-- Conserver l'optimisation du centre par similarité inter-coupes.
+- Replace affine rectification with CCTag's canonical homography.
+- Project each cut's endpoint into the canonical plane using the inverse
+  homography, then sample the signal along the segment from the origin to that
+  point.
+- Keep center optimization by inter-cut similarity.
 
-## Conséquences
+## Consequences
 
-- Positif : les coupes sont comparables même sous perspective prononcée.
-- Négatif : calcul d'une inverse 3×3 par hypothèse de centre (25 par marqueur),
-  acceptable au regard du coût du vote et du LMeDs.
+- Positive: cuts are comparable even under strong perspective.
+- Negative: one 3×3 inverse per center hypothesis (25 per marker), acceptable
+  compared to the cost of voting and LMeDs.

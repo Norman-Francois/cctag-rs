@@ -1,28 +1,25 @@
-# ADR-0018 — Secours de croissance circulaire
+# ADR-0018 — Circle-growing fallback
 
-- **Statut** : Remplacé par [ADR-0025](0025-ellipse-growing-strict.md), puis [ADR-0032](0032-parite-vote-flow-dedup.md)
-- **Date** : 2026-12-17
+- **Status**: Superseded by [ADR-0025](0025-ellipse-growing-strict.md), then [ADR-0032](0032-parite-vote-flow-dedup.md)
+- **Date**: 2026-12-17
 
-## Contexte
+## Context
 
-L'ellipse growing du C++ alterne ajustement d'ellipse et croissance dans un
-hull elliptique. Notre premier jet utilise un ajustement SVD puis un filtre de
-distance médiane ; sur des arcs très partiels, il échoue (« aucune conique
-plausible ») ou produit un rayon trop faible, ce qui fait rejeter les points
-des anneaux internes par `addCandidateFlowtoCCTag`.
+C++ ellipse growing alternates ellipse fitting and growing inside an elliptic
+hull. Our first draft uses an SVD fit followed by a median-distance filter; on
+very partial arcs, it fails ("no plausible conic") or produces a radius that is
+too small, causing `addCandidateFlowtoCCTag` to reject inner-ring points.
 
-## Décision
+## Decision
 
-- Quand l'ajustement d'ellipse échoue, ajuster un **cercle** aux points filtrés
-  puis le faire croître itérativement dans le hull elliptique (marge
-  `ellipseGrowingEllipticHullWidth`), avec le même contrôle de gradient que
-  l'ellipse growing.
-- Utiliser le même hull élargi pour le test d'appartenance des points des
-  anneaux internes.
+- When ellipse fitting fails, fit a **circle** to the filtered points and grow
+  it iteratively inside the elliptic hull (`ellipseGrowingEllipticHullWidth`
+  margin), with the same gradient check as ellipse growing.
+- Use the same widened hull for the inner-ring point membership test.
 
-## Conséquences
+## Consequences
 
-- Positif : les candidats partiellement visibles conservent leurs anneaux.
-- Négatif : la forme d'ellipse est approximée par un cercle dans ce cas ;
-  acceptable pour la localisation, l'identification utilisant ensuite
-  l'homographie optimisée.
+- Positive: partially visible candidates keep their rings.
+- Negative: the ellipse shape is approximated by a circle in this case;
+  acceptable for localization, since identification subsequently uses the
+  optimized homography.

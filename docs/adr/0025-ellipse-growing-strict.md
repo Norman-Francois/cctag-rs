@@ -1,27 +1,26 @@
-# ADR-0025 — Ellipse growing strict
+# ADR-0025 — Strict ellipse growing
 
-- **Statut** : Accepté — remplace le secours de l'ADR-0018
-- **Date** : 2026-12-18
+- **Status**: Accepted — supersedes the fallback of ADR-0018
+- **Date**: 2026-12-18
 
-## Contexte
+## Context
 
-L'ADR-0018 tolérait des arcs partiels et utilisait une croissance par balayage
-global. Cela conservait des candidats qui n'auraient jamais traversé les
-contrôles de CCTag.
+ADR-0018 tolerated partial arcs and used growth by global sweep. This kept
+candidates that would never have passed CCTag's checks.
 
-## Décision
+## Decision
 
-- Porter `isGoodEGPoints`/`innerProdMin`, `computeHull`, `isInHull` (signe des
-  coniques interne/externe) et `connectedPoint` (parcours en profondeur dans le
-  hull avec masque de traitement par run).
-- Reproduire les deux phases de `ellipseGrowing2` :
-  1. si l'initialisation n'est pas bonne, croître un cercle et conserver le
-     meilleur jeu de points sur 6 itérations ;
-  2. ajuster l'ellipse sur le jeu retenu puis croître jusqu'à stabilisation.
-- Rétablir la qualité `points / périmètre` et l'heuristique `realSize` de
+- Port `isGoodEGPoints`/`innerProdMin`, `computeHull`, `isInHull` (sign of the
+  inner/outer conics) and `connectedPoint` (depth-first traversal inside the
+  hull with a per-run processing mask).
+- Reproduce the two phases of `ellipseGrowing2`:
+  1. if the initialization is not good, grow a circle and keep the best point
+     set over 6 iterations;
+  2. fit the ellipse on the retained set, then grow until stabilization.
+- Restore the `points / perimeter` quality and the `realSize` heuristic from
   `Params`.
 
-## Conséquences
+## Consequences
 
-- Positif : comportement conforme à `Detection.cpp`/`EllipseGrowing.cpp`.
-- Négatif : moins de candidats survivent ; c'est attendu.
+- Positive: behavior consistent with `Detection.cpp`/`EllipseGrowing.cpp`.
+- Negative: fewer candidates survive; this is expected.
