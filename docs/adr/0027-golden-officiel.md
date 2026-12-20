@@ -3,6 +3,8 @@
 - **Statut** : Accepté
 - **Date** : 2026-12-18
 
+> **Mise à jour (2026-12-20)** — les sorties de l'oracle C++ sont désormais exploitées : parité 11/11 sur `01.png`/`02.png` (ADR-0032, 0034, 0039). `golden_images.rs` reste sans dépendance C++.
+
 ## Contexte
 
 Le banc de l'ADR-0015 ne pouvait pas être utilisé faute d'images et de sorties

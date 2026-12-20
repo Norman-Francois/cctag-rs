@@ -3,6 +3,8 @@
 - **Statut** : Accepté — remplace ADR-0006
 - **Date** : 2026-12-17
 
+> **Mise à jour (2026-12-20)** — le point 5 est effectif : `imageproc` n'est plus une dépendance (ni normale ni de dev) du workspace.
+
 ## Contexte
 
 L'ADR-0006 recomposait Canny à partir de primitives `imageproc` (Sobel 3x3,

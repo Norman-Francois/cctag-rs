@@ -1,7 +1,9 @@
 # ADR-0013 — Écarts assumés par rapport au pipeline C++
 
-- **Statut** : Accepté
+- **Statut** : Remplacé par [ADR-0016](0016-vote-exact.md), [ADR-0017](0017-lmeds-deterministe.md), [ADR-0025](0025-ellipse-growing-strict.md), [ADR-0029](0029-identification-exacte.md), [ADR-0031](0031-fitzgibbon-et-pcg32.md), [ADR-0032](0032-parite-vote-flow-dedup.md)
 - **Date** : 2026-12-17
+
+> **Mise à jour (2026-12-20)** — cet ADR est **historique** (premier jet approximatif). État de chaque décision : (1) polarité des deux signes → annulée, vote strict `-dot ≥ angleVoting` (ADR-0016, 0039) ; (2) descente de champ → ADR-0016/0032 ; (3) SVD → Fitzgibbon (ADR-0031) ; (4) filtre médian → LMeDs (ADR-0017) ; (5) identification → ADR-0029 ; (6) rétroprojection simplifiée → S6 complète avec `refine_outer_ellipse` ; (7) assemblage → ADR-0026/0032 ; (8) qualité angulaire et heuristique non appliquée → annulée, qualité `points/périmètre` et `rejects_for_insufficient_outer_points` appliquée (ADR-0025) ; (9) garde-fous de plausibilité → **toujours en vigueur**. Ne pas s'y référer pour décrire le comportement actuel.
 
 ## Contexte
 

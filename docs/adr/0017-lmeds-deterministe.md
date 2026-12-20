@@ -3,6 +3,8 @@
 - **Statut** : Accepté
 - **Date** : 2026-12-17
 
+> **Mise à jour (2026-12-20)** — `SmallRng`/`rand` et la graine `1` ont été remplacés par un `Pcg32` local avec graine `271828` (ADR-0031). `Params::seed` vaut `271828` par défaut et `rand` n'est plus une dépendance.
+
 ## Contexte
 
 `outlierRemoval` de CCTag utilise un LMeDs : 70 tirages aléatoires de 5

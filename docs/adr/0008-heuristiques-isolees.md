@@ -3,6 +3,8 @@
 - **Statut** : Accepté
 - **Date** : 2026-12-17
 
+> **Mise à jour (2026-12-20)** — les noms `Params::ELLIPSE_QUALITY_STEPS` n'existent pas. Les heuristiques sont exposées via `Params::rejects_for_insufficient_outer_points` et `Params::ASSEMBLY_SEARCH_RADIUS_FACTOR` (`params.rs`). L'heuristique de rejet est **appliquée** dans `detect/assemble.rs` (ADR-0025).
+
 ## Contexte
 
 Le pipeline C++ contient de nombreuses heuristiques explicitement marquées `TODO` par

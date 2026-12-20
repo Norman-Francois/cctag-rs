@@ -3,6 +3,8 @@
 - **Statut** : Accepté
 - **Date** : 2026-12-18
 
+> **Mise à jour (2026-12-20)** — la feature par défaut de `cctag-core` est aujourd'hui `default = ["parallel", "serde", "image-io", "pdf"]` (et non `["parallel"]`). `overlay` reste désactivée par défaut et activée par la CLI.
+
 ## Contexte
 
 L'API initiale de `cctag-core` (`detect(&GrayImage, &Params)`) et de `cctag-cli` exigeait des appelants de manipuler manuellement :

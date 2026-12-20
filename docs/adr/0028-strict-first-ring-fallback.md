@@ -1,7 +1,9 @@
 # ADR-0028 — Anneaux : validation stricte d'abord, repli numérique
 
-- **Statut** : Accepté
+- **Statut** : Remplacé par [ADR-0032](0032-parite-vote-flow-dedup.md)
 - **Date** : 2026-12-18
+
+> **Mise à jour (2026-12-20)** — le repli assoupli (`strict = false`) a été **supprimé** : `add_candidate_flow_to_cctag` rejette strictement (ADR-0032).
 
 ## Contexte
 

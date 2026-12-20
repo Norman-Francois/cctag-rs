@@ -14,7 +14,7 @@
 | [0010](0010-collection-indexee.md) | Collection de points indexée au lieu de pointeurs nus | Accepté |
 | [0011](0011-pas-de-gpu-v1.md) | Pas de GPU en v1, architecture découplée | Accepté |
 | [0012](0012-strategie-tests.md) | Tests synthétiques + oracle C++ hors production | Accepté |
-| [0013](0013-ecarts-assumes.md) | Écarts assumés (fitting, identification, polarité) | Remplacé (0016, 0029, 0031, 0032) |
+| [0013](0013-ecarts-assumes.md) | Écarts assumés (fitting, identification, polarité) | Remplacé (0016, 0017, 0025, 0029, 0031, 0032) |
 | [0014](0014-canny-exact.md) | Canny exact 9x9 (remplace 0006) | Accepté |
 | [0015](0015-oracle-harness.md) | Banc de comparaison piloté par l'oracle | Accepté |
 | [0016](0016-vote-exact.md) | Vote fidèle (remplace l'approximation 0013) | Accepté |

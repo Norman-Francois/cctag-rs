@@ -3,6 +3,8 @@
 - **Statut** : Accepté
 - **Date** : 2026-12-17
 
+> **Mise à jour (2026-12-20)** — l'implémentation finale (ADR-0032) applique `update_markers` en **deux passes** avec `markers_equal` (rayon `0.5 × axe majeur`), puis trie par `id` et centre ; il n'y a pas de tri préalable par qualité. La qualité `1/residual` est désormais branchée (ADR-0022, 0039).
+
 ## Contexte
 
 CCTag appelle `update()` deux fois : `CCTag::isEqual` compare deux petites

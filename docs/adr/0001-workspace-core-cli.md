@@ -3,6 +3,8 @@
 - **Statut** : Accepté
 - **Date** : 2026-12-17
 
+> **Mise à jour (2026-12-20)** — les « futurs bindings » ont été livrés sous forme de crates `cctag-c` (FFI C), `cctag-py` (PyO3) et `cctag-wasm`, tous **hors workspace** (voir ADR-0038). Il n'existe pas de crate `cctag-ffi` ni de binding R. Le workspace contient `cctag-core` et `cctag-cli`.
+
 ## Contexte
 
 Le portage doit servir à terme de bibliothèque pour des bindings Python et R, tout en

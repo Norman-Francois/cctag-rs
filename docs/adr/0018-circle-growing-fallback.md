@@ -1,6 +1,6 @@
 # ADR-0018 — Secours de croissance circulaire
 
-- **Statut** : Remplacé par [ADR-0025](0025-ellipse-growing-strict.md)
+- **Statut** : Remplacé par [ADR-0025](0025-ellipse-growing-strict.md), puis [ADR-0032](0032-parite-vote-flow-dedup.md)
 - **Date** : 2026-12-17
 
 ## Contexte

@@ -3,6 +3,8 @@
 - **Statut** : Accepté
 - **Date** : 2026-12-17
 
+> **Mise à jour (2026-12-20)** — la liste de dépendances ci-dessous est historique. `imageproc` a été retiré du core (ADR-0014) et de la CLI (ADR-0037) ; `rand` a été remplacé par un `Pcg32` local (ADR-0031). Dépendances actuelles du core : `image`, `nalgebra`, `thiserror`, et en option `rayon`, `serde`, `pdf-writer`. Le principe (100 % Rust, oracle C++ hors CI) reste valable.
+
 ## Contexte
 
 Le C++ original dépend d'OpenCV (`cv::Mat`, Canny, morphology), de Boost, TBB et
