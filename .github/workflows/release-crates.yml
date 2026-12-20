@@ -24,6 +24,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Verify versions (and tag when pushed)
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            python3 scripts/check_versions.py --tag "${{ github.ref_name }}"
+          else
+            python3 scripts/check_versions.py
+          fi
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 

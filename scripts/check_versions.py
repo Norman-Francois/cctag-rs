@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import pathlib
 import re
 import sys
@@ -26,6 +27,13 @@ def extract_version(path: pathlib.Path, section: str) -> str:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--tag",
+        help="Optional git tag (e.g. v0.1.0) to verify against workspace.package.version.",
+    )
+    args = parser.parse_args()
+
     expected = extract_version(ROOT / "Cargo.toml", "workspace.package")
     targets = [
         (ROOT / "crates/cctag-c/Cargo.toml", "package"),
@@ -35,6 +43,14 @@ def main() -> int:
     ]
 
     mismatches = 0
+    if args.tag is not None:
+        tag_version = args.tag.removeprefix("v")
+        if tag_version != expected:
+            print(f"ERROR: tag {args.tag!r} does not match workspace version {expected!r}")
+            mismatches += 1
+        else:
+            print(f"OK: tag {args.tag} == {expected}")
+
     for path, section in targets:
         actual = extract_version(path, section)
         rel = path.relative_to(ROOT)

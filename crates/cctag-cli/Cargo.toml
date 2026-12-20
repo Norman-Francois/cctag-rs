@@ -16,11 +16,12 @@ name = "cctag"
 path = "src/main.rs"
 
 [package.metadata.binstall]
-pkg-url = "{ repo }/releases/download/v{ version }/cctag-{ target }{ archive-suffix }"
+pkg-url = "{ repo }/releases/download/v{ version }/cctag-{ target }.tar.gz"
 bin-dir = "cctag{ binary-ext }"
 pkg-fmt = "tgz"
 
 [package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-url = "{ repo }/releases/download/v{ version }/cctag-{ target }.zip"
 pkg-fmt = "zip"
 
 [dependencies]

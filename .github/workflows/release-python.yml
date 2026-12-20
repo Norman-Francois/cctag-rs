@@ -10,7 +10,20 @@ permissions:
   contents: read
 
 jobs:
+  verify-version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify versions (and tag when pushed)
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            python3 scripts/check_versions.py --tag "${{ github.ref_name }}"
+          else
+            python3 scripts/check_versions.py
+          fi
+
   linux:
+    needs: verify-version
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -32,6 +45,7 @@ jobs:
           path: dist
 
   macos:
+    needs: verify-version
     runs-on: macos-latest
     strategy:
       matrix:
@@ -49,6 +63,7 @@ jobs:
           path: dist
 
   windows:
+    needs: verify-version
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -63,6 +78,7 @@ jobs:
           path: dist
 
   sdist:
+    needs: verify-version
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
