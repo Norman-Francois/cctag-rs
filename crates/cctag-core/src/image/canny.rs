@@ -231,6 +231,7 @@ fn thin(edges: &mut [u8], width: usize, height: usize, parallel: bool) {
 pub fn canny(image: &image::GrayImage, params: &Params) -> Result<EdgeMap> {
     params.validate()?;
     let (width, height) = (image.width(), image.height());
+    crate::validate_image_dimensions(width, height)?;
     if width < 3 || height < 3 {
         return Err(CctagError::InvalidImage(
             "image trop petite pour Canny".into(),

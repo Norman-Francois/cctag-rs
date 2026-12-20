@@ -1,3 +1,5 @@
+> **Note** : Documentation française (dernière synchronisation : 2026-12-20). La référence maintenue en priorité est le site anglais (`docs/en/`).
+
 # Guide utilisateur & Manuel CLI (`cctag`)
 
 Ce guide s'adresse aux **techniciens, photogrammètres, opérateurs terrain** ainsi qu'aux **utilisateurs avancés** qui souhaitent détecter et exploiter des marqueurs CCTag depuis la ligne de commande, sur une image isolée comme sur un chantier complet de plusieurs centaines de photos haute résolution.

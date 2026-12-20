@@ -40,6 +40,9 @@ serde_json.workspace = true
 name = "pipeline"
 harness = false
 
+[lints]
+workspace = true
+
 [[example]]
 name = "dump_stages"
 required-features = ["internals"]

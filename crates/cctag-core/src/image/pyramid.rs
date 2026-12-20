@@ -2,7 +2,7 @@
 
 use image::GrayImage;
 
-use crate::error::{CctagError, Result};
+use crate::error::Result;
 use crate::params::Params;
 
 /// Réduction par 2 avec interpolation bilinéaire OpenCV `INTER_LINEAR`.
@@ -99,9 +99,7 @@ impl Pyramid {
     /// Construit la pyramide. Le niveau 0 est une copie de l'image source.
     pub fn build(src: &GrayImage, params: &Params) -> Result<Self> {
         params.validate()?;
-        if src.width() == 0 || src.height() == 0 {
-            return Err(CctagError::InvalidImage("image vide".into()));
-        }
+        crate::validate_image_dimensions(src.width(), src.height())?;
         let parallel = params.use_parallel();
         let count = params.number_of_multires_layers.max(1);
         let mut levels = Vec::with_capacity(count);

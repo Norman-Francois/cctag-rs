@@ -1,0 +1,32 @@
+cff-version: 1.2.0
+message: "If you use cctag-rs in academic research or a publication, please cite both this software and the original CCTag paper (Calvet et al., CVPR 2016)."
+title: "cctag-rs: Pure-Rust port of the CCTag concentric fiducial marker detector"
+type: software
+authors:
+  - name: "CCTag Rust contributors"
+repository-code: "https://github.com/Norman-Francois/cctag-rs"
+url: "https://norman-francois.github.io/cctag-rs/"
+license: MPL-2.0
+version: "0.1.0"
+date-released: "2026-12-18"
+keywords:
+  - cctag
+  - fiducial-markers
+  - photogrammetry
+  - computer-vision
+  - rust
+references:
+  - type: conference-paper
+    title: "Detection and Accurate Localization of Circular Fiducials under Highly Challenging Conditions"
+    authors:
+      - family-names: Calvet
+        given-names: Lilian
+      - family-names: Gurdjos
+        given-names: Pierre
+      - family-names: Griwodz
+        given-names: Carsten
+      - family-names: Gasparini
+        given-names: Simone
+    year: 2016
+    collection-title: "Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR)"
+    doi: "10.1109/CVPR.2016.68"

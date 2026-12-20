@@ -57,6 +57,9 @@ jobs:
           cargo doc -p cctag-core --no-deps
           cargo doc -p cctag-core --all-features --no-deps
 
+      - name: Check version synchronization
+        run: python3 scripts/check_versions.py
+
       - name: Publish dry-run (cctag-core)
         run: cargo publish --dry-run -p cctag-core --allow-dirty
 
@@ -143,7 +146,7 @@ jobs:
             crates/cctag-wasm
       - uses: taiki-e/install-action@v2
         with:
-          tool: cbindgen
+          tool: cbindgen,wasm-pack
 
       - name: Check C header is in sync with cbindgen
         run: |
@@ -153,8 +156,8 @@ jobs:
       - name: Test cctag-c
         run: cargo test --manifest-path crates/cctag-c/Cargo.toml
 
-      - name: Check cctag-wasm
-        run: cargo check --manifest-path crates/cctag-wasm/Cargo.toml
+      - name: Build cctag-wasm with wasm-pack
+        run: wasm-pack build crates/cctag-wasm --target web --out-dir /tmp/cctag-wasm-pkg
 
   deny:
     name: cargo-deny
@@ -162,3 +165,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: EmbarkStudios/cargo-deny-action@v2
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          arguments: --manifest-path crates/cctag-c/Cargo.toml check
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          arguments: --manifest-path crates/cctag-py/Cargo.toml check
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          arguments: --manifest-path crates/cctag-wasm/Cargo.toml check

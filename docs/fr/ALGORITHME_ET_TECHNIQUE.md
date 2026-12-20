@@ -1,3 +1,5 @@
+> **Note** : Documentation française (dernière synchronisation : 2026-12-20). La référence maintenue en priorité est le site anglais (`docs/en/`).
+
 # Algorithme & Architecture interne (`cctag-core`)
 
 Ce document détaille les fondements mathématiques, les conventions géométriques, l'ingénierie du déterminisme multi-cœur et la gestion mémoire du pipeline **S1–S7** dans `cctag-core`.

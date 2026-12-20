@@ -4,6 +4,8 @@
 
 No OpenCV. No Eigen. No Boost. No CUDA. Just a fast, memory-bounded detector available from the **command line**, **Python**, **Rust**, **C**, and **WebAssembly**.
 
+> Documentation française disponible dans [`docs/fr/`](https://github.com/Norman-Francois/cctag-rs/tree/master/docs/fr).
+
 <table>
   <tr>
     <td align="center" width="56%">

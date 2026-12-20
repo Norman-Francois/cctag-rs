@@ -1,3 +1,5 @@
+> **Note** : Documentation française (dernière synchronisation : 2026-12-20). La référence maintenue en priorité est le site anglais (`docs/en/`).
+
 # Guide développeur Rust (`cctag-core`)
 
 Ce guide documente l'utilisation programmatique de la bibliothèque `cctag-core` : intégration Cargo, API haut niveau, traitement par lots, gestion des ressources, exploitation géométrique des ellipses et homographies, gestion des erreurs et accès bas niveau pour l'instrumentation.

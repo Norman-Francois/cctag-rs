@@ -1,3 +1,5 @@
+> **Note** : Documentation française (dernière synchronisation : 2026-12-20). La référence maintenue en priorité est le site anglais (`docs/en/`).
+
 # Référence des paramètres (`Params`) et profils de réglage
 
 Tous les paramètres du pipeline sont regroupés dans la structure [`Params`](../crates/cctag-core/src/params.rs) (aucun état global mutable, sérialisable via `serde` avec `#[serde(default)]`).

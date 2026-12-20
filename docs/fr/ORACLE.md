@@ -1,3 +1,5 @@
+> **Note** : Documentation française (dernière synchronisation : 2026-12-20). La référence maintenue en priorité est le site anglais (`docs/en/`).
+
 # Oracle et métriques (phases 0 et 7)
 
 L'implémentation C++ de référence (`alicevision/CCTag`, commit `76f79a21d40cb311842947777b6dc59d3a9cc759`)

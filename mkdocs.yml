@@ -79,5 +79,7 @@ nav:
   - Reference:
       - Parameters Reference: parameters.md
       - Architecture & Internals: architecture.md
+      - Design Decisions (ADRs): design-decisions.md
+      - Known Limitations: limitations.md
 
 copyright: "Copyright &copy; CCTag Rust contributors &middot; Licensed under MPL-2.0"

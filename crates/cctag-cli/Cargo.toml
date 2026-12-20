@@ -15,6 +15,14 @@ readme = "../../README.md"
 name = "cctag"
 path = "src/main.rs"
 
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/cctag-{ target }{ archive-suffix }"
+bin-dir = "cctag{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-fmt = "zip"
+
 [dependencies]
 cctag-core = { workspace = true, features = ["overlay"] }
 clap.workspace = true
@@ -26,3 +34,6 @@ rayon.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 walkdir = "2"
+
+[lints]
+workspace = true

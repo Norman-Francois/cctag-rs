@@ -1,3 +1,5 @@
+> **Note** : Documentation française (dernière synchronisation : 2026-12-20). La référence maintenue en priorité est le site anglais (`docs/en/`).
+
 # Guide développeur Python (`cctag` / `cctag-rs`)
 
 Ce guide documente l'installation, l'architecture et l'utilisation complète du package Python **`cctag-rs`** (`import cctag`), construit au-dessus de [`cctag-core`](../crates/cctag-core) via **PyO3**, **`rust-numpy`** et **Maturin** ([ADR-0038](adr/0038-binding-python-pyo3.md)).

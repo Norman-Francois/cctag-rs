@@ -251,19 +251,35 @@ pub fn detect_image(image: &image::DynamicImage, params: &Params) -> Result<Vec<
     detect(&image.to_luma8(), params)
 }
 
+/// Maximum supported image width or height in pixels (`32_768`).
+///
+/// Guarantees that image dimensions and padded Canny buffer indices
+/// (`(width + 2) * (height + 2)`) never overflow signed 32-bit indices.
+pub const MAX_IMAGE_DIMENSION: u32 = 32_768;
+
+pub(crate) fn validate_image_dimensions(width: u32, height: u32) -> Result<()> {
+    if width == 0 || height == 0 {
+        return Err(CctagError::InvalidImage(
+            "image dimensions must be non-zero".into(),
+        ));
+    }
+    if width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION {
+        return Err(CctagError::InvalidImage(format!(
+            "image dimensions ({width}x{height}) exceed maximum supported size ({MAX_IMAGE_DIMENSION}x{MAX_IMAGE_DIMENSION})"
+        )));
+    }
+    Ok(())
+}
+
 fn raw_gray_to_image(
     data: &[u8],
     width: u32,
     height: u32,
     stride: usize,
 ) -> Result<image::GrayImage> {
+    validate_image_dimensions(width, height)?;
     let w = width as usize;
     let h = height as usize;
-    if w == 0 || h == 0 {
-        return Err(CctagError::InvalidImage(
-            "image dimensions must be non-zero".into(),
-        ));
-    }
     if stride < w {
         return Err(CctagError::InvalidImage(format!(
             "stride ({stride}) is smaller than image width ({w})"
@@ -327,11 +343,12 @@ pub fn color_buffer_to_gray(
             "unsupported channel count ({channels}, expected 1, 3, or 4)"
         )));
     }
+    validate_image_dimensions(width, height)?;
     let expected = (width as usize)
         .checked_mul(height as usize)
         .and_then(|px| px.checked_mul(channels))
         .ok_or_else(|| CctagError::InvalidImage("image buffer size overflow".into()))?;
-    if width == 0 || height == 0 || data.len() != expected {
+    if data.len() != expected {
         return Err(CctagError::InvalidImage(format!(
             "invalid image buffer ({} bytes for {width}x{height}x{channels})",
             data.len()
@@ -761,5 +778,45 @@ mod tests {
         assert_eq!(batch[1].as_ref().unwrap(), &expected);
 
         assert!(Detector::new(Params::new(5)).is_err());
+    }
+
+    #[test]
+    fn edge_case_images_are_handled_cleanly() {
+        let params = Params::three_crowns().with_layers(1);
+
+        // Empty (0x0) image returns InvalidImage.
+        let empty = image::GrayImage::new(0, 0);
+        assert!(matches!(
+            detect(&empty, &params),
+            Err(CctagError::InvalidImage(_))
+        ));
+
+        // 1x1 image returns Ok(empty) or InvalidImage without panicking.
+        let tiny = image::GrayImage::from_pixel(1, 1, image::Luma([128]));
+        let _ = detect(&tiny, &params);
+
+        // Uniform 64x64 image returns no markers without panicking.
+        let uniform = image::GrayImage::from_pixel(64, 64, image::Luma([128]));
+        assert!(detect(&uniform, &params).unwrap().is_empty());
+
+        // Oversized dimensions are rejected immediately without allocating.
+        let over = MAX_IMAGE_DIMENSION + 1;
+        assert!(matches!(
+            validate_image_dimensions(over, 16),
+            Err(CctagError::InvalidImage(_))
+        ));
+        assert!(matches!(
+            validate_image_dimensions(16, over),
+            Err(CctagError::InvalidImage(_))
+        ));
+        assert!(matches!(
+            detect_raw_gray(&[], over, 16, over as usize, &params),
+            Err(CctagError::InvalidImage(_))
+        ));
+        assert!(matches!(
+            color_buffer_to_gray(&[], 16, over, 3, false),
+            Err(CctagError::InvalidImage(_))
+        ));
+        assert!(validate_image_dimensions(MAX_IMAGE_DIMENSION, MAX_IMAGE_DIMENSION).is_ok());
     }
 }

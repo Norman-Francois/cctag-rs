@@ -5,6 +5,12 @@
 //! photogrammetry exports, debug diagnostics, and generating printable SVG/PNG
 //! calibration targets.
 //!
+//! # Exit codes
+//!
+//! - `0` — Success (all requested images processed without error).
+//! - `1` — Fatal error (invalid arguments/config, I/O error, or all batch images failed).
+//! - `2` — Partial failure in batch mode (some images succeeded, at least one failed).
+//!
 //! ## Examples
 //!
 //! ```text
@@ -32,6 +38,7 @@
 
 #![forbid(unsafe_code)]
 
+mod commands;
 mod completions;
 mod debug;
 mod export;
@@ -40,20 +47,20 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::{self, BufRead, BufReader, IsTerminal, Write};
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 use std::time::Instant;
 
 use cctag_core::overlay::{render_overlay, OverlayStyle};
-use cctag_core::{
-    detect_with_bank, render_marker_gray_with_cross, render_marker_sheet_pdf,
-    render_marker_svg_with_cross, DetectedMarker, DetectionStatus, Detector, MarkerBank, PaperSize,
-    Params, PdfSheetOptions,
-};
+use cctag_core::{detect_with_bank, DetectedMarker, DetectionStatus, Detector, MarkerBank, Params};
 use clap::{error::ErrorKind, CommandFactory, Parser, Subcommand, ValueEnum};
 use image::DynamicImage;
 use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
 use rayon::prelude::*;
 use walkdir::WalkDir;
 
+#[cfg(test)]
+use commands::generate::parse_ids_spec;
+use commands::generate::{run_generate, GenerateArgs};
 use completions::{generate_completion_script, CompletionShell};
 use export::{
     resolve_output_format, write_batch_output, write_single_output, BatchFileResult, OutputFormat,
@@ -178,77 +185,6 @@ enum Command {
     Completions(CompletionsArgs),
 }
 
-#[derive(Copy, Clone, Debug, ValueEnum)]
-enum MarkerFormat {
-    Svg,
-    Png,
-    Pdf,
-}
-
-#[derive(Copy, Clone, Debug, ValueEnum)]
-enum PaperArg {
-    A4,
-    Letter,
-    A3,
-}
-
-impl PaperArg {
-    fn into_paper_size(self) -> PaperSize {
-        match self {
-            Self::A4 => PaperSize::A4,
-            Self::Letter => PaperSize::Letter,
-            Self::A3 => PaperSize::A3,
-        }
-    }
-}
-
-#[derive(Debug, Parser)]
-struct GenerateArgs {
-    /// Number of crowns (3 -> IDs 0..=31, 4 -> IDs 0..=127).
-    #[arg(short = 'n', long, default_value_t = 3)]
-    n_crowns: usize,
-
-    /// 0-based marker ID(s) to generate: e.g. "0", "0,5,12", "0..=31", "0..8", or "all".
-    #[arg(long, default_value = "all")]
-    ids: String,
-
-    /// Destination directory (created if it does not exist).
-    #[arg(short, long, default_value = ".")]
-    out: PathBuf,
-
-    /// Output format (`svg` vector in mm, `png` 8x8 oversampled raster, or `pdf` marker sheet).
-    #[arg(long, value_enum, default_value_t = MarkerFormat::Svg)]
-    format: MarkerFormat,
-
-    /// Paper format for PDF marker sheets (`a4`, `letter`, or `a3`).
-    #[arg(long, value_enum, default_value_t = PaperArg::A4)]
-    paper: PaperArg,
-
-    /// Outer marker radius in millimeters (default: 50 for SVG, 35 for PDF).
-    #[arg(long)]
-    radius_mm: Option<f32>,
-
-    /// White margin around each marker in millimeters (default: 15 for SVG, 12 for PDF).
-    #[arg(long)]
-    margin_mm: Option<f32>,
-
-    /// Square image size in pixels (PNG).
-    #[arg(long, default_value_t = 512)]
-    size_px: u32,
-
-    /// White margin ratio on each side (PNG, 0.0..0.45).
-    #[arg(long, default_value_t = 0.15)]
-    margin_ratio: f32,
-
-    /// Hide the `#id` text label in SVG/PDF margins.
-    #[arg(long)]
-    no_label: bool,
-
-    /// Add a centered gray cross inside the white inner disk (equivalent to `--addCross`).
-    #[arg(long)]
-    add_cross: bool,
-}
-
 #[derive(Debug, Parser)]
 struct InitConfigArgs {
     /// Built-in parameter preset to emit.
@@ -282,96 +218,6 @@ fn params_from_preset(preset: ParamsPreset, n_crowns: usize) -> Params {
         ParamsPreset::LowMemory => Params::low_memory(n_crowns),
         ParamsPreset::LocalizeOnly => Params::localize_only(n_crowns),
     }
-}
-
-fn parse_ids_spec(spec: &str, max_id_exclusive: usize) -> Result<Vec<usize>, String> {
-    let trimmed = spec.trim();
-    if trimmed.eq_ignore_ascii_case("all") {
-        return Ok((0..max_id_exclusive).collect());
-    }
-    let mut ids = Vec::new();
-    for part in trimmed.split(',').map(str::trim).filter(|s| !s.is_empty()) {
-        if let Some((a, b)) = part.split_once("..=") {
-            let start: usize = a.parse().map_err(|_| format!("invalid ID: {a}"))?;
-            let end: usize = b.parse().map_err(|_| format!("invalid ID: {b}"))?;
-            ids.extend(start..=end);
-        } else if let Some((a, b)) = part.split_once("..") {
-            let start: usize = a.parse().map_err(|_| format!("invalid ID: {a}"))?;
-            let end: usize = b.parse().map_err(|_| format!("invalid ID: {b}"))?;
-            ids.extend(start..end);
-        } else {
-            let id: usize = part.parse().map_err(|_| format!("invalid ID: {part}"))?;
-            ids.push(id);
-        }
-    }
-    if ids.is_empty() {
-        return Err("no marker IDs provided".into());
-    }
-    Ok(ids)
-}
-
-fn run_generate(gen: &GenerateArgs) -> Result<(), Box<dyn std::error::Error>> {
-    let bank = MarkerBank::new(gen.n_crowns)?;
-    let ids = parse_ids_spec(&gen.ids, bank.len()).map_err(io::Error::other)?;
-    fs::create_dir_all(&gen.out)?;
-
-    if matches!(gen.format, MarkerFormat::Pdf) {
-        let paper = gen.paper.into_paper_size();
-        let defaults = PdfSheetOptions::default();
-        let options = PdfSheetOptions {
-            paper,
-            outer_radius_mm: gen.radius_mm.unwrap_or(defaults.outer_radius_mm),
-            cell_margin_mm: gen.margin_mm.unwrap_or(defaults.cell_margin_mm),
-            show_id_label: !gen.no_label,
-            add_cross: gen.add_cross,
-            ..defaults
-        };
-        let pdf = render_marker_sheet_pdf(&ids, gen.n_crowns, &options)?;
-        let paper_slug = paper.label().to_ascii_lowercase();
-        let path = gen
-            .out
-            .join(format!("cctag{}_sheet_{paper_slug}.pdf", gen.n_crowns));
-        fs::write(&path, pdf)?;
-        println!(
-            "Generated PDF sheet with {} marker(s) at {}",
-            ids.len(),
-            path.display()
-        );
-        return Ok(());
-    }
-
-    let radius_mm = gen.radius_mm.unwrap_or(50.0);
-    let margin_mm = gen.margin_mm.unwrap_or(15.0);
-    for id in &ids {
-        match gen.format {
-            MarkerFormat::Svg => {
-                let svg = render_marker_svg_with_cross(
-                    *id,
-                    gen.n_crowns,
-                    radius_mm,
-                    margin_mm,
-                    !gen.no_label,
-                    gen.add_cross,
-                )?;
-                let path = gen.out.join(format!("cctag{}_{id:04}.svg", gen.n_crowns));
-                fs::write(path, svg)?;
-            }
-            MarkerFormat::Png => {
-                let img = render_marker_gray_with_cross(
-                    *id,
-                    gen.n_crowns,
-                    gen.size_px,
-                    gen.margin_ratio,
-                    gen.add_cross,
-                )?;
-                let path = gen.out.join(format!("cctag{}_{id:04}.png", gen.n_crowns));
-                img.save(path)?;
-            }
-            MarkerFormat::Pdf => unreachable!("handled above"),
-        }
-    }
-    println!("Generated {} marker(s) in {}", ids.len(), gen.out.display());
-    Ok(())
 }
 
 fn run_init_config(cfg: &InitConfigArgs) -> Result<(), Box<dyn std::error::Error>> {
@@ -546,7 +392,7 @@ fn open_output_writer(path: Option<&Path>) -> io::Result<Box<dyn Write>> {
     }
 }
 
-fn run_detect(args: &DetectArgs) -> Result<(), Box<dyn std::error::Error>> {
+fn run_detect(args: &DetectArgs) -> Result<ExitCode, Box<dyn std::error::Error>> {
     if args.input.is_empty() && args.from_file.is_none() {
         Args::command()
             .error(
@@ -597,14 +443,14 @@ fn run_detect(args: &DetectArgs) -> Result<(), Box<dyn std::error::Error>> {
         };
         let overlay_source = normalized_overlay.as_ref().unwrap_or(&dyn_img);
 
-        if let Some(debug_dir) = &args.debug_dir {
+        if let (Some(debug_dir), Some(stats)) = (&args.debug_dir, img_stats) {
             let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("image");
             debug::write_debug_artifacts(&debug::DebugArtifactRequest {
                 debug_dir,
                 base_stem: stem,
                 image_label: &path.display().to_string(),
                 overlay_source,
-                stats: img_stats.expect("stats computed when debug_dir is set"),
+                stats,
                 is_16bit_source: is_16bit,
                 normalized_16bit,
                 params: &params,
@@ -638,7 +484,12 @@ fn run_detect(args: &DetectArgs) -> Result<(), Box<dyn std::error::Error>> {
                 num_threads.map_or_else(|| "auto".to_string(), |n| n.to_string())
             );
         }
-        return Ok(());
+        if markers.is_empty() && !args.quiet {
+            eprintln!(
+                "Hint: 0 markers detected. Try --debug-dir <DIR> to inspect edges, --preset low-contrast for dim scenes, or --all to include unidentified candidates. Guide: https://norman-francois.github.io/cctag-rs/troubleshooting/"
+            );
+        }
+        return Ok(ExitCode::SUCCESS);
     }
 
     // Batch mode: deterministic sorted collection, bounded-RAM single-pool parallel processing.
@@ -717,8 +568,8 @@ fn run_detect(args: &DetectArgs) -> Result<(), Box<dyn std::error::Error>> {
     let t_total = Instant::now();
     let process_one = |&(_idx, path, base_stem): &(usize, &PathBuf, &str)| -> BatchFileResult {
         let t0 = Instant::now();
-        let mut dyn_img = match image::open(path) {
-            Ok(img) => Some(img),
+        let opened_img = match image::open(path) {
+            Ok(img) => img,
             Err(err) => {
                 report_progress(path);
                 return BatchFileResult {
@@ -730,19 +581,20 @@ fn run_detect(args: &DetectArgs) -> Result<(), Box<dyn std::error::Error>> {
             }
         };
 
-        let is_16bit = debug::is_16bit_image(dyn_img.as_ref().expect("opened image"));
-        let (loaded, normalized_16bit) = debug::to_luma8_with_options(
-            dyn_img.as_ref().expect("opened image"),
-            args.normalize_16bit,
-        );
+        let is_16bit = debug::is_16bit_image(&opened_img);
+        let (loaded, normalized_16bit) =
+            debug::to_luma8_with_options(&opened_img, args.normalize_16bit);
         let img_stats = args
             .debug_dir
             .as_ref()
             .map(|_| debug::compute_image_stats(&loaded));
 
-        if !need_overlay_buf || normalized_16bit {
-            dyn_img = None;
-        }
+        let dyn_img = if !need_overlay_buf || normalized_16bit {
+            drop(opened_img);
+            None
+        } else {
+            Some(opened_img)
+        };
 
         let all_markers = match detector.detect(&loaded) {
             Ok(ms) => ms,
@@ -766,13 +618,15 @@ fn run_detect(args: &DetectArgs) -> Result<(), Box<dyn std::error::Error>> {
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
 
         let overlay_source = normalized_overlay.as_ref().or(dyn_img.as_ref());
-        if let (Some(debug_dir), Some(img)) = (&args.debug_dir, overlay_source) {
+        if let (Some(debug_dir), Some(img), Some(stats)) =
+            (&args.debug_dir, overlay_source, img_stats)
+        {
             if let Err(err) = debug::write_debug_artifacts(&debug::DebugArtifactRequest {
                 debug_dir,
                 base_stem,
                 image_label: &path.display().to_string(),
                 overlay_source: img,
-                stats: img_stats.expect("stats computed when debug_dir is set"),
+                stats,
                 is_16bit_source: is_16bit,
                 normalized_16bit,
                 params: &params,
@@ -861,19 +715,34 @@ fn run_detect(args: &DetectArgs) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     if error_count > 0 {
-        return Err(format!("{error_count} image(s) failed during batch processing").into());
+        eprintln!(
+            "Error: {error_count}/{} image(s) failed during batch processing",
+            results.len()
+        );
+        return if error_count < results.len() {
+            Ok(ExitCode::from(2))
+        } else {
+            Ok(ExitCode::from(1))
+        };
     }
-    Ok(())
+    Ok(ExitCode::SUCCESS)
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> ExitCode {
     let args = Args::parse();
-    match &args.command {
-        Some(Command::Generate(gen)) => run_generate(gen),
-        Some(Command::InitConfig(cfg)) => run_init_config(cfg),
-        Some(Command::Completions(comp)) => run_completions(comp),
+    let result = match &args.command {
+        Some(Command::Generate(gen)) => run_generate(gen).map(|()| ExitCode::SUCCESS),
+        Some(Command::InitConfig(cfg)) => run_init_config(cfg).map(|()| ExitCode::SUCCESS),
+        Some(Command::Completions(comp)) => run_completions(comp).map(|()| ExitCode::SUCCESS),
         Some(Command::Detect(detect_args)) => run_detect(detect_args),
         None => run_detect(&args.detect),
+    };
+    match result {
+        Ok(code) => code,
+        Err(err) => {
+            eprintln!("Error: {err}");
+            ExitCode::FAILURE
+        }
     }
 }
 

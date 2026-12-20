@@ -1,3 +1,5 @@
+> **Note** : Documentation française (dernière synchronisation : 2026-12-20). La référence maintenue en priorité est le site anglais (`docs/en/`).
+
 # DAT — Document d'Architecture Technique
 
 **Projet** : CCTag Rust · **Version** : 0.5 · **Date** : 2026-12-19
@@ -164,7 +166,7 @@ sans modifier le core.
 - **Golden tests** (`crates/cctag-core/tests/golden_images.rs`) : validation sur `fixtures/golden/01.png`
   (5/5 marqueurs : IDs `[0, 15, 16, 19, 20]`, erreur moyenne `0,2074 px`) et `02.png` (6/6 marqueurs :
   IDs `[6, 11, 16, 17, 22, 25]`, erreur moyenne `0,2436 px`), ainsi que parité bit à bit séquentiel/parallèle.
-- **Oracle étape par étape** (ADR-0012, ADR-0015, ADR-0034, `docs/ORACLE.md`) :
+- **Oracle étape par étape** (ADR-0012, ADR-0015, ADR-0034, `docs/fr/ORACLE.md`) :
   `scripts/compare_stages.py` et `scripts/compare.py` vérifient :
   - S1 (pyramide) : `1.00000` sur tous les niveaux (`01.png` et `02.png`) ;
   - S2 (Canny `dx`/`dy`/`edges`) : `1.00000` sur tous les niveaux ;
@@ -183,7 +185,7 @@ sans modifier le core.
 
 | Phase | Contenu | État |
 |-------|---------|------|
-| 0 | Oracle et métriques (`scripts/compare.py`, `docs/ORACLE.md`, fixtures officielles) | ✅ |
+| 0 | Oracle et métriques (`scripts/compare.py`, `docs/fr/ORACLE.md`, fixtures officielles) | ✅ |
 | 1 | Canny 9x9 exact, magnitude L2, seuils `*256`, thinning LUT, pyramide `INTER_LINEAR` | ✅ |
 | 2 | Vote fidèle : `gradientDirectionDescent` / `updateXY`, chaînes complètes | ✅ |
 | 3 | Flow components : `Pcg32`, LMeDs, Fitzgibbon, ellipse growing, `addCandidateFlowtoCCTag` | ✅ |
@@ -196,9 +198,9 @@ sans modifier le core.
 ## 12. ADR et documentation associée
 
 - Index des décisions d'architecture : [docs/adr/README.md](adr/README.md).
-- Documentation utilisateur & CLI : [docs/GUIDE_UTILISATEUR.md](GUIDE_UTILISATEUR.md).
-- Guide développeur Rust : [docs/GUIDE_API_RUST.md](GUIDE_API_RUST.md).
-- Guide développeur Python : [docs/GUIDE_API_PYTHON.md](GUIDE_API_PYTHON.md).
-- Référence des 33 paramètres : [docs/REFERENCE_PARAMETRES.md](REFERENCE_PARAMETRES.md).
-- Détail mathématique & ingénierie S1–S7 : [docs/ALGORITHME_ET_TECHNIQUE.md](ALGORITHME_ET_TECHNIQUE.md).
+- Documentation utilisateur & CLI : [docs/fr/GUIDE_UTILISATEUR.md](GUIDE_UTILISATEUR.md).
+- Guide développeur Rust : [docs/fr/GUIDE_API_RUST.md](GUIDE_API_RUST.md).
+- Guide développeur Python : [docs/fr/GUIDE_API_PYTHON.md](GUIDE_API_PYTHON.md).
+- Référence des 33 paramètres : [docs/fr/REFERENCE_PARAMETRES.md](REFERENCE_PARAMETRES.md).
+- Détail mathématique & ingénierie S1–S7 : [docs/fr/ALGORITHME_ET_TECHNIQUE.md](ALGORITHME_ET_TECHNIQUE.md).
 - Documentation web générable via `cargo doc --no-deps --workspace --open`.
