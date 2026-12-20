@@ -75,7 +75,7 @@ jobs:
           cp -r crates/cctag-wasm/pkg/. site/demo/pkg/
           rm -f site/demo/pkg/.gitignore
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
