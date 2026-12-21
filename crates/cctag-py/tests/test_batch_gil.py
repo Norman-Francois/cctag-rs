@@ -100,7 +100,7 @@ def test_detect_batch_on_error_skip_and_validation(tmp_path: Path) -> None:
     valid_img = cctag.generate(marker_id=4, crowns=3, size=256)
     bad_img = np.zeros((32, 32), dtype=np.float32)
     skipped_mixed = cctag.detect_batch(
-        [p1, bad_img, valid_img, b"bad-bytes"],
+        [p1, bad_img, valid_img, b"bad-bytes"],  # type: ignore[list-item]
         reliable_only=True,
         on_error="skip",
     )
@@ -132,3 +132,83 @@ def test_iter_detect_batch_streaming() -> None:
     imgs = [cctag.generate(marker_id=i, crowns=3, size=256) for i in (1, 2, 3)]
     streamed = list(detector.iter_detect_batch(imgs, reliable_only=True))
     assert [res[0].id for res in streamed] == [1, 2, 3]
+
+
+def test_detect_batch_bytes_multichunk_regression() -> None:
+    p1 = FIXTURES / "01.png"
+    p2 = FIXTURES / "02.png"
+    b1 = p1.read_bytes()
+    b2 = p2.read_bytes()
+    ref1 = cctag.detect(b1, reliable_only=True)
+    ref2 = cctag.detect(b2, reliable_only=True)
+
+    sources: list[cctag.ImageSource] = [b1, bytearray(b2), io.BytesIO(b1)]
+    for max_concurrent in (1, 2):
+        batch = cctag.detect_batch(
+            sources,
+            reliable_only=True,
+            max_concurrent=max_concurrent,
+        )
+        assert len(batch) == 3
+        assert batch[0] == ref1
+        assert batch[1] == ref2
+        assert batch[2] == ref1
+
+    with pytest.raises(cctag.InvalidImageError):
+        cctag.detect_batch([b1, b"corrupt-bytes", b2], max_concurrent=1, on_error="raise")
+
+    for max_concurrent in (1, 2):
+        skipped = cctag.detect_batch(
+            [b1, b"corrupt-bytes", bytearray(b2), io.BytesIO(b"bad"), b1],
+            reliable_only=True,
+            max_concurrent=max_concurrent,
+            on_error="skip",
+        )
+        assert len(skipped) == 5
+        assert skipped[0] == ref1
+        assert len(skipped[1]) == 0
+        assert skipped[2] == ref2
+        assert len(skipped[3]) == 0
+        assert skipped[4] == ref1
+
+
+def test_detect_batch_arrays_multichunk_and_non_contiguous() -> None:
+    gray0 = cctag.generate(marker_id=0, crowns=3, size=256)
+    gray1 = cctag.generate(marker_id=12, crowns=3, size=256)
+
+    # Build a non-contiguous BGR ROI view inside a larger canvas.
+    rgb0 = np.stack([gray0, (gray0 * 0.9).astype(np.uint8), (gray0 * 0.6).astype(np.uint8)], -1)
+    canvas = np.full((320, 320, 3), 255, dtype=np.uint8)
+    canvas[20:276, 30:286] = rgb0[:, :, ::-1]
+    roi_bgr0 = canvas[20:276, 30:286]
+    assert not roi_bgr0.flags.c_contiguous
+
+    bgr1 = np.repeat(gray1[:, :, None], 3, axis=2)
+    ref0 = cctag.detect(roi_bgr0, color_order="bgr", reliable_only=True)
+    ref1 = cctag.detect(bgr1, color_order="bgr", reliable_only=True)
+
+    for max_concurrent in (1, 2):
+        batch = cctag.detect_batch(
+            [roi_bgr0, bgr1, gray0],
+            color_order="bgr",
+            reliable_only=True,
+            max_concurrent=max_concurrent,
+        )
+        assert len(batch) == 3
+        assert batch[0] == ref0
+        assert batch[1] == ref1
+        assert [m.id for m in batch[2]] == [0]
+
+    bad_arr = np.zeros((32, 32), dtype=np.float32)
+    for max_concurrent in (1, 2):
+        skipped = cctag.detect_batch(
+            [roi_bgr0, bad_arr, bgr1],  # type: ignore[list-item]
+            color_order="bgr",
+            reliable_only=True,
+            max_concurrent=max_concurrent,
+            on_error="skip",
+        )
+        assert len(skipped) == 3
+        assert skipped[0] == ref0
+        assert len(skipped[1]) == 0
+        assert skipped[2] == ref1

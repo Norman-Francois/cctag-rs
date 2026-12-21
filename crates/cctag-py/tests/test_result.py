@@ -108,3 +108,9 @@ def test_marker_and_ellipse_geometry() -> None:
     assert outer.conic().shape == (3, 3)
     assert outer.sample_points(32).shape == (32, 2)
     assert m.bbox is not None and outer.bbox == m.bbox
+
+    # Value equality across independent detect() calls
+    res2 = cctag.detect(img, crowns=3, reliable_only=True)
+    assert res == res2
+    assert res[0] == res2[0]
+    assert res[0].outer_ellipse == res2[0].outer_ellipse

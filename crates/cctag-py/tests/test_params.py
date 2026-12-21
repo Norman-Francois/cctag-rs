@@ -107,3 +107,15 @@ def test_params_json_roundtrip_and_errors() -> None:
 
     with pytest.raises(cctag.InvalidParamsError):
         cctag.Params.from_json('{"n_crowns": 9}')
+
+    with pytest.raises(cctag.InvalidParamsError):
+        cctag.Params.from_json('{"unknown_key": 1}')
+
+    p_repr = repr(cctag.Params(num_threads=2))
+    assert "num_threads=2" in p_repr
+    assert "Some(" not in p_repr
+    assert "num_threads=None" in repr(cctag.Params())
+
+    d_repr = repr(cctag.Detector(cctag.Params(num_threads=2)))
+    assert "num_threads=2" in d_repr
+    assert "Some(" not in d_repr

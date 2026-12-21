@@ -89,6 +89,16 @@ def test_detect_non_contiguous_and_channel_last_1() -> None:
     # Non-contiguous BGR view created by reversing channels without .copy().
     bgr_view = rgb[:, :, ::-1]
     assert not bgr_view.flags.c_contiguous
+    res_view = cctag.detect(bgr_view, color_order="bgr", reliable_only=True)
+    res_contig = cctag.detect(np.ascontiguousarray(bgr_view), color_order="bgr", reliable_only=True)
+    assert res_view == res_contig
+
+    # Non-contiguous 2D grayscale view (sliced from a larger padded canvas).
+    gray_canvas = np.full((320, 320), 255, dtype=np.uint8)
+    gray_canvas[30:286, 40:296] = gray
+    gray_roi = gray_canvas[30:286, 40:296]
+    assert not gray_roi.flags.c_contiguous
+    assert cctag.detect(gray_roi, reliable_only=True) == cctag.detect(gray, reliable_only=True)
 
     # Shifted non-contiguous ROI inside a larger canvas.
     canvas = np.full((320, 320, 3), 255, dtype=np.uint8)
@@ -99,6 +109,27 @@ def test_detect_non_contiguous_and_channel_last_1() -> None:
     res_roi = cctag.detect(roi, color_order="bgr", reliable_only=True)
     assert len(res_roi) == 1
     assert res_roi[0].id == 7
+    assert res_roi == res_contig
+
+    # Non-contiguous RGBA / BGRA views match contiguous copies bit-for-bit.
+    alpha = np.full((256, 256, 1), 180, dtype=np.uint8)
+    rgba = np.concatenate([rgb, alpha], axis=-1)
+    rgba_canvas = np.full((300, 300, 4), 255, dtype=np.uint8)
+    rgba_canvas[10:266, 20:276] = rgba
+    rgba_roi = rgba_canvas[10:266, 20:276]
+    assert not rgba_roi.flags.c_contiguous
+    assert cctag.detect(rgba_roi, color_order="rgb", reliable_only=True) == cctag.detect(
+        rgba, color_order="rgb", reliable_only=True
+    )
+
+    bgra = np.concatenate([bgr_view, alpha], axis=-1)
+    bgra_canvas = np.full((300, 300, 4), 255, dtype=np.uint8)
+    bgra_canvas[10:266, 20:276] = bgra
+    bgra_roi = bgra_canvas[10:266, 20:276]
+    assert not bgra_roi.flags.c_contiguous
+    assert cctag.detect(bgra_roi, color_order="bgr", reliable_only=True) == cctag.detect(
+        bgra, color_order="bgr", reliable_only=True
+    )
 
     # Channel-last grayscale shape (H, W, 1).
     gray_3d = gray[:, :, None]
