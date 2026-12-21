@@ -18,3 +18,7 @@ cctag-core = { path = "../cctag-core", default-features = false, features = ["pa
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff", "bmp"] }
 pyo3 = { version = "0.30", features = ["extension-module", "abi3-py39"] }
 numpy = "0.30"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
