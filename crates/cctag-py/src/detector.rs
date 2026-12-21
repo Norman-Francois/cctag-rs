@@ -196,19 +196,30 @@ impl PyDetector {
         if buffers.is_empty() {
             return Ok(Vec::new());
         }
-        let raw_buffers: Vec<Vec<u8>> =
-            buffers.into_iter().map(|b| b.as_bytes().to_vec()).collect();
+        let chunk_size = if self.params.num_threads == Some(1) {
+            1
+        } else {
+            self.params.max_concurrent_images.max(1)
+        };
         let params = self.params.clone();
         let bank = self.bank.clone();
-        let results = py.detach(move || {
-            run_chunked_batch(raw_buffers, &params, &bank, skip_errors, |buf| {
-                load_gray_bytes(buf)
-            })
-        })?;
-        Ok(results
-            .into_iter()
-            .map(|v| v.into_iter().map(PyMarker::from).collect())
-            .collect())
+        let mut out: Vec<Vec<PyMarker>> = Vec::with_capacity(buffers.len());
+        for chunk in buffers.chunks(chunk_size) {
+            let raw_buffers: Vec<Vec<u8>> = chunk.iter().map(|b| b.as_bytes().to_vec()).collect();
+            let params_c = params.clone();
+            let bank_c = bank.clone();
+            let chunk_res = py.detach(move || {
+                run_chunked_batch(raw_buffers, &params_c, &bank_c, skip_errors, |buf| {
+                    load_gray_bytes(buf)
+                })
+            })?;
+            out.extend(
+                chunk_res
+                    .into_iter()
+                    .map(|v| v.into_iter().map(PyMarker::from).collect()),
+            );
+        }
+        Ok(out)
     }
 
     #[pyo3(signature = (images, color_order="rgb", *, skip_errors=false))]
@@ -223,56 +234,72 @@ impl PyDetector {
             return Ok(Vec::new());
         }
         let order = ColorOrder::parse(color_order)?;
-        let mut loaded: Vec<Option<GrayImage>> = Vec::with_capacity(images.len());
-        let mut valid_indices: Vec<usize> = Vec::with_capacity(images.len());
-        for (idx, obj) in images.iter().enumerate() {
-            match gray_from_pyany(obj, order) {
-                Ok(gray) => {
-                    valid_indices.push(idx);
-                    loaded.push(Some(gray));
-                }
-                Err(_) if skip_errors => {
-                    loaded.push(None);
-                }
-                Err(e) => return Err(e),
-            }
-        }
+        let chunk_size = if self.params.num_threads == Some(1) {
+            1
+        } else {
+            self.params.max_concurrent_images.max(1)
+        };
         let params = self.params.clone();
         let bank = self.bank.clone();
-        let n_images = images.len();
-        let results =
-            py.detach(move || -> PyResult<Vec<Vec<cctag_core::DetectedMarker>>> {
-                let mut out: Vec<Vec<cctag_core::DetectedMarker>> =
-                    (0..n_images).map(|_| Vec::new()).collect();
-                if !valid_indices.is_empty() {
-                    let refs: Vec<&GrayImage> = valid_indices
-                        .iter()
-                        .filter_map(|&idx| loaded[idx].as_ref())
-                        .collect();
-                    let raw = detect_batch_with_bank(&refs, &params, &bank)
-                        .map_err(crate::map_core_error)?;
-                    for (slot, result) in valid_indices.into_iter().zip(raw) {
-                        match result {
-                            Ok(markers) => out[slot] = markers,
-                            Err(_) if skip_errors => out[slot] = Vec::new(),
-                            Err(e) => return Err(crate::map_core_error(e)),
+        let mut out: Vec<Vec<PyMarker>> = Vec::with_capacity(images.len());
+        for chunk in images.chunks(chunk_size) {
+            let mut loaded: Vec<Option<GrayImage>> = Vec::with_capacity(chunk.len());
+            let mut valid_indices: Vec<usize> = Vec::with_capacity(chunk.len());
+            for (idx, obj) in chunk.iter().enumerate() {
+                match gray_from_pyany(obj, order) {
+                    Ok(gray) => {
+                        valid_indices.push(idx);
+                        loaded.push(Some(gray));
+                    }
+                    Err(_) if skip_errors => {
+                        loaded.push(None);
+                    }
+                    Err(e) => return Err(e),
+                }
+            }
+            let chunk_len = chunk.len();
+            let params_c = params.clone();
+            let bank_c = bank.clone();
+            let chunk_res =
+                py.detach(move || -> PyResult<Vec<Vec<cctag_core::DetectedMarker>>> {
+                    let mut chunk_out: Vec<Vec<cctag_core::DetectedMarker>> =
+                        (0..chunk_len).map(|_| Vec::new()).collect();
+                    if !valid_indices.is_empty() {
+                        let refs: Vec<&GrayImage> = valid_indices
+                            .iter()
+                            .filter_map(|&idx| loaded[idx].as_ref())
+                            .collect();
+                        let raw = detect_batch_with_bank(&refs, &params_c, &bank_c)
+                            .map_err(crate::map_core_error)?;
+                        for (slot, result) in valid_indices.into_iter().zip(raw) {
+                            match result {
+                                Ok(markers) => chunk_out[slot] = markers,
+                                Err(_) if skip_errors => chunk_out[slot] = Vec::new(),
+                                Err(e) => return Err(crate::map_core_error(e)),
+                            }
                         }
                     }
-                }
-                Ok(out)
-            })?;
-        Ok(results
-            .into_iter()
-            .map(|v| v.into_iter().map(PyMarker::from).collect())
-            .collect())
+                    Ok(chunk_out)
+                })?;
+            out.extend(
+                chunk_res
+                    .into_iter()
+                    .map(|v| v.into_iter().map(PyMarker::from).collect()),
+            );
+        }
+        Ok(out)
     }
 
     fn __repr__(&self) -> String {
+        let threads = match self.params.num_threads {
+            Some(n) => n.to_string(),
+            None => "None".to_string(),
+        };
         format!(
-            "Detector(n_crowns={}, bank_len={}, num_threads={:?})",
+            "Detector(n_crowns={}, bank_len={}, num_threads={})",
             self.params.n_crowns,
             self.bank.len(),
-            self.params.num_threads
+            threads
         )
     }
 }

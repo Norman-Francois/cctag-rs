@@ -349,7 +349,13 @@ impl PyParams {
                 "params JSON must be an object mapping field names to values",
             )
         })?;
-        cls.call((), Some(kwargs))
+        cls.call((), Some(kwargs)).map_err(|e| {
+            if e.is_instance_of::<InvalidParamsError>(py) {
+                e
+            } else {
+                InvalidParamsError::new_err(format!("invalid params JSON: {e}"))
+            }
+        })
     }
 
     fn __eq__(&self, other: &Self) -> bool {
@@ -357,11 +363,15 @@ impl PyParams {
     }
 
     fn __repr__(&self) -> String {
+        let threads = match self.inner.num_threads {
+            Some(n) => n.to_string(),
+            None => "None".to_string(),
+        };
         format!(
-            "Params(n_crowns={}, layers={}, num_threads={:?}, max_concurrent_images={})",
+            "Params(n_crowns={}, layers={}, num_threads={}, max_concurrent_images={})",
             self.inner.n_crowns,
             self.inner.number_of_multires_layers,
-            self.inner.num_threads,
+            threads,
             self.inner.max_concurrent_images,
         )
     }

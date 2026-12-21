@@ -93,7 +93,11 @@ def extract_bytes(source: bytes | bytearray | io.BytesIO) -> bytes:
 
 
 def to_uint8_array(source: NDArray[np.uint8] | PILImageLike) -> NDArray[np.uint8]:
-    """Validate and normalize a NumPy array or PIL-like image to a C-contiguous uint8 array."""
+    """Validate and normalize a NumPy array or PIL-like image to a uint8 array.
+
+    Non-contiguous views (e.g. OpenCV ROIs or channel-reversed slices) are passed
+    straight to Rust to avoid an extra full-array copy under the GIL.
+    """
     if not isinstance(source, np.ndarray) and isinstance(source, PILImageLike):
         mode = source.mode
         if mode not in ("L", "RGB", "RGBA"):
@@ -115,8 +119,6 @@ def to_uint8_array(source: NDArray[np.uint8] | PILImageLike) -> NDArray[np.uint8
         raise InvalidImageError(
             f"invalid array dimensions ({arr_any.ndim}D): expected shape (H, W) or (H, W, C)"
         )
-    if not arr_any.flags.c_contiguous:
-        arr_any = np.ascontiguousarray(arr_any)
     return arr_any
 
 

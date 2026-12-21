@@ -78,18 +78,37 @@ pub(crate) fn gray_from_array3(
             .map_err(crate::map_core_error);
     }
 
-    // Fallback for non-contiguous views (e.g., frame[::-1, :, :] or OpenCV ROIs).
+    // Fallback for non-contiguous views (e.g., frame[::-1, :, :] or OpenCV ROIs):
+    // compute BT.601 luminance directly into a single H*W buffer without an intermediate copy.
     let view = arr.as_array();
-    let mut contiguous = Vec::with_capacity(h * w * c);
-    for y in 0..h {
-        for x in 0..w {
-            for ch in 0..c {
-                contiguous.push(view[[y, x, ch]]);
+    let mut gray_buf = Vec::with_capacity(h * w);
+    match c {
+        1 => {
+            for y in 0..h {
+                for x in 0..w {
+                    gray_buf.push(view[[y, x, 0]]);
+                }
             }
         }
+        3 | 4 => {
+            let is_bgr = order.is_bgr();
+            for y in 0..h {
+                for x in 0..w {
+                    let (r, g, b) = if is_bgr {
+                        (view[[y, x, 2]], view[[y, x, 1]], view[[y, x, 0]])
+                    } else {
+                        (view[[y, x, 0]], view[[y, x, 1]], view[[y, x, 2]])
+                    };
+                    let luma = ((19_595 * r as u32 + 38_470 * g as u32 + 7_471 * b as u32 + 32_768)
+                        >> 16) as u8;
+                    gray_buf.push(luma);
+                }
+            }
+        }
+        _ => unreachable!(),
     }
-    cctag_core::color_buffer_to_gray(&contiguous, width, height, c, order.is_bgr())
-        .map_err(crate::map_core_error)
+    GrayImage::from_raw(width, height, gray_buf)
+        .ok_or_else(|| InvalidImageError::new_err("invalid non-contiguous color buffer"))
 }
 
 /// Converts a NumPy view (2D grayscale or 3D 1/3/4 channels) into a `GrayImage`.

@@ -334,9 +334,7 @@ pub(crate) fn generate<'py>(
     add_cross: bool,
 ) -> PyResult<Bound<'py, PyArray2<u8>>> {
     let gray = py
-        .detach(|| {
-            render_marker_gray_with_cross(marker_id, crowns, size, margin_ratio, add_cross)
-        })
+        .detach(|| render_marker_gray_with_cross(marker_id, crowns, size, margin_ratio, add_cross))
         .map_err(crate::map_core_error)?;
     let (w, h) = (gray.width() as usize, gray.height() as usize);
     PyArray1::from_vec(py, gray.into_raw()).reshape([h, w])

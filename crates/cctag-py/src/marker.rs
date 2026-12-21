@@ -62,8 +62,8 @@ impl PyStatus {
     }
 }
 
-#[pyclass(frozen, name = "Ellipse", module = "cctag._cctag")]
-#[derive(Clone, Debug)]
+#[pyclass(frozen, eq, name = "Ellipse", module = "cctag._cctag")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PyEllipse {
     pub(crate) inner: Ellipse,
 }
@@ -170,8 +170,8 @@ impl PyEllipse {
     }
 }
 
-#[pyclass(frozen, name = "Marker", module = "cctag._cctag", from_py_object)]
-#[derive(Clone, Debug)]
+#[pyclass(frozen, eq, name = "Marker", module = "cctag._cctag", from_py_object)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PyMarker {
     pub(crate) inner: DetectedMarker,
 }
