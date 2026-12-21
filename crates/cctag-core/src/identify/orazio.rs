@@ -5,13 +5,15 @@ use crate::MarkerBank;
 
 use super::cut::ImageCut;
 
-/// Statistiques d'un signal : moyenne du quart final, variance, puis
-/// moyennes des échantillons sous/au-dessus de cette moyenne.
+/// Statistiques d'un signal : moyenne des 70 % finaux (indices `30%..100%`,
+/// soit `30..100` pour `sample_cut_length = 100`), variance, puis moyennes
+/// des échantillons sous/au-dessus de cette moyenne.
 fn statistics(signal: &[f32]) -> Option<(f32, f32, f32)> {
-    if signal.len() <= 30 {
+    if signal.len() < 2 {
         return None;
     }
-    let tail = &signal[30..];
+    let start = (signal.len() * 30) / 100;
+    let tail = &signal[start..];
     let mean = tail.iter().sum::<f32>() / tail.len() as f32;
     let variance = tail.iter().map(|v| (v - mean) * (v - mean)).sum::<f32>() / tail.len() as f32;
     if !variance.is_finite() || variance <= f32::EPSILON {
@@ -177,6 +179,62 @@ mod tests {
     fn flat_signal_has_no_statistics() {
         let signal = vec![100.0; 100];
         assert!(statistics(&signal).is_none());
+    }
+
+    #[test]
+    fn statistics_and_vote_work_for_custom_sample_cut_lengths() {
+        let bank = MarkerBank::new(3).unwrap();
+        let sig = bank.signature(0).unwrap();
+        let begin_sig = 0.25f32;
+        let end_sig = 1.0f32;
+
+        let make_cut = |len: usize| -> ImageCut {
+            let step = (end_sig - begin_sig) / (len - 1) as f32;
+            let signal: Vec<f32> = (0..len)
+                .map(|i| {
+                    let x = begin_sig + i as f32 * step;
+                    let crossings = sig.iter().filter(|&&r| 1.0 / r <= x).count();
+                    if crossings % 2 == 0 {
+                        200.0
+                    } else {
+                        20.0
+                    }
+                })
+                .collect();
+            ImageCut {
+                start: crate::geom::Point2::new(0.0, 0.0),
+                stop: crate::geom::Point2::new(10.0, 0.0),
+                begin_sig,
+                end_sig,
+                signal,
+                out_of_bounds: false,
+                gradient: None,
+            }
+        };
+
+        for len in [20usize, 64, 100] {
+            let cut = make_cut(len);
+            let params = Params {
+                sample_cut_length: len,
+                ..Params::default()
+            };
+            assert!(params.validate().is_ok());
+            assert!(
+                statistics(&cut.signal).is_some(),
+                "statistics failed for len={len}"
+            );
+            let res = vote(&[cut], &bank, &params, begin_sig);
+            assert_eq!(res.map(|(id, _)| id), Some(0), "vote failed for len={len}");
+        }
+
+        // For len = 100, start = 30 matches C++ Identification.cpp:93 exactly.
+        let mut s100 = vec![10.0f32; 100];
+        s100[..30].fill(500.0);
+        for (i, v) in s100[30..].iter_mut().enumerate() {
+            *v = if i % 2 == 0 { 20.0 } else { 40.0 };
+        }
+        let (_, _, var) = statistics(&s100).unwrap();
+        assert!((var - 100.0).abs() < 1e-4, "expected tail variance 100, got {var}");
     }
 
     #[test]
