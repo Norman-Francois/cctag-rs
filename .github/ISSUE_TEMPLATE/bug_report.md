@@ -9,7 +9,7 @@ labels: bug
 A clear and concise description of what happened.
 
 ## Environment
-- Component: `cctag-core` / `cctag-cli` / `cctag-rs` (Python)
+- Component: `cctag-core` / `cctag-cli` / `cctag-rs` (Python) / `cctag-c` / `cctag-wasm`
 - Version / Commit:
 - OS & Architecture (e.g., Linux x86_64, macOS arm64, Windows):
 - Python version (if applicable):
