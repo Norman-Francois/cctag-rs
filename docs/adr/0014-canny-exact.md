@@ -4,6 +4,8 @@
 - **Date**: 2026-12-17
 
 > **Update (2026-12-20)** — point 5 is in effect: `imageproc` is no longer a dependency (neither normal nor dev) of the workspace.
+>
+> **Update (2026-12-22)** — `filter_9x9` has been replaced by a strip-based rank-1 separable 9x9 `f32` implementation (`gradients_separable_9x9` using `KERNEL_G_1D` and `KERNEL_D_1D`), preserving bit-for-bit determinism between sequential and parallel execution while keeping peak memory bounded.
 
 ## Context
 
