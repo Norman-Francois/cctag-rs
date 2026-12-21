@@ -104,7 +104,7 @@ def test_detect_batch_on_error_skip_and_validation(tmp_path: Path) -> None:
     valid_img = cctag.generate(marker_id=4, crowns=3, size=256)
     bad_img: Any = np.zeros((32, 32), dtype=np.float32)
     skipped_mixed = cctag.detect_batch(
-        [p1, bad_img, valid_img, b"bad-bytes"],  # type: ignore[list-item]
+        [p1, bad_img, valid_img, b"bad-bytes"],
         reliable_only=True,
         on_error="skip",
     )
