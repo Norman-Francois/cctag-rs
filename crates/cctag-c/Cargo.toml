@@ -16,5 +16,9 @@ categories = ["api-bindings", "computer-vision"]
 name = "cctag"
 crate-type = ["cdylib", "staticlib", "rlib"]
 
+[features]
+default = ["parallel"]
+parallel = ["cctag-core/parallel"]
+
 [dependencies]
-cctag-core = { path = "../cctag-core", features = ["parallel", "overlay"] }
+cctag-core = { path = "../cctag-core", default-features = false }

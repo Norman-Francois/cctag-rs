@@ -9,7 +9,7 @@ header = """/*
  * C ABI for cctag-rs (MPL-2.0).
  * Generated via cbindgen from crates/cctag-c/src/lib.rs.
  * Regenerate with:
- *   cbindgen --config crates/cctag-c/cbindgen.toml --crate cctag-c --output crates/cctag-c/include/cctag.h
+ *   cbindgen --config crates/cctag-c/cbindgen.toml --crate cctag-c --output crates/cctag-c/include/cctag.h crates/cctag-c
  */"""
 
 [enum]
@@ -20,7 +20,13 @@ prefix_with_name = false
 include = [
     "CctagStatus",
     "CctagDetectionStatus",
+    "CCTAG_PRESET_DEFAULT",
+    "CCTAG_PRESET_LARGE_MARKERS",
+    "CCTAG_PRESET_LOW_CONTRAST",
+    "CCTAG_PRESET_LOCALIZE_ONLY",
+    "CctagParams",
     "CctagEllipse",
     "CctagMarker",
     "CctagResult",
+    "CctagDetector",
 ]

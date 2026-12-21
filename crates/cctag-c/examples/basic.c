@@ -18,7 +18,7 @@ int main(void) {
     }
     memset(gray, 255, stride * height);
 
-    CctagResult result = {0};
+    CctagResult result = {NULL, 0, NULL};
     CctagStatus status = cctag_detect_gray(gray, width, height, stride, 3, &result);
     free(gray);
 
