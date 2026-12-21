@@ -360,6 +360,9 @@ pub(crate) fn refine_conic_family(
             break;
         }
     }
+    if iterations == 0 {
+        residual = cost_function(&h, cuts, image, params.sample_cut_length)?;
+    }
 
     let sample_cut_length = params.sample_cut_length;
     if sample_cut_length < 2 {
@@ -488,5 +491,44 @@ mod tests {
         for cut in &cuts {
             assert_eq!(cut.signal.len(), 64);
         }
+    }
+
+    #[test]
+    fn refine_conic_family_handles_tiny_neighbour_size_without_rejecting() {
+        let mut image = GrayImage::from_pixel(128, 128, image::Luma([220]));
+        for y in 0..128u32 {
+            for x in 0..128u32 {
+                let dx = x as f32 - 64.0;
+                let dy = y as f32 - 64.0;
+                let r = (dx * dx + dy * dy).sqrt();
+                if r < 18.0 || (r > 28.0 && r < 38.0) {
+                    image.put_pixel(x, y, image::Luma([20]));
+                }
+            }
+        }
+        let ellipse = Ellipse::circle(Point2::new(64.0, 64.0), 40.0).unwrap();
+        let mut cuts: Vec<ImageCut> = (0..8)
+            .map(|i| {
+                let a = i as f32 * std::f32::consts::TAU / 8.0;
+                ImageCut {
+                    start: ellipse.center,
+                    stop: Point2::new(64.0 + 40.0 * a.cos(), 64.0 + 40.0 * a.sin()),
+                    begin_sig: 0.25,
+                    end_sig: 1.0,
+                    signal: vec![0.0; 100],
+                    out_of_bounds: false,
+                    gradient: None,
+                }
+            })
+            .collect();
+        let params = Params {
+            imaged_center_neighbour_size: 1e-4,
+            ..Params::default()
+        };
+        assert!(params.validate().is_ok());
+
+        let res = refine_conic_family(&ellipse, &mut cuts, &image, &params, ellipse.center);
+        let (_, _, residual) = res.expect("tiny neighbour_size must not be rejected");
+        assert!(residual.is_finite() && residual <= 2.7, "residual={residual}");
     }
 }
