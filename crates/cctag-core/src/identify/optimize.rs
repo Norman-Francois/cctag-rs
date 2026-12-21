@@ -192,9 +192,10 @@ fn nearby_points(
 /// `h` est plan → image. Le drapeau `out_of_bounds` est réinitialisé au début de
 /// chaque appel pour qu'un mauvais candidat de grille n'empoisonne pas les
 /// candidats suivants ni le vote d'Orazio.
-fn rectify_signal(
+fn rectify_signal_with_inv(
     cut: &mut ImageCut,
     h: &Matrix3<f32>,
+    h_inv: Option<&Matrix3<f32>>,
     image: &GrayImage,
     sample_cut_length: usize,
 ) {
@@ -204,14 +205,14 @@ fn rectify_signal(
         cut.out_of_bounds = true;
         return;
     }
-    let h_inv = match h.try_inverse() {
+    let h_inv = match h_inv {
         Some(inv) => inv,
         None => {
             cut.out_of_bounds = true;
             return;
         }
     };
-    let stop = apply_homography(&h_inv, cut.stop);
+    let stop = apply_homography(h_inv, cut.stop);
     if !stop.x.is_finite() || !stop.y.is_finite() {
         cut.out_of_bounds = true;
         return;
@@ -245,14 +246,26 @@ fn rectify_signal(
     }
 }
 
+#[cfg(test)]
+fn rectify_signal(
+    cut: &mut ImageCut,
+    h: &Matrix3<f32>,
+    image: &GrayImage,
+    sample_cut_length: usize,
+) {
+    let h_inv = h.try_inverse();
+    rectify_signal_with_inv(cut, h, h_inv.as_ref(), image, sample_cut_length);
+}
+
 fn rectify_all(
     cuts: &mut [ImageCut],
     h: &Matrix3<f32>,
     image: &GrayImage,
     sample_cut_length: usize,
 ) {
+    let h_inv = h.try_inverse();
     for cut in cuts.iter_mut() {
-        rectify_signal(cut, h, image, sample_cut_length);
+        rectify_signal_with_inv(cut, h, h_inv.as_ref(), image, sample_cut_length);
     }
 }
 
@@ -286,20 +299,18 @@ fn cost_function(
     }
 }
 
-/// `imageCenterOptimizationGlob`.
-fn optimize_one_step(
+/// Chemin générique scalaire de `imageCenterOptimizationGlob` (utilisé quand `points.len() != 25`).
+fn optimize_one_step_scalar(
     h: &mut Matrix3<f32>,
     cuts: &mut [ImageCut],
     center: &mut Point2,
-    neighbour_size: f32,
+    points: &[Point2],
     image: &GrayImage,
     ellipse: &Ellipse,
     params: &Params,
 ) -> Option<f32> {
-    let grid = params.imaged_center_n_grid_sample;
-    let points = nearby_points(ellipse, *center, neighbour_size, grid);
     let mut best: Option<(Point2, Matrix3<f32>, f32)> = None;
-    for point in points {
+    for &point in points {
         let candidate = match homography_from_ellipse_and_center(ellipse, point) {
             Some(h) => h,
             None => continue,
@@ -314,6 +325,143 @@ fn optimize_one_step(
     *center = point;
     *h = matrix;
     Some(cost)
+}
+
+/// Évalue les 25 points d'une grille 5×5 en lock-step pour casser la chaîne de
+/// latence flottante tout en restant bit-à-bit identique à [`optimize_one_step_scalar`].
+fn optimize_one_step_batched_25(
+    h: &mut Matrix3<f32>,
+    cuts: &[ImageCut],
+    center: &mut Point2,
+    points: &[Point2],
+    image: &GrayImage,
+    ellipse: &Ellipse,
+    params: &Params,
+) -> Option<f32> {
+    debug_assert_eq!(points.len(), 25);
+    let n = params.sample_cut_length;
+    if n < 2 {
+        return None;
+    }
+    let mut candidates: Vec<(Point2, Matrix3<f32>, Matrix3<f32>)> = Vec::with_capacity(25);
+    for &point in points {
+        let cand_h = match homography_from_ellipse_and_center(ellipse, point) {
+            Some(cand) => cand,
+            None => continue,
+        };
+        let cand_inv = match cand_h.try_inverse() {
+            Some(inv) => inv,
+            None => continue,
+        };
+        candidates.push((point, cand_h, cand_inv));
+    }
+    let m = candidates.len();
+    if m == 0 {
+        return None;
+    }
+
+    let n_cuts = cuts.len();
+    // Disposition contiguë selon p ∈ 0..25 pour faciliter l'auto-vectorisation LLVM.
+    let mut signals = vec![0.0f32; n_cuts * n * 25];
+    let mut valid = vec![false; n_cuts * 25];
+
+    for (p, &(_, cand_h, cand_inv)) in candidates.iter().enumerate() {
+        for (c, cut) in cuts.iter().enumerate() {
+            let stop = apply_homography(&cand_inv, cut.stop);
+            if !stop.x.is_finite() || !stop.y.is_finite() {
+                continue;
+            }
+            let (x_start, y_start) = if cut.begin_sig != 0.0 {
+                (stop.x * cut.begin_sig, stop.y * cut.begin_sig)
+            } else {
+                (0.0, 0.0)
+            };
+            let (x_stop, y_stop) = if cut.end_sig != 1.0 {
+                (stop.x * cut.end_sig, stop.y * cut.end_sig)
+            } else {
+                (stop.x, stop.y)
+            };
+            let step_x = (x_stop - x_start) / (n - 1) as f32;
+            let step_y = (y_stop - y_start) / (n - 1) as f32;
+            let mut oob = false;
+            let cut_base = c * n * 25 + p;
+            for k in 0..n {
+                let pt = apply_homography(
+                    &cand_h,
+                    Point2::new(x_start + k as f32 * step_x, y_start + k as f32 * step_y),
+                );
+                match bilinear(image, pt.x, pt.y, 0.0) {
+                    Some(value) => signals[cut_base + k * 25] = value,
+                    None => oob = true,
+                }
+            }
+            valid[c * 25 + p] = !oob;
+        }
+    }
+
+    let mut totals = [0.0f32; 25];
+    let mut pairs = [0usize; 25];
+    for i in 0..n_cuts {
+        let valid_i = &valid[i * 25..][..25];
+        let sig_i_base = i * n * 25;
+        for j in (i + 1)..n_cuts {
+            let valid_j = &valid[j * 25..][..25];
+            let mut pair_mask = [false; 25];
+            let mut any_valid = false;
+            for p in 0..25 {
+                let ok = p < m && valid_i[p] && valid_j[p];
+                pair_mask[p] = ok;
+                any_valid |= ok;
+                pairs[p] += ok as usize;
+            }
+            if !any_valid {
+                continue;
+            }
+            let sig_j_base = j * n * 25;
+            for k in 0..n {
+                let si = &signals[sig_i_base + k * 25..][..25];
+                let sj = &signals[sig_j_base + k * 25..][..25];
+                for p in 0..25 {
+                    let d = si[p] - sj[p];
+                    totals[p] += if pair_mask[p] { d * d } else { 0.0 };
+                }
+            }
+        }
+    }
+
+    let mut best: Option<(Point2, Matrix3<f32>, f32)> = None;
+    for (p, &(point, matrix, _)) in candidates.iter().enumerate() {
+        if pairs[p] == 0 || !totals[p].is_finite() {
+            continue;
+        }
+        let cost = totals[p] / pairs[p] as f32;
+        if best.as_ref().map(|(_, _, c)| cost < *c).unwrap_or(true) {
+            best = Some((point, matrix, cost));
+        }
+    }
+    let (point, matrix, cost) = best?;
+    *center = point;
+    *h = matrix;
+    Some(cost)
+}
+
+/// `imageCenterOptimizationGlob`.
+fn optimize_one_step(
+    h: &mut Matrix3<f32>,
+    cuts: &mut [ImageCut],
+    center: &mut Point2,
+    neighbour_size: f32,
+    image: &GrayImage,
+    ellipse: &Ellipse,
+    params: &Params,
+) -> Option<f32> {
+    let grid = params.imaged_center_n_grid_sample;
+    let points = nearby_points(ellipse, *center, neighbour_size, grid);
+    if points.len() == 25 {
+        optimize_one_step_batched_25(h, cuts, center, &points, image, ellipse, params)
+    } else {
+        optimize_one_step_scalar(h, cuts, center, &points, image, ellipse, params)
+    }
 }
 
 fn median(values: &mut [f32]) -> f32 {
@@ -533,5 +681,85 @@ mod tests {
             residual.is_finite() && residual <= 2.7,
             "residual={residual}"
         );
+    }
+
+    #[test]
+    fn optimize_one_step_batched_25_is_bit_identical_to_scalar() {
+        let mut image = GrayImage::from_pixel(128, 128, image::Luma([220]));
+        for y in 0..128u32 {
+            for x in 0..128u32 {
+                let dx = x as f32 - 58.5;
+                let dy = y as f32 - 63.25;
+                let r = (dx * dx + dy * dy).sqrt();
+                if r < 18.0 || (r > 28.0 && r < 38.0) {
+                    image.put_pixel(x, y, image::Luma([25]));
+                }
+            }
+        }
+        // Inclut aussi des coupes près du bord pour exercer out_of_bounds.
+        let ellipse = Ellipse::new(Point2::new(60.0, 62.0), 42.0, 36.0, 0.35).unwrap();
+        let mut cuts_scalar: Vec<ImageCut> = (0..10)
+            .map(|i| {
+                let a = i as f32 * std::f32::consts::TAU / 10.0;
+                let stop = if i == 9 {
+                    Point2::new(132.0, 62.0) // hors image
+                } else {
+                    Point2::new(60.0 + 42.0 * a.cos(), 62.0 + 36.0 * a.sin())
+                };
+                ImageCut {
+                    start: ellipse.center,
+                    stop,
+                    begin_sig: 0.25,
+                    end_sig: 1.0,
+                    signal: vec![0.0; 100],
+                    out_of_bounds: i == 9,
+                    gradient: None,
+                }
+            })
+            .collect();
+        let cuts_batched = cuts_scalar.clone();
+
+        let params = Params::default();
+        assert_eq!(params.imaged_center_n_grid_sample, 5);
+        let init_center = Point2::new(59.0, 62.5);
+        let init_h = homography_from_ellipse_and_center(&ellipse, init_center).unwrap();
+        let points = nearby_points(&ellipse, init_center, 0.15, 5);
+        assert_eq!(points.len(), 25);
+
+        let mut h_scalar = init_h;
+        let mut c_scalar = init_center;
+        let cost_scalar = optimize_one_step_scalar(
+            &mut h_scalar,
+            &mut cuts_scalar,
+            &mut c_scalar,
+            &points,
+            &image,
+            &ellipse,
+            &params,
+        )
+        .expect("scalar must find a best candidate");
+
+        let mut h_batched = init_h;
+        let mut c_batched = init_center;
+        let cost_batched = optimize_one_step_batched_25(
+            &mut h_batched,
+            &cuts_batched,
+            &mut c_batched,
+            &points,
+            &image,
+            &ellipse,
+            &params,
+        )
+        .expect("batched must find a best candidate");
+
+        assert_eq!(c_batched.x.to_bits(), c_scalar.x.to_bits());
+        assert_eq!(c_batched.y.to_bits(), c_scalar.y.to_bits());
+        assert_eq!(cost_batched.to_bits(), cost_scalar.to_bits());
+        for i in 0..9 {
+            assert_eq!(
+                h_batched.as_slice()[i].to_bits(),
+                h_scalar.as_slice()[i].to_bits()
+            );
+        }
     }
 }
