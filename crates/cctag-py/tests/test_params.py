@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import copy
+import pickle
+
 import cctag
 import pytest
 
@@ -119,3 +122,36 @@ def test_params_json_roundtrip_and_errors() -> None:
     d_repr = repr(cctag.Detector(cctag.Params(num_threads=2)))
     assert "num_threads=2" in d_repr
     assert "Some(" not in d_repr
+
+
+def test_params_and_bank_copy_and_pickle() -> None:
+    p = cctag.Params(
+        n_crowns=4,
+        canny_thr_low=0.012,
+        canny_thr_high=0.04,
+        num_threads=2,
+        max_concurrent_images=3,
+        seed=7,
+    )
+
+    p_shallow = copy.copy(p)
+    p_deep = copy.deepcopy(p)
+    p_pickled = pickle.loads(pickle.dumps(p))
+
+    assert p_shallow == p
+    assert p_deep == p
+    assert p_pickled == p
+
+    # Mutating copies must not affect the original.
+    p_shallow.seed = 100
+    p_deep.seed = 200
+    p_pickled.seed = 300
+    assert p.seed == 7
+
+    bank = cctag.MarkerBank(3)
+    bank_shallow = copy.copy(bank)
+    bank_deep = copy.deepcopy(bank)
+    assert len(bank_shallow) == len(bank) == 32
+    assert len(bank_deep) == len(bank) == 32
+    assert bank_shallow.signature(0) == bank.signature(0)
+    assert bank_deep.signature(0) == bank.signature(0)
