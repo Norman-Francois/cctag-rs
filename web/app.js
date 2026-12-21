@@ -18,6 +18,20 @@ const el = {
   statCount: document.getElementById("stat-count"),
   statMs: document.getElementById("stat-ms"),
   statFps: document.getElementById("stat-fps"),
+  statGtErr: document.getElementById("stat-gt-err"),
+  stressTilt: document.getElementById("stress-tilt"),
+  stressRot: document.getElementById("stress-rot"),
+  stressBlur: document.getElementById("stress-blur"),
+  stressNoise: document.getElementById("stress-noise"),
+  stressContrast: document.getElementById("stress-contrast"),
+  stressOcclusion: document.getElementById("stress-occlusion"),
+  valTilt: document.getElementById("val-tilt"),
+  valRot: document.getElementById("val-rot"),
+  valBlur: document.getElementById("val-blur"),
+  valNoise: document.getElementById("val-noise"),
+  valContrast: document.getElementById("val-contrast"),
+  valOcclusion: document.getElementById("val-occlusion"),
+  presetButtons: () => document.querySelectorAll(".preset-row .btn-chip"),
   statusMessage: document.getElementById("status-message"),
   imageDims: document.getElementById("image-dims"),
   btnExpand: document.getElementById("btn-expand"),
@@ -59,7 +73,23 @@ const viewerState = {
 let wasm = null;
 let lastMarkers = [];
 let lastSourceImage = null; // HTMLCanvasElement holding unannotated source image
+let currentSampleMeta = null; // { id, crowns, cx, cy, outerRadius } when synthetic sample is active
+let sampleImgCache = { key: null, srcGray: null, id: 0, crowns: 3 };
+let stressRafId = null;
 let webcamStream = null;
+
+const SAMPLE_SIZE = 512;
+const SAMPLE_OUTER_RADIUS = SAMPLE_SIZE * (30.0 / 78.0); // matches generate_marker_svg(..., 30.0, 9.0, ...)
+const SAMPLE_CAM_DIST = 2.4;
+const SAMPLE_CAM_FOCAL = 2.0; // F/D = 0.833 at tilt=0, ~1.90x perspective ratio at tilt=75 with zero clipping
+
+const STRESS_PRESETS = {
+  clean: { tilt: 0, rot: 0, blur: 0, noise: 0, contrast: 100, occlusion: 0 },
+  blur: { tilt: 0, rot: 0, blur: 2.5, noise: 0, contrast: 100, occlusion: 0 },
+  tilt: { tilt: 70, rot: 25, blur: 0, noise: 0, contrast: 100, occlusion: 0 },
+  "low-contrast": { tilt: 20, rot: 0, blur: 0.6, noise: 18, contrast: 35, occlusion: 0 },
+  occlusion: { tilt: 0, rot: 0, blur: 0, noise: 0, contrast: 100, occlusion: 30 },
+};
 let rafId = null;
 let lastFrameTimestamp = 0;
 let smoothedFps = 0;
@@ -340,9 +370,29 @@ function detectCanvas(sourceCanvas, isLiveFrame = false) {
   el.statMs.textContent = `${elapsedMs.toFixed(1)} ms`;
   if (!isLiveFrame) {
     el.statFps.textContent = "—";
+    if (currentSampleMeta) {
+      const target = lastMarkers.find(
+        (m) => m.status === "Reliable" && m.id === currentSampleMeta.id
+      );
+      if (target && target.center) {
+        const err = Math.hypot(
+          target.center.x - currentSampleMeta.cx,
+          target.center.y - currentSampleMeta.cy
+        );
+        el.statGtErr.textContent = `${err.toFixed(2)} px`;
+      } else if (lastMarkers.some((m) => m.status === "Reliable")) {
+        el.statGtErr.textContent = "Wrong ID";
+      } else {
+        el.statGtErr.textContent = "Missed";
+      }
+    } else {
+      el.statGtErr.textContent = "—";
+    }
     setStatus(
       `Detected ${lastMarkers.length} marker${lastMarkers.length === 1 ? "" : "s"} in ${elapsedMs.toFixed(1)} ms.`
     );
+  } else {
+    el.statGtErr.textContent = "—";
   }
 
   renderMarkersTable(lastMarkers);
@@ -365,6 +415,7 @@ function loadBitmapIntoSource(width, height, drawFn) {
 async function handleFile(file) {
   if (!file) return;
   stopWebcam();
+  currentSampleMeta = null;
   if (!wasm) {
     setStatus("Cannot detect yet — build ./pkg/cctag_wasm.js first.");
     return;
@@ -393,9 +444,251 @@ function generateSampleSvg() {
   };
 }
 
+function getStressParams() {
+  return {
+    tilt: Number.parseFloat(el.stressTilt.value) || 0,
+    rot: Number.parseFloat(el.stressRot.value) || 0,
+    blur: Number.parseFloat(el.stressBlur.value) || 0,
+    noise: Number.parseFloat(el.stressNoise.value) || 0,
+    contrast: Number.parseFloat(el.stressContrast.value) || 100,
+    occlusion: Number.parseFloat(el.stressOcclusion.value) || 0,
+  };
+}
+
+function updateStressLabels(stress) {
+  el.valTilt.textContent = `${stress.tilt}°`;
+  el.valRot.textContent = `${stress.rot}°`;
+  el.valBlur.textContent = `${stress.blur.toFixed(1)} px`;
+  el.valNoise.textContent = `${stress.noise}`;
+  el.valContrast.textContent = `${stress.contrast}%`;
+  el.valOcclusion.textContent = `${stress.occlusion}%`;
+}
+
+function syncPresetHighlight(activeName) {
+  for (const btn of el.presetButtons()) {
+    btn.classList.toggle("active", btn.dataset.preset === activeName);
+  }
+}
+
+function applyStressPreset(name) {
+  const preset = STRESS_PRESETS[name];
+  if (!preset) return;
+  el.stressTilt.value = String(preset.tilt);
+  el.stressRot.value = String(preset.rot);
+  el.stressBlur.value = String(preset.blur);
+  el.stressNoise.value = String(preset.noise);
+  el.stressContrast.value = String(preset.contrast);
+  el.stressOcclusion.value = String(preset.occlusion);
+  updateStressLabels(preset);
+  syncPresetHighlight(name);
+  scheduleStressRender();
+}
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function gaussianBlurGray(src, width, height, sigma) {
+  const radius = Math.min(18, Math.max(1, Math.ceil(sigma * 3)));
+  const kSize = radius * 2 + 1;
+  const kernel = new Float32Array(kSize);
+  const inv2s2 = 1 / (2 * sigma * sigma);
+  let sum = 0;
+  for (let i = -radius; i <= radius; i++) {
+    const w = Math.exp(-(i * i) * inv2s2);
+    kernel[i + radius] = w;
+    sum += w;
+  }
+  for (let i = 0; i < kSize; i++) {
+    kernel[i] /= sum;
+  }
+
+  const n = width * height;
+  const tmp = new Float32Array(n);
+  const dst = new Float32Array(n);
+
+  // Horizontal pass
+  for (let y = 0; y < height; y++) {
+    const rowOff = y * width;
+    for (let x = 0; x < width; x++) {
+      let acc = 0;
+      for (let k = -radius; k <= radius; k++) {
+        const sx = Math.max(0, Math.min(width - 1, x + k));
+        acc += src[rowOff + sx] * kernel[k + radius];
+      }
+      tmp[rowOff + x] = acc;
+    }
+  }
+
+  // Vertical pass into dst
+  for (let y = 0; y < height; y++) {
+    const rowOff = y * width;
+    for (let x = 0; x < width; x++) {
+      let acc = 0;
+      for (let k = -radius; k <= radius; k++) {
+        const sy = Math.max(0, Math.min(height - 1, y + k));
+        acc += tmp[sy * width + x] * kernel[k + radius];
+      }
+      dst[rowOff + x] = acc;
+    }
+  }
+  return dst;
+}
+
+function extractCleanGrayscale(img, size) {
+  const tmpCanvas = document.createElement("canvas");
+  tmpCanvas.width = size;
+  tmpCanvas.height = size;
+  const tmpCtx = tmpCanvas.getContext("2d", { willReadFrequently: true });
+  tmpCtx.fillStyle = "#ffffff";
+  tmpCtx.fillRect(0, 0, size, size);
+  tmpCtx.drawImage(img, 0, 0, size, size);
+  const rgba = tmpCtx.getImageData(0, 0, size, size).data;
+  const n = size * size;
+  const gray = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const off = i * 4;
+    gray[i] = 0.299 * rgba[off] + 0.587 * rgba[off + 1] + 0.114 * rgba[off + 2];
+  }
+  return gray;
+}
+
+function renderPerturbedSample(srcGray, id, crowns) {
+  const size = SAMPLE_SIZE;
+  const half = size / 2;
+  // SVG/Canvas places pixel i's center at i + 0.5, so the true center of a 512x512
+  // canvas in CCTag/OpenCV integer pixel-center coordinates is (255.5, 255.5).
+  const center = (size - 1) / 2;
+  const maxCoord = size - 1;
+  const stress = getStressParams();
+  updateStressLabels(stress);
+
+  const tiltRad = (stress.tilt * Math.PI) / 180;
+  const rotRad = (stress.rot * Math.PI) / 180;
+  const cosT = Math.cos(tiltRad);
+  const sinT = Math.sin(tiltRad);
+  const cosR = Math.cos(rotRad);
+  const sinR = Math.sin(rotRad);
+  const D = SAMPLE_CAM_DIST;
+  const F = SAMPLE_CAM_FOCAL;
+
+  // True 3D projective inverse homography warp (bilinear interpolation).
+  // True projected 3D marker center stays exactly at (center, center).
+  let gray = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    const Y = (y - center) / half;
+    const rowOff = y * size;
+    for (let x = 0; x < size; x++) {
+      const X = (x - center) / half;
+      const Xp = X * cosR + Y * sinR;
+      const Yp = -X * sinR + Y * cosR;
+      const denom = F * cosT + Yp * sinT;
+      if (denom <= 1e-4) {
+        gray[rowOff + x] = 255.0;
+        continue;
+      }
+      const u = (D * cosT * Xp) / denom;
+      const v = (D * Yp) / denom;
+      const sx = center + u * half;
+      const sy = center + v * half;
+      if (sx < 0 || sy < 0 || sx >= maxCoord || sy >= maxCoord) {
+        gray[rowOff + x] = 255.0;
+        continue;
+      }
+      const x0 = sx | 0;
+      const y0 = sy | 0;
+      const fx = sx - x0;
+      const fy = sy - y0;
+      const i00 = y0 * size + x0;
+      const top = srcGray[i00] * (1 - fx) + srcGray[i00 + 1] * fx;
+      const bot = srcGray[i00 + size] * (1 - fx) + srcGray[i00 + size + 1] * fx;
+      gray[rowOff + x] = top * (1 - fy) + bot * fy;
+    }
+  }
+
+  if (stress.occlusion > 0) {
+    const rNorm = SAMPLE_OUTER_RADIUS / half;
+    const halfW = (F * SAMPLE_OUTER_RADIUS) / Math.sqrt(Math.max(1e-4, D * D - rNorm * rNorm * sinT * sinT));
+    const occX = Math.max(0, Math.min(size, Math.floor(center + halfW * (1 - 2 * (stress.occlusion / 100)))));
+    for (let y = 0; y < size; y++) {
+      const rowOff = y * size;
+      for (let x = occX; x < size; x++) {
+        gray[rowOff + x] = 255.0;
+      }
+    }
+  }
+
+  if (stress.blur > 0) {
+    gray = gaussianBlurGray(gray, size, size, stress.blur);
+  }
+
+  offscreen.width = size;
+  offscreen.height = size;
+  const imageData = offCtx.createImageData(size, size);
+  const data = imageData.data;
+  const cFactor = stress.contrast / 100;
+  const rng = stress.noise > 0 ? mulberry32(42) : null;
+  const n = size * size;
+
+  for (let i = 0; i < n; i++) {
+    let v = gray[i];
+    if (stress.contrast < 100) {
+      v = 128 + (v - 128) * cFactor;
+    }
+    if (rng) {
+      const u1 = Math.max(1e-7, rng());
+      const u2 = rng();
+      const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+      v += z * stress.noise;
+    }
+    const u8 = Math.max(0, Math.min(255, Math.round(v)));
+    const off = i * 4;
+    data[off] = u8;
+    data[off + 1] = u8;
+    data[off + 2] = u8;
+    data[off + 3] = 255;
+  }
+  offCtx.putImageData(imageData, 0, 0);
+
+  currentSampleMeta = {
+    id,
+    crowns,
+    cx: center,
+    cy: center,
+    outerRadius: SAMPLE_OUTER_RADIUS * (F / D),
+  };
+  lastSourceImage = offscreen;
+  detectCanvas(offscreen, false);
+}
+
+function scheduleStressRender() {
+  if (!wasm || stressRafId !== null) return;
+  stressRafId = requestAnimationFrame(() => {
+    stressRafId = null;
+    handleGenerateSample();
+  });
+}
+
 async function handleGenerateSample() {
   if (!wasm) return;
   stopWebcam();
+  syncSampleIdBounds();
+  const id = Number.parseInt(el.sampleId.value, 10) || 0;
+  const crowns = getCrowns();
+  const addCross = el.sampleCross.checked;
+  const cacheKey = `${id}-${crowns}-${addCross ? 1 : 0}`;
+
+  if (sampleImgCache.key === cacheKey && sampleImgCache.srcGray) {
+    renderPerturbedSample(sampleImgCache.srcGray, id, crowns);
+    return;
+  }
+
   let generated;
   try {
     generated = generateSampleSvg();
@@ -408,10 +701,9 @@ async function handleGenerateSample() {
   const url = URL.createObjectURL(blob);
   const img = new Image();
   img.onload = () => {
-    const size = 512;
-    loadBitmapIntoSource(size, size, (c) => {
-      c.drawImage(img, 0, 0, size, size);
-    });
+    const srcGray = extractCleanGrayscale(img, SAMPLE_SIZE);
+    sampleImgCache = { key: cacheKey, srcGray, id: generated.id, crowns: generated.crowns };
+    renderPerturbedSample(srcGray, generated.id, generated.crowns);
     URL.revokeObjectURL(url);
   };
   img.onerror = () => {
@@ -512,6 +804,7 @@ async function startWebcam() {
       video: { facingMode: "environment", width: { ideal: 640 }, height: { ideal: 480 } },
       audio: false,
     });
+    currentSampleMeta = null;
     webcamStream = stream;
     el.video.srcObject = stream;
     await el.video.play();
@@ -547,9 +840,43 @@ function wireEvents() {
   for (const radio of el.crownsInputs()) {
     radio.addEventListener("change", () => {
       syncSampleIdBounds();
-      if (!webcamStream && lastSourceImage) {
+      if (!webcamStream && currentSampleMeta) {
+        handleGenerateSample();
+      } else if (!webcamStream && lastSourceImage) {
         detectCanvas(lastSourceImage, false);
       }
+    });
+  }
+
+  el.sampleId.addEventListener("change", () => {
+    syncSampleIdBounds();
+    if (!webcamStream && currentSampleMeta) {
+      handleGenerateSample();
+    }
+  });
+  el.sampleCross.addEventListener("change", () => {
+    if (!webcamStream && currentSampleMeta) {
+      handleGenerateSample();
+    }
+  });
+
+  for (const btn of el.presetButtons()) {
+    btn.addEventListener("click", () => {
+      applyStressPreset(btn.dataset.preset);
+    });
+  }
+  for (const slider of [
+    el.stressTilt,
+    el.stressRot,
+    el.stressBlur,
+    el.stressNoise,
+    el.stressContrast,
+    el.stressOcclusion,
+  ]) {
+    slider.addEventListener("input", () => {
+      updateStressLabels(getStressParams());
+      syncPresetHighlight(null);
+      scheduleStressRender();
     });
   }
 

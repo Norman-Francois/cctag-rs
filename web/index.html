@@ -150,6 +150,67 @@
                 Download printable SVG
               </button>
             </div>
+
+            <details class="stress-panel" id="stress-panel">
+              <summary>Synthetic stress test (blur, tilt, noise…)</summary>
+              <div class="stress-body">
+                <div class="preset-row" role="group" aria-label="Stress test presets">
+                  <button class="btn-chip active" type="button" data-preset="clean">Clean</button>
+                  <button class="btn-chip" type="button" data-preset="blur">Heavy blur</button>
+                  <button class="btn-chip" type="button" data-preset="tilt">70° tilt</button>
+                  <button class="btn-chip" type="button" data-preset="low-contrast">Low contrast + noise</button>
+                  <button class="btn-chip" type="button" data-preset="occlusion">30% occlusion</button>
+                </div>
+
+                <label class="slider-field" for="stress-tilt">
+                  <span class="slider-header">
+                    <span>3D perspective tilt</span>
+                    <output id="val-tilt" for="stress-tilt">0°</output>
+                  </span>
+                  <input id="stress-tilt" type="range" min="0" max="75" step="1" value="0" />
+                </label>
+
+                <label class="slider-field" for="stress-rot">
+                  <span class="slider-header">
+                    <span>View azimuth</span>
+                    <output id="val-rot" for="stress-rot">0°</output>
+                  </span>
+                  <input id="stress-rot" type="range" min="0" max="360" step="5" value="0" />
+                </label>
+
+                <label class="slider-field" for="stress-blur">
+                  <span class="slider-header">
+                    <span>Gaussian blur (σ)</span>
+                    <output id="val-blur" for="stress-blur">0.0 px</output>
+                  </span>
+                  <input id="stress-blur" type="range" min="0" max="5" step="0.1" value="0" />
+                </label>
+
+                <label class="slider-field" for="stress-noise">
+                  <span class="slider-header">
+                    <span>Gaussian noise (σ)</span>
+                    <output id="val-noise" for="stress-noise">0</output>
+                  </span>
+                  <input id="stress-noise" type="range" min="0" max="50" step="1" value="0" />
+                </label>
+
+                <label class="slider-field" for="stress-contrast">
+                  <span class="slider-header">
+                    <span>Contrast</span>
+                    <output id="val-contrast" for="stress-contrast">100%</output>
+                  </span>
+                  <input id="stress-contrast" type="range" min="15" max="100" step="5" value="100" />
+                </label>
+
+                <label class="slider-field" for="stress-occlusion">
+                  <span class="slider-header">
+                    <span>Partial occlusion</span>
+                    <output id="val-occlusion" for="stress-occlusion">0%</output>
+                  </span>
+                  <input id="stress-occlusion" type="range" min="0" max="40" step="5" value="0" />
+                </label>
+              </div>
+            </details>
           </div>
 
           <div class="control-group stats-grid" aria-live="polite">
@@ -164,6 +225,10 @@
             <div class="stat">
               <span class="stat-label">FPS</span>
               <span id="stat-fps" class="stat-value">—</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">GT error</span>
+              <span id="stat-gt-err" class="stat-value">—</span>
             </div>
           </div>
 
