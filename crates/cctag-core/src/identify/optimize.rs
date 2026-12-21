@@ -529,6 +529,9 @@ mod tests {
 
         let res = refine_conic_family(&ellipse, &mut cuts, &image, &params, ellipse.center);
         let (_, _, residual) = res.expect("tiny neighbour_size must not be rejected");
-        assert!(residual.is_finite() && residual <= 2.7, "residual={residual}");
+        assert!(
+            residual.is_finite() && residual <= 2.7,
+            "residual={residual}"
+        );
     }
 }

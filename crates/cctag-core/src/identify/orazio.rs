@@ -234,7 +234,10 @@ mod tests {
             *v = if i % 2 == 0 { 20.0 } else { 40.0 };
         }
         let (_, _, var) = statistics(&s100).unwrap();
-        assert!((var - 100.0).abs() < 1e-4, "expected tail variance 100, got {var}");
+        assert!(
+            (var - 100.0).abs() < 1e-4,
+            "expected tail variance 100, got {var}"
+        );
     }
 
     #[test]
