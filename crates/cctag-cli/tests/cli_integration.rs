@@ -465,9 +465,15 @@ fn generate_pdf_sheet_creates_valid_multipage_a4_pdf() {
 fn csv_and_metashape_handle_filenames_with_commas_and_quotes() {
     let tmp = TempDir::new("csv_special");
     let comma_img = tmp.path().join("cam,0.png");
-    let quote_img = tmp.path().join("cam\"1.png");
     save_marker_8bit(&comma_img, 0, 3, 256);
-    save_marker_8bit(&quote_img, 1, 3, 256);
+
+    // `"` is an illegal filename character on Windows, so only test quote escaping on non-Windows.
+    #[cfg(not(windows))]
+    let quote_img = {
+        let p = tmp.path().join("cam\"1.png");
+        save_marker_8bit(&p, 1, 3, 256);
+        p
+    };
 
     for (fmt, expected_header, expected_cols) in [
         (
@@ -492,15 +498,13 @@ fn csv_and_metashape_handle_filenames_with_commas_and_quotes() {
             6,
         ),
     ] {
+        let mut args = vec!["detect", "-i", comma_img.to_str().unwrap()];
+        #[cfg(not(windows))]
+        args.push(quote_img.to_str().unwrap());
+        args.extend(["--format", fmt]);
+
         let out = cctag_cmd()
-            .args([
-                "detect",
-                "-i",
-                comma_img.to_str().unwrap(),
-                quote_img.to_str().unwrap(),
-                "--format",
-                fmt,
-            ])
+            .args(&args)
             .output()
             .expect("run csv/metashape batch");
         assert!(
@@ -516,6 +520,7 @@ fn csv_and_metashape_handle_filenames_with_commas_and_quotes() {
         );
 
         let raw = String::from_utf8(out.stdout).expect("utf8 csv output");
+        #[cfg(not(windows))]
         assert!(
             raw.contains("cam\"\"1.png"),
             "fmt={fmt} expected RFC 4180 doubled quotes in raw output:\n{raw}"
@@ -528,14 +533,24 @@ fn csv_and_metashape_handle_filenames_with_commas_and_quotes() {
             .records()
             .map(|r| r.expect("valid csv record"))
             .collect();
-        assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0].len(), expected_cols);
-        assert_eq!(rows[1].len(), expected_cols);
-        // Sorted order: `"` (0x22) < `,` (0x2c)
-        assert_eq!(&rows[0][0], quote_img.to_str().unwrap());
-        assert_eq!(&rows[0][1], "1");
-        assert_eq!(&rows[1][0], comma_img.to_str().unwrap());
-        assert_eq!(&rows[1][1], "0");
+        #[cfg(not(windows))]
+        {
+            assert_eq!(rows.len(), 2);
+            assert_eq!(rows[0].len(), expected_cols);
+            assert_eq!(rows[1].len(), expected_cols);
+            // Sorted order: `"` (0x22) < `,` (0x2c)
+            assert_eq!(&rows[0][0], quote_img.to_str().unwrap());
+            assert_eq!(&rows[0][1], "1");
+            assert_eq!(&rows[1][0], comma_img.to_str().unwrap());
+            assert_eq!(&rows[1][1], "0");
+        }
+        #[cfg(windows)]
+        {
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].len(), expected_cols);
+            assert_eq!(&rows[0][0], comma_img.to_str().unwrap());
+            assert_eq!(&rows[0][1], "0");
+        }
 
         // Verify `{:.6}` formatting on coordinate columns.
         let (x_idx, y_idx) = if fmt == "csv" { (3, 4) } else { (2, 3) };

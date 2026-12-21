@@ -1,29 +1,28 @@
-# ADR-0020 — Déduplication par recouvrement d'ellipses centrales
+# ADR-0020 — Deduplication by central-ellipse overlap
 
-- **Statut** : Accepté
-- **Date** : 2026-12-17
+- **Status**: Accepted
+- **Date**: 2026-12-17
 
-> **Mise à jour (2026-12-20)** — l'implémentation finale (ADR-0032) applique `update_markers` en **deux passes** avec `markers_equal` (rayon `0.5 × axe majeur`), puis trie par `id` et centre ; il n'y a pas de tri préalable par qualité. La qualité `1/residual` est désormais branchée (ADR-0022, 0039).
+> **Update (2026-12-20)** — the final implementation (ADR-0032) applies `update_markers` in **two passes** with `markers_equal` (radius `0.5 × major axis`), then sorts by `id` and center; there is no prior sort by quality. The `1/residual` quality is now wired up (ADR-0022, 0039).
 
-## Contexte
+## Context
 
-CCTag appelle `update()` deux fois : `CCTag::isEqual` compare deux petites
-ellipses centrales (demi-axes égaux à la moitié du petit axe de l'ellipse
-externe) et garde le marqueur de meilleure qualité. Notre ancienne dédup
-(`id` identique et centre à moins de 2 px) ne supprimait pas les doublons
-d'IDs différents ni les détections multiples sur un même marqueur.
+CCTag calls `update()` twice: `CCTag::isEqual` compares two small central
+ellipses (semi-axes equal to half the minor axis of the outer ellipse) and
+keeps the marker with the better quality. Our old deduplication (identical `id`
+and center within 2 px) did not remove duplicates with different IDs or
+multiple detections on the same marker.
 
-## Décision
+## Decision
 
-- Trier les marqueurs par qualité décroissante, puis ID et centre (ordre
-   déterministe).
-- Considérer deux marqueurs comme égaux si le centre de l'un est dans la
-  petite ellipse centrale de l'autre, ou inversement.
-- Conserver le premier (meilleure qualité).
+- Sort markers by descending quality, then ID and center (deterministic order).
+- Consider two markers equal if the center of one lies inside the small central
+  ellipse of the other, or vice versa.
+- Keep the first one (highest quality).
 
-## Conséquences
+## Consequences
 
-- Positif : comportement conforme à `CCTag::isEqual`, sans seuil arbitraire
-  en pixels.
-- Négatif : la qualité doit être comparable entre niveaux de pyramide ; la
-  valeur CCTag (`1/residual`) reste à brancher après la phase 5.
+- Positive: behavior matches `CCTag::isEqual`, with no arbitrary pixel
+  threshold.
+- Negative: quality must be comparable across pyramid levels; the CCTag value
+  (`1/residual`) still needs to be wired up after phase 5.

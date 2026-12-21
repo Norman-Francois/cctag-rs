@@ -1,33 +1,33 @@
-# ADR-0029 — Identification exacte (remplace l'approximation de l'ADR-0023)
+# ADR-0029 — Exact identification (supersedes the approximation of ADR-0023)
 
-- **Statut** : Accepté — remplace ADR-0023
-- **Date** : 2026-12-18
+- **Status**: Accepted — supersedes ADR-0023
+- **Date**: 2026-12-18
 
-## Contexte
+## Context
 
-L'ADR-0023 normalisait la distance d'Orazio par le nombre d'échantillons pour
-éviter un sous-dépassement de `exp`. Cela changeait l'échelle des probabilités
-et donc le seuil `minIdentProba`. La chaîne de coupes était également
-approximative (16 coupes, pas de variance, pas d'affinage sous-pixel).
+ADR-0023 normalized the Orazio distance by the number of samples to avoid an
+`exp` underflow. This changed the scale of the probabilities and therefore the
+`minIdentProba` threshold. The cut chain was also approximate (16 cuts, no
+variance, no sub-pixel refinement).
 
-## Décision
+## Decision
 
-- Porter exactement :
-  - `getSortedOuterPoints` (tri angulaire, 150 points) ;
-  - `collectCuts` / `cutInterpolated` (100 échantillons, `beginSig = 0.25/0.26`) ;
-  - `selectCutCheapUniform` (variance > 50 % de la variance max, 22 coupes) ;
-  - `outerEdgeRefinement` (3 noyaux gaussiens σ = 0.5/1/1.5, 20 échantillons) ;
-  - `getCanonicForm` depuis la conique, homographie canonique, grille
-    conditionnée par l'ellipse, `costFunctionGlob` ;
-  - `orazioDistanceRobust` avec `exp(-distance)` non normalisée, calculée en
-    log-sum-exp pour préserver l'ordre et éviter l'underflow ;
-  - décision : ID le plus voté, score = moyenne des probabilités gagnantes,
-    fiable si `score > minIdentProba` (1e-6) ;
-  - ellipses = images des cercles `1/ratio` par l'homographie inverse.
-- Le paramètre `_useLMDif` reste sans effet, comme dans le C++ (ADR-0022).
+- Port exactly:
+  - `getSortedOuterPoints` (angular sort, 150 points);
+  - `collectCuts` / `cutInterpolated` (100 samples, `beginSig = 0.25/0.26`);
+  - `selectCutCheapUniform` (variance > 50% of the max variance, 22 cuts);
+  - `outerEdgeRefinement` (3 Gaussian kernels σ = 0.5/1/1.5, 20 samples);
+  - `getCanonicForm` from the conic, canonical homography, ellipse-conditioned
+    grid, `costFunctionGlob`;
+  - `orazioDistanceRobust` with non-normalized `exp(-distance)`, computed in
+    log-sum-exp to preserve ordering and avoid underflow;
+  - decision: most-voted ID, score = mean of the winning probabilities,
+    reliable if `score > minIdentProba` (1e-6);
+  - ellipses = images of the `1/ratio` circles by the inverse homography.
+- The `_useLMDif` parameter remains without effect, as in the C++ (ADR-0022).
 
-## Conséquences
+## Consequences
 
-- Positif : l'identification suit le code de référence, pas une heuristique.
-- Négatif : davantage de calculs par marqueur ; la calibration golden reste
-  nécessaire pour valider les constantes numériques.
+- Positive: identification follows the reference code, not a heuristic.
+- Negative: more computation per marker; golden calibration is still needed to
+  validate the numerical constants.

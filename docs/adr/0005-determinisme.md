@@ -1,33 +1,33 @@
-# ADR-0005 — Déterminisme : RNG local et ordre de traitement stable
+# ADR-0005 — Determinism: local RNG and stable processing order
 
-- **Statut** : Accepté
-- **Date** : 2026-12-17
+- **Status**: Accepted
+- **Date**: 2026-12-17
 
-## Contexte
+## Context
 
-Le C++ utilise `tbb::parallel_for` avec des mutex statiques (`G_SortMutex`,
-`G_InsertMutex`, `G_UpdateMutex`) pour insérer des candidats et attribuer des labels.
-L'ordre d'insertion dépend donc du scheduling. Un `std::srand(1)` global est aussi appelé
-au début de la détection. Deux exécutions peuvent produire des listes différemment
-ordonnées, voire des labels différents.
+The C++ uses `tbb::parallel_for` with static mutexes (`G_SortMutex`,
+`G_InsertMutex`, `G_UpdateMutex`) to insert candidates and assign labels.
+Insertion order therefore depends on scheduling. A global `std::srand(1)` is also called
+at the start of detection. Two runs can produce differently ordered lists,
+or even different labels.
 
-## Décision
+## Decision
 
-- Aucun RNG global : si une étape a besoin d'aléa (sélection de coupes), elle reçoit un
-  générateur local semé explicitement (graine dérivée de `Params` ou fournie).
-- Les candidats sont collectés dans un `Vec`, puis **triés de façon déterministe** par
-  score décroissant avec des critères de départage explicites (position du seed).
-- Le parallélisme `rayon` est limité aux calculs sans effet de bord ; toute réduction
-  est ordonnée par index de seed, pas par ordre d'achèvement.
-- Les labels de segments sont attribués dans l'ordre déterministe des candidats retenus.
+- No global RNG: if a stage needs randomness (cut selection), it receives a
+  local generator seeded explicitly (seed derived from `Params` or supplied).
+- Candidates are collected in a `Vec`, then **sorted deterministically** by
+  decreasing score with explicit tie-breaking criteria (seed position).
+- `rayon` parallelism is limited to side-effect-free computations; every reduction
+  is ordered by seed index, not by completion order.
+- Segment labels are assigned in the deterministic order of the retained candidates.
 
-## Conséquences
+## Consequences
 
-- Positif : reproductibilité bit-à-bit des résultats, indispensable pour les tests.
-- Positif : suppression des mutex globaux et de la contention associée.
-- Négatif : léger surcoût de tri (négligeable devant l'ajustement d'ellipse).
+- Positive: bit-for-bit reproducibility of results, essential for tests.
+- Positive: global mutexes and the associated contention are removed.
+- Negative: slight sorting overhead (negligible compared to ellipse fitting).
 
-## Alternatives écartées
+## Rejected alternatives
 
-- **Reproduire TBB + mutex** : comportement non reproductible et contraire à
-  l'objectif de robustesse.
+- **Reproducing TBB + mutexes**: non-reproducible behavior, contrary to
+  the robustness goal.

@@ -1,33 +1,33 @@
-# ADR-0009 — Erreurs typées au lieu d'exceptions et de codes
+# ADR-0009 — Typed errors instead of exceptions and codes
 
-- **Statut** : Accepté
-- **Date** : 2026-12-17
+- **Status**: Accepted
+- **Date**: 2026-12-17
 
-## Contexte
+## Context
 
-Le C++ mélange `throw std::runtime_error("Unable to identify marker")`,
-`cv::Exception`, des `catch (...)` silencieux et un `status` entier porté par `CCTag`
-(`id_reliable`, `no_selected_cuts`, …). Les appels ne peuvent pas distinguer
-programmatiquement les causes d'échec, et les erreurs sont souvent avalées.
+The C++ mixes `throw std::runtime_error("Unable to identify marker")`,
+`cv::Exception`, silent `catch (...)` blocks and an integer `status` carried by `CCTag`
+(`id_reliable`, `no_selected_cuts`, …). Callers cannot programmatically
+distinguish failure causes, and errors are often swallowed.
 
-## Décision
+## Decision
 
-- `CctagError` (via `thiserror`) enumère les erreurs publiques : `InvalidImage`,
+- `CctagError` (via `thiserror`) enumerates the public errors: `InvalidImage`,
   `Bank`, `EllipseFitting`, `Identification`, `Io`, `Config`.
-- Le statut d'un marqueur est un enum `DetectionStatus` (`Reliable`, `Rejected`,
-  `NoSelectedCuts`, `Unidentified`) et fait partie de `DetectedMarker`.
-- Aucun `catch (...)` équivalent : les erreurs remontent jusqu'à l'appelant, sauf les
-  échecs attendus d'un candidat (mauvais fitting) qui sont des valeurs `Result` internes
-  et non des exceptions.
+- A marker's status is a `DetectionStatus` enum (`Reliable`, `Rejected`,
+  `NoSelectedCuts`, `Unidentified`) and is part of `DetectedMarker`.
+- No `catch (...)` equivalent: errors propagate up to the caller, except for the
+  expected failures of a candidate (bad fitting), which are internal `Result` values
+  and not exceptions.
 
-## Conséquences
+## Consequences
 
-- Positif : l'appelant (CLI, Python, R) peut réagir finement.
-- Positif : les candidats rejetés sont comptabilisés dans les métriques de debug au
-  lieu d'être silencieusement ignorés.
-- Négatif : plus de `?`/`map_err` à écrire dans le pipeline.
+- Positive: the caller (CLI, Python, R) can react in a fine-grained way.
+- Positive: rejected candidates are counted in the debug metrics instead of
+  being silently ignored.
+- Negative: more `?`/`map_err` to write in the pipeline.
 
-## Alternatives écartées
+## Rejected alternatives
 
-- **Conserver un code d'erreur entier** : fidélité au C++ mais API pauvre pour des
-  bindings typés.
+- **Keeping an integer error code**: faithful to the C++ but a poor API for typed
+  bindings.

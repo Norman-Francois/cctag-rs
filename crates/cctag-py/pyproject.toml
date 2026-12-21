@@ -31,7 +31,7 @@ dependencies = ["numpy>=1.22"]
 [project.urls]
 Homepage = "https://github.com/Norman-Francois/cctag-rs"
 Repository = "https://github.com/Norman-Francois/cctag-rs"
-Documentation = "https://github.com/Norman-Francois/cctag-rs/blob/master/docs/fr/GUIDE_API_PYTHON.md"
+Documentation = "https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/python-api-guide.md"
 Issues = "https://github.com/Norman-Francois/cctag-rs/issues"
 Changelog = "https://github.com/Norman-Francois/cctag-rs/blob/master/CHANGELOG.md"
 

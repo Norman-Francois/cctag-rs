@@ -1,28 +1,28 @@
-# ADR-0011 — Pas de GPU en v1, architecture découplée
+# ADR-0011 — No GPU in v1, decoupled architecture
 
-- **Statut** : Accepté
-- **Date** : 2026-12-17
+- **Status**: Accepted
+- **Date**: 2026-12-17
 
-## Contexte
+## Context
 
-CCTag fournit un pipeline CUDA temps réel en plus du pipeline CPU, avec des
-`TagPipe`, des buffers épinglés et des variables globales `cudaPipelines`. Le port
-actuel vise d'abord la robustesse, la compatibilité et des bindings propres.
+CCTag provides a real-time CUDA pipeline in addition to the CPU pipeline, with
+`TagPipe`, pinned buffers and global `cudaPipelines` variables. The current port
+first targets robustness, compatibility and clean bindings.
 
-## Décision
+## Decision
 
-La v1 n'implémente que le pipeline CPU. Les étapes S1–S7 sont des modules séparés
-prenant des buffers en entrée/sortie, de sorte qu'un backend GPU puisse être
-substitué derrière `image/` sans modifier `detect/` ni `identify/`.
+v1 implements only the CPU pipeline. Stages S1–S7 are separate modules
+taking buffers as input/output, so that a GPU backend can be
+substituted behind `image/` without modifying `detect/` or `identify/`.
 
-## Conséquences
+## Consequences
 
-- Positif : aucun SDK CUDA, builds reproductibles, tests simples.
-- Positif : la frontière backend/algorithm est explicite.
-- Négatif : pas de temps réel Full HD en v1 ; `rayon` offre néanmoins un parallélisme
-  CPU sur les étapes indépendantes.
+- Positive: no CUDA SDK, reproducible builds, simple tests.
+- Positive: the backend/algorithm boundary is explicit.
+- Negative: no real-time Full HD in v1; `rayon` nevertheless provides CPU
+  parallelism on the independent stages.
 
-## Alternatives écartées
+## Rejected alternatives
 
-- **Intégrer CUDA dès v1** : explosion de la complexité (gestion mémoire, synchronisation,
-  tests) et incompatibilité avec l'objectif bindings.
+- **Integrating CUDA from v1**: explosion of complexity (memory management, synchronization,
+  tests) and incompatibility with the bindings goal.

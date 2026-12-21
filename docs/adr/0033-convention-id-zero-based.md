@@ -1,22 +1,22 @@
-# ADR-0033 — Convention d'identifiants 0-based pour `DetectedMarker::id`
+# ADR-0033 — 0-based identifier convention for `DetectedMarker::id`
 
-- **Statut** : Accepté
-- **Date** : 2026-12-18
+- **Status**: Accepted
+- **Date**: 2026-12-18
 
-## Contexte
+## Context
 
-Dans `alicevision/CCTag`, deux conventions coexistent :
-- `CCTag::id()` (`Identification.cpp:1430`), les sorties du binaire `./detection` (`x y id status`), la suite de régression (`Regression.cpp`) et les fichiers imprimables (`markersToPrint/0000.pdf..0031.pdf`) utilisent des identifiants **0-based** (`0..31` pour 3 couronnes, `0..127` pour 4 couronnes) ;
-- `CCTagMarkersBank::identify()` (`CCTagMarkersBank.cpp:116`) renvoie `imin + 1` (**1-based**).
+In `alicevision/CCTag`, two conventions coexist:
+- `CCTag::id()` (`Identification.cpp:1430`), the outputs of the `./detection` binary (`x y id status`), the regression suite (`Regression.cpp`) and the printable files (`markersToPrint/0000.pdf..0031.pdf`) use **0-based** identifiers (`0..31` for 3 rings, `0..127` for 4 rings);
+- `CCTagMarkersBank::identify()` (`CCTagMarkersBank.cpp:116`) returns `imin + 1` (**1-based**).
 
-Dans `cctag-core`, `DetectedMarker::id` renvoyait `Some(index + 1)` (1-based), créant un décalage systématique de `+1` vis-à-vis de `CCTag::id()` et de `scripts/compare.py`.
+In `cctag-core`, `DetectedMarker::id` returned `Some(index + 1)` (1-based), creating a systematic `+1` offset relative to `CCTag::id()` and `scripts/compare.py`.
 
-## Décision
+## Decision
 
-- Aligner `DetectedMarker::id` sur la convention **0-based** (`Some(index)`) de `CCTag::id()` et de `./detection`.
-- Conserver `MarkerBank::identify()` en **1-based** (`Ok(index + 1)`), fidèle à `CCTagMarkersBank::identify()`.
+- Align `DetectedMarker::id` with the **0-based** convention (`Some(index)`) of `CCTag::id()` and `./detection`.
+- Keep `MarkerBank::identify()` **1-based** (`Ok(index + 1)`), faithful to `CCTagMarkersBank::identify()`.
 
-## Conséquences
+## Consequences
 
-- Positif : comparaison directe sans conversion entre `cctag-cli --json`, `./detection` et `scripts/compare.py` ; cohérence avec `markersToPrint/0000..0031`.
-- Négatif : changement de convention (+1 -> 0-based) sur `DetectedMarker::id` pour les appelants Rust existants.
+- Positive: direct comparison without conversion between `cctag-cli --json`, `./detection` and `scripts/compare.py`; consistency with `markersToPrint/0000..0031`.
+- Negative: change of convention (+1 -> 0-based) on `DetectedMarker::id` for existing Rust callers.

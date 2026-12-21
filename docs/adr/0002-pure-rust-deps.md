@@ -1,41 +1,41 @@
-# ADR-0002 — Dépendances 100 % Rust, pas d'OpenCV natif dans le core
+# ADR-0002 — 100% Rust dependencies, no native OpenCV in the core
 
-- **Statut** : Accepté
-- **Date** : 2026-12-17
+- **Status**: Accepted
+- **Date**: 2026-12-17
 
-> **Mise à jour (2026-12-20)** — la liste de dépendances ci-dessous est historique. `imageproc` a été retiré du core (ADR-0014) et de la CLI (ADR-0037) ; `rand` a été remplacé par un `Pcg32` local (ADR-0031). Dépendances actuelles du core : `image`, `nalgebra`, `thiserror`, et en option `rayon`, `serde`, `pdf-writer`. Le principe (100 % Rust, oracle C++ hors CI) reste valable.
+> **Update (2026-12-20)** — the dependency list below is historical. `imageproc` was removed from the core (ADR-0014) and from the CLI (ADR-0037); `rand` was replaced by a local `Pcg32` (ADR-0031). Current core dependencies: `image`, `nalgebra`, `thiserror`, and optionally `rayon`, `serde`, `pdf-writer`. The principle (100% Rust, C++ oracle outside CI) still holds.
 
-## Contexte
+## Context
 
-Le C++ original dépend d'OpenCV (`cv::Mat`, Canny, morphology), de Boost, TBB et
-optionnellement CUDA. Ces dépendances natives compliquent le déploiement, les bindings
-et renoncent aux garanties de Rust (sécurité mémoire, reproductibilité des builds).
+The original C++ depends on OpenCV (`cv::Mat`, Canny, morphology), Boost, TBB and
+optionally CUDA. These native dependencies complicate deployment and bindings,
+and give up Rust's guarantees (memory safety, reproducible builds).
 
-## Décision
+## Decision
 
-Le core n'utilise **que** des crates Rust :
+The core uses **only** Rust crates:
 
-- `image` : décodage/encodage et buffers d'image ;
-- `imageproc` : primitives de filtrage, gradient, morphologie, NMS ;
-- `nalgebra` : algèbre linéaire (SVD, eigen, systèmes) ;
-- `rayon` : parallélisme data ;
-- `thiserror`, `serde`, `rand` : erreurs, configuration, RNG local.
+- `image`: image decoding/encoding and buffers;
+- `imageproc`: filtering, gradient, morphology and NMS primitives;
+- `nalgebra`: linear algebra (SVD, eigen, linear systems);
+- `rayon`: data parallelism;
+- `thiserror`, `serde`, `rand`: errors, configuration, local RNG.
 
-OpenCV n'est autorisé **que comme oracle de développement**, hors du workspace et hors
+OpenCV is allowed **only as a development oracle**, outside the workspace and outside
 CI (ADR-0012).
 
-## Conséquences
+## Consequences
 
-- Positif : `cargo build` suffit, aucun SDK système, Cross-compilation et WASM possibles.
-- Positif : bindings Python/R sans dépendance native croisée.
-- Négatif : le Canny d'`imageproc` n'est pas bit-identique à OpenCV ; seuils à recalibrer
+- Positive: `cargo build` is enough, no system SDK; cross-compilation and WASM are possible.
+- Positive: Python/R bindings without a cross-cutting native dependency.
+- Negative: `imageproc`'s Canny is not bit-identical to OpenCV's; thresholds must be recalibrated
   (ADR-0006).
-- Négatif : certaines primitives (LM, fitting de conique contraint) restent à écrire,
-  isolées dans des modules dédiés.
+- Negative: some primitives (LM, constrained conic fitting) still have to be written,
+  isolated in dedicated modules.
 
-## Alternatives écartées
+## Rejected alternatives
 
-- **Crate `opencv` (bindings)** : fidélité maximale mais dépendance système lourde et
-  incompatible avec l'objectif de portabilité.
-- **Réécrire toutes les primitives** : coût élevé et risque d'erreurs ; les crates
-  choisies sont mûres et testées.
+- **`opencv` crate (bindings)**: maximum fidelity but a heavy system dependency, and
+  incompatible with the portability goal.
+- **Rewriting all primitives**: high cost and risk of errors; the chosen crates
+  are mature and well tested.

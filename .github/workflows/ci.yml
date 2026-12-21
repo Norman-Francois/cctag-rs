@@ -91,7 +91,7 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            python-version: "3.9"
+            python-version: "3.10"
             extras: false
           - os: ubuntu-latest
             python-version: "3.12"
@@ -183,10 +183,10 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@v2
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
-          arguments: --manifest-path crates/cctag-c/Cargo.toml check
+          manifest-path: crates/cctag-c/Cargo.toml
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
-          arguments: --manifest-path crates/cctag-py/Cargo.toml check
+          manifest-path: crates/cctag-py/Cargo.toml
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
-          arguments: --manifest-path crates/cctag-wasm/Cargo.toml check
+          manifest-path: crates/cctag-wasm/Cargo.toml

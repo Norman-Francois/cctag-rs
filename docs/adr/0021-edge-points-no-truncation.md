@@ -1,28 +1,27 @@
-# ADR-0021 — Pas de troncature spatiale des points de contour
+# ADR-0021 — No spatial truncation of edge points
 
-- **Statut** : Accepté
-- **Date** : 2026-12-17
+- **Status**: Accepted
+- **Date**: 2026-12-17
 
-## Contexte
+## Context
 
-`Params::_maxEdges = 20000` est une limite d'allocation CUDA, pas une limite
-du nombre de points CPU : `EdgePointCollection::add_point` n'ajoute qu'un point
-par pixel de contour et sa limite réelle est `MAX_POINTS = 2^24`.
+`Params::_maxEdges = 20000` is a CUDA allocation limit, not a limit on the
+number of CPU points: `EdgePointCollection::add_point` only adds one point per
+edge pixel, and its real limit is `MAX_POINTS = 2^24`.
 
-Notre `EdgePointCollection::from_edge_map` interrompait la lecture dès 20000
-points, dans l'ordre ligne par ligne. Sur une image 6016x4000, seules les
-premières lignes étaient conservées : les marqueurs situés plus bas ne
-pouvaient pas être détectés, et la rétro-projection niveau 0 ne trouvait aucun
-point dans le hull.
+Our `EdgePointCollection::from_edge_map` stopped reading after 20000 points,
+in row-major order. On a 6016x4000 image, only the first rows were kept:
+markers located lower in the image could not be detected, and the level-0
+back-projection found no point in the hull.
 
-## Décision
+## Decision
 
-- Conserver tous les pixels de contour détectés par Canny.
-- Ignorer `max_edges` dans `from_edge_map` (conservé dans `Params` pour
-  compatibilité de configuration).
+- Keep all edge pixels detected by Canny.
+- Ignore `max_edges` in `from_edge_map` (kept in `Params` for configuration
+  compatibility).
 
-## Conséquences
+## Consequences
 
-- Positif : détection sur toute l'image, rétro-projection fonctionnelle.
-- Négatif : mémoire CPU plus élevée sur les grandes images ; à surveiller dans
-  les benchmarks.
+- Positive: detection over the whole image, working back-projection.
+- Negative: higher CPU memory usage on large images; to be monitored in the
+  benchmarks.

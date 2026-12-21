@@ -1,28 +1,28 @@
-# ADR-0023 — Décision d'identification probabiliste
+# ADR-0023 — Probabilistic identification decision
 
-- **Statut** : Remplacé par [ADR-0029](0029-identification-exacte.md)
-- **Date** : 2026-12-18
+- **Status**: Superseded by [ADR-0029](0029-identification-exacte.md)
+- **Date**: 2026-12-18
 
-## Contexte
+## Context
 
-Notre ancienne décision utilisait des seuils artisanaux (`score < 3`, coût
-normalisé `< 0.25`, majorité 3/4) et produisait des faux IDs sur la terre.
-CCTag calcule une probabilité `exp(-distance d'Orazio)` par coupe et par ID,
-garde l'ID gagnant par coupe, puis moyenne les probabilités de l'ID ayant
-remporté le plus de coupes ; l'ID est fiable si cette moyenne dépasse
-`minIdentProba = 1e-6`.
+Our previous decision used ad-hoc thresholds (`score < 3`, normalized cost
+`< 0.25`, 3/4 majority) and produced false IDs on the earth texture. CCTag
+computes a probability `exp(-Orazio distance)` per cut and per ID, keeps the
+winning ID for each cut, then averages the probabilities of the ID that won the
+most cuts; the ID is reliable if this average exceeds `minIdentProba = 1e-6`.
 
-## Décision
+## Decision
 
-- Remplacer les seuils artisanaux par la décision probabiliste de CCTag.
-- Normaliser la distance d'Orazio par le nombre d'échantillons avant
-  l'exponentielle : la somme brute sur 100 échantillons provoquait un
-  sous-dépassement flottant systématique (`exp(-180) ≈ 0`).
-- Utiliser le résidual normalisé de l'ADR-0022 comme contrôle secondaire
+- Replace the ad-hoc thresholds with CCTag's probabilistic decision.
+- Normalize the Orazio distance by the number of samples before the
+  exponential: the raw sum over 100 samples caused systematic floating-point
+  underflow (`exp(-180) ≈ 0`).
+- Use the normalized residual from ADR-0022 as a secondary check
   (`<= 2.7`).
 
-## Conséquences
+## Consequences
 
-- Positif : sortie conforme à l'outil C++ (plus de `id=Some` sur la terre).
-- Négatif : la normalisation n'est pas bit-à-bit identique au C++ ; à
-  réévaluer quand les golden tests officiels seront disponibles.
+- Positive: output consistent with the C++ tool (no more `id=Some` on the
+  earth texture).
+- Negative: the normalization is not bit-for-bit identical to the C++; to be
+  reassessed once the official golden tests are available.

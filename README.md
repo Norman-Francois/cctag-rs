@@ -246,19 +246,19 @@ fn main() -> cctag_core::Result<()> {
 
 ## Documentation
 
-Detailed guides (currently in French) are available in [`docs/`](https://github.com/Norman-Francois/cctag-rs/tree/master/docs):
+Detailed guides are available in [`docs/en/`](https://github.com/Norman-Francois/cctag-rs/tree/master/docs):
 
 | Document | Audience | Contents |
 | :--- | :--- | :--- |
-| [User & CLI Guide (FR)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/fr/GUIDE_UTILISATEUR.md) | Operators, photogrammetry users | 3/4-crown targets, field capture tips, CLI options, RAM/CPU sizing |
-| [Rust API Guide (FR)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/fr/GUIDE_API_RUST.md) | Rust developers | `cctag-core` integration, `detect`, `detect_batch`, raw buffers, geometry, overlay |
-| [Python API Guide (FR)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/fr/GUIDE_API_PYTHON.md) | Python / Data / OpenCV developers | `maturin`, NumPy/OpenCV `BGR`/PIL, presets, `DetectionResult`, GIL & batch, `mypy --strict` |
+| [User & CLI Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/user-guide.md) | Operators, photogrammetry users | 3/4-crown targets, field capture tips, CLI options, RAM/CPU sizing |
+| [Rust API Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/rust-api-guide.md) | Rust developers | `cctag-core` integration, `detect`, `detect_batch`, raw buffers, geometry, overlay |
+| [Python API Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/python-api-guide.md) | Python / Data / OpenCV developers | `maturin`, NumPy/OpenCV `BGR`/PIL, presets, `DetectionResult`, GIL & batch, `mypy --strict` |
 | [C / C++ Guide (EN)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/c-guide.md) | C/C++ integrators | `cctag-c` build & link, API, error codes, ownership rules, OpenCV usage |
 | [WebAssembly Guide (EN)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/wasm-guide.md) | Web developers | `cctag-wasm` build, JS API, JSON output, Web Worker tips, limits |
-| [Parameter Reference (FR)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/fr/REFERENCE_PARAMETRES.md) | Advanced users, integrators | All 33 `Params` fields, thresholds, validation rules, profiles |
-| [Algorithm & Internals (FR)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/fr/ALGORITHME_ET_TECHNIQUE.md) | Researchers, contributors | S1–S7 mathematical pipeline, Rayon determinism, memory management |
-| [DAT (FR)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/fr/DAT.md) & [ADRs](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/README.md) | Architects | Technical Architecture Document and **39** Architecture Decision Records |
-| [Oracle & Validation (FR)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/fr/ORACLE.md) | Maintainers | Step-by-step comparison protocol against `alicevision/CCTag` |
+| [Parameter Reference](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/parameter-reference.md) | Advanced users, integrators | All 33 `Params` fields, thresholds, validation rules, profiles |
+| [Algorithm & Internals](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/algorithm-internals.md) | Researchers, contributors | S1–S7 mathematical pipeline, Rayon determinism, memory management |
+| [Architecture Document (DAT)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/architecture-document.md) & [ADRs](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/README.md) | Architects | Technical Architecture Document and **39** Architecture Decision Records |
+| [Oracle & Validation](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/oracle-validation.md) | Maintainers | Step-by-step comparison protocol against `alicevision/CCTag` |
 
 ---
 

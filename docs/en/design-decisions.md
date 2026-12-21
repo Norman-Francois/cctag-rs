@@ -13,4 +13,4 @@ All major design choices in **`cctag-rs`** are documented as numbered Architectu
 
 ## French Documentation
 
-Additional reference guides in French are archived in [`docs/fr/`](https://github.com/Norman-Francois/cctag-rs/tree/master/docs/fr).
+Additional reference guides are available in [`docs/en/`](index.md).

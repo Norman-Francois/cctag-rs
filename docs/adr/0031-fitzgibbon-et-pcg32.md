@@ -1,20 +1,20 @@
-# ADR-0031 — Ajustement direct de Fitzgibbon et PRNG `Pcg32` local
+# ADR-0031 — Direct Fitzgibbon fit and local `Pcg32` PRNG
 
-- **Statut** : Accepté — complète ADR-0013 et ADR-0017
-- **Date** : 2026-12-18
+- **Status**: Accepted — complements ADR-0013 and ADR-0017
+- **Date**: 2026-12-18
 
-## Contexte
+## Context
 
-1. L'ajustement d'ellipse utilisait une SVD algébrique 6 colonnes sans contrainte `4ac - b² > 0`, divergeant sur des arcs partiels et lors de l'ellipse growing.
-2. Le LMeDs et `isAnotherSegment` utilisaient `SmallRng` (crate `rand`) avec `seed = 1`, alors que `alicevision/CCTag` utilise `pcg32` (`Statistic.cpp:18`, graine `271828`) avec la médiane `medianRef(v) = v[v.len() / 2]`.
+1. Ellipse fitting used an algebraic 6-column SVD without the `4ac - b² > 0` constraint, diverging on partial arcs and during ellipse growing.
+2. The LMeDs and `isAnotherSegment` used `SmallRng` (the `rand` crate) with `seed = 1`, whereas `alicevision/CCTag` uses `pcg32` (`Statistic.cpp:18`, seed `271828`) with the median `medianRef(v) = v[v.len() / 2]`.
 
-## Décision
+## Decision
 
-- Porter l'ajustement direct de Fitzgibbon / Halir-Flusser (`Fitting.cpp:43-204` : matrices `S1, S2, S3`, `M = C1⁻¹ (S1 + S2 T)`, vecteurs propres réels 3×3 avec `4 a₀ a₂ - a₁² > 0`, puis `to_ellipse` par SVD symétrique 2×2).
-- Implémenter `Pcg32` (`setseq_xsh_rr_64_32`) en pur Rust sans dépendance externe (`rand` retiré de `cctag-core`) et sans état global mutable (ADR-0005), instancié par détection à partir de `Params::seed` (défaut `271828`).
-- Aligner `robust_outlier_removal` et `is_another_segment` sur `medianRef` et le sous-échantillonnage flottant du C++.
+- Port the direct Fitzgibbon / Halir-Flusser fit (`Fitting.cpp:43-204`: matrices `S1, S2, S3`, `M = C1⁻¹ (S1 + S2 T)`, real 3×3 eigenvectors with `4 a₀ a₂ - a₁² > 0`, then `to_ellipse` via a symmetric 2×2 SVD).
+- Implement `Pcg32` (`setseq_xsh_rr_64_32`) in pure Rust with no external dependency (`rand` removed from `cctag-core`) and no mutable global state (ADR-0005), instantiated per detection from `Params::seed` (default `271828`).
+- Align `robust_outlier_removal` and `is_another_segment` with `medianRef` and the C++ floating-point subsampling.
 
-## Conséquences
+## Consequences
 
-- Positif : suppression d'une dépendance externe (`rand`), parité exacte des tirages LMeDs et de la géométrie d'ellipse sur arcs partiels.
-- Négatif : le solveur 3×3 propre est maintenu dans `detect/fitting.rs`.
+- Positive: removal of an external dependency (`rand`), exact parity of LMeDs draws and ellipse geometry on partial arcs.
+- Negative: the 3×3 eigen solver is maintained in `detect/fitting.rs`.
