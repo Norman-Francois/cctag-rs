@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name = "cctag-rs"
 version = "0.1.0"
-description = "Pure-Rust deterministic CCTag fiducial marker detector (3 & 4 crowns) for Python and NumPy/OpenCV"
+description = "Unofficial pure-Rust deterministic CCTag fiducial marker detector (3 & 4 crowns) for Python and NumPy/OpenCV"
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MPL-2.0" }

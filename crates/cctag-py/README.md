@@ -1,6 +1,6 @@
 # `cctag-rs` — Pure-Rust CCTag Detector for Python
 
-Fast, deterministic, strictly typed ([PEP 561](https://peps.python.org/pep-0561/)) Python bindings for [`cctag-core`](https://github.com/Norman-Francois/cctag-rs/tree/master/crates/cctag-core), a **100% pure-Rust** port of [`alicevision/CCTag`](https://github.com/alicevision/CCTag) with no C++ or OpenCV runtime dependencies required.
+Fast, deterministic, strictly typed ([PEP 561](https://peps.python.org/pep-0561/)) Python bindings for [`cctag-core`](https://github.com/Norman-Francois/cctag-rs/tree/master/crates/cctag-core), an **unofficial, independent pure-Rust** port of [`alicevision/CCTag`](https://github.com/alicevision/CCTag) (not affiliated with, maintained by, or endorsed by the AliceVision organization) with no C++ or OpenCV runtime dependencies required.
 
 > **Package vs. import name**: install with `pip install cctag-rs`, import with `import cctag`.
 

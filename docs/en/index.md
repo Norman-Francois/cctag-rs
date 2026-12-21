@@ -1,6 +1,6 @@
 # cctag-rs
 
-**`cctag-rs`** is a **100% pure-Rust**, deterministic, and parallelized implementation of [alicevision/CCTag](https://github.com/alicevision/CCTag) — a concentric circular fiducial marker detector and identifier designed for **photogrammetry, robotics, camera calibration, and metrology** (Calvet et al., CVPR 2016).
+**`cctag-rs`** is an **unofficial, independent, 100% pure-Rust**, deterministic, and parallelized implementation of [alicevision/CCTag](https://github.com/alicevision/CCTag) — a concentric circular fiducial marker detector and identifier designed for **photogrammetry, robotics, camera calibration, and metrology** (Calvet et al., CVPR 2016). It is not affiliated with, maintained by, or endorsed by the AliceVision organization.
 
 No OpenCV. No Eigen. No Boost. No CUDA. Just a fast, memory-bounded detector available from the **command line**, **Python**, **Rust**, **C**, and **WebAssembly**.
 

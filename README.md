@@ -8,7 +8,7 @@
 [![Rust](https://img.shields.io/badge/Rust-1.85%2B-orange.svg)](https://www.rust-lang.org)
 [![Python](https://img.shields.io/badge/Python-3.9%2B-blue.svg)](https://www.python.org)
 
-**`cctag-rs`** is a **100% pure-Rust**, deterministic, and parallelized implementation of [alicevision/CCTag](https://github.com/alicevision/CCTag) — a concentric circular fiducial marker detector and identifier designed for **photogrammetry, robotics, camera calibration, and metrology** (Calvet et al., CVPR 2016).
+**`cctag-rs`** is an **unofficial, independent, 100% pure-Rust**, deterministic, and parallelized implementation of [alicevision/CCTag](https://github.com/alicevision/CCTag) — a concentric circular fiducial marker detector and identifier designed for **photogrammetry, robotics, camera calibration, and metrology** (Calvet et al., CVPR 2016).
 
 **[Documentation](https://norman-francois.github.io/cctag-rs/)** · **[Live WASM Demo](https://norman-francois.github.io/cctag-rs/demo/)** · **[Quickstart Notebook](https://github.com/Norman-Francois/cctag-rs/blob/master/examples/quickstart.ipynb)**
 
@@ -316,7 +316,7 @@ If you use `cctag-rs` in research, please cite the original CCTag paper alongsid
 
 ## Acknowledgments
 
-`cctag-rs` builds directly upon the research and open-source implementation of [alicevision/CCTag](https://github.com/alicevision/CCTag) (MPL-2.0). Full third-party attributions for the marker ratio tables, Canny kernels, and official golden test fixtures are documented in [NOTICE](https://github.com/Norman-Francois/cctag-rs/blob/master/NOTICE).
+`cctag-rs` builds directly upon the research and open-source implementation of [alicevision/CCTag](https://github.com/alicevision/CCTag) (MPL-2.0). `cctag-rs` is an independent, unofficial port and is not affiliated with, maintained by, or endorsed by the AliceVision organization. Full third-party attributions for the marker ratio tables, Canny kernels, and official golden test fixtures are documented in [NOTICE](https://github.com/Norman-Francois/cctag-rs/blob/master/NOTICE).
 
 ---
 

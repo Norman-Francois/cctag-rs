@@ -6,7 +6,9 @@ Licensed under the Mozilla Public License, Version 2.0 (MPL-2.0).
 Third-Party Attribution and Upstream Reference
 ===============================================================================
 
-This project is a pure-Rust port inspired by and compatible with:
+This project is an independent, unofficial pure-Rust port (not affiliated with,
+maintained by, or endorsed by the AliceVision organization) inspired by and
+compatible with:
 
   alicevision/CCTag
   Repository: https://github.com/alicevision/CCTag
