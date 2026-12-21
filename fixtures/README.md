@@ -1,14 +1,15 @@
 # Fixtures
 
-- `sample.png` : marqueur 3 couronnes synthétique historique (smoke test). Les tests
-  synthétiques exacts sont générés dynamiquement dans `crates/cctag-core/tests/synthetic.rs`
-  avec la convention `r_i = r_outer / ratio` (IDs 0-based `0..31`).
+- `sample.png`: legacy synthetic 3-crown marker used as a smoke test. Exact synthetic
+  test images are generated dynamically in `crates/cctag-core/tests/synthetic.rs`
+  using the `r_i = r_outer / ratio` convention (0-based IDs `0..31`).
 
-Utilisation :
+Usage:
 
 ```bash
 cargo run -p cctag-cli -- -i fixtures/sample.png --json
 ```
 
-Les images réelles du projet CCTag (`sample/01.png`, etc.) peuvent être ajoutées
-ici pour les golden tests ; l'oracle C++ reste hors du workspace (ADR-0012).
+Real images from the upstream CCTag project (`sample/01.png`, etc.) can be placed
+here for golden tests; the C++ oracle itself remains outside the workspace
+(ADR-0012).

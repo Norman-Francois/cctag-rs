@@ -1,25 +1,25 @@
-# ADR-0027 — Fixtures officielles versionnées
+# ADR-0027 — Versioned official fixtures
 
-- **Statut** : Accepté
-- **Date** : 2026-12-18
+- **Status**: Accepted
+- **Date**: 2026-12-18
 
-> **Mise à jour (2026-12-20)** — les sorties de l'oracle C++ sont désormais exploitées : parité 11/11 sur `01.png`/`02.png` (ADR-0032, 0034, 0039). `golden_images.rs` reste sans dépendance C++.
+> **Update (2026-12-20)** — the C++ oracle outputs are now used: 11/11 parity on `01.png`/`02.png` (ADR-0032, 0034, 0039). `golden_images.rs` remains free of any C++ dependency.
 
-## Contexte
+## Context
 
-Le banc de l'ADR-0015 ne pouvait pas être utilisé faute d'images et de sorties
-de référence.
+The benchmark of ADR-0015 could not be used for lack of images and reference
+outputs.
 
-## Décision
+## Decision
 
-- Versionner `fixtures/golden/01.png` et `02.png`, extraites du commit
-  `76f79a21d40cb311842947777b6dc59d3a9cc759` du dépôt CCTag.
-- Ajouter des tests qui exécutent le pipeline sur ces images et vérifient la
-  finitude des géométries et le déterminisme.
-- Les sorties C++ (`x y id status`) doivent être générées à part et placées à
-  côté pour le script `scripts/compare.py` ; elles ne sont pas encore fournies.
+- Version `fixtures/golden/01.png` and `02.png`, extracted from commit
+  `76f79a21d40cb311842947777b6dc59d3a9cc759` of the CCTag repository.
+- Add tests that run the pipeline on these images and check geometry
+  finiteness and determinism.
+- The C++ outputs (`x y id status`) must be generated separately and placed
+  alongside for the `scripts/compare.py` script; they are not provided yet.
 
-## Conséquences
+## Consequences
 
-- Positif : non-régression sur les scènes de référence.
-- Négatif : calibration chiffrée à 99,9 % toujours tributaire de l'oracle C++.
+- Positive: non-regression on the reference scenes.
+- Negative: quantified 99.9% calibration still depends on the C++ oracle.

@@ -1,43 +1,43 @@
-# ADR-0008 — Heuristiques historiques isolées et nommées
+# ADR-0008 — Legacy heuristics isolated and named
 
-- **Statut** : Accepté
-- **Date** : 2026-12-17
+- **Status**: Accepted
+- **Date**: 2026-12-17
 
-> **Mise à jour (2026-12-20)** — les noms `Params::ELLIPSE_QUALITY_STEPS` n'existent pas. Les heuristiques sont exposées via `Params::rejects_for_insufficient_outer_points` et `Params::ASSEMBLY_SEARCH_RADIUS_FACTOR` (`params.rs`). L'heuristique de rejet est **appliquée** dans `detect/assemble.rs` (ADR-0025).
+> **Update (2026-12-20)** — the names `Params::ELLIPSE_QUALITY_STEPS` do not exist. The heuristics are exposed via `Params::rejects_for_insufficient_outer_points` and `Params::ASSEMBLY_SEARCH_RADIUS_FACTOR` (`params.rs`). The rejection heuristic is **applied** in `detect/assemble.rs` (ADR-0025).
 
-## Contexte
+## Context
 
-Le pipeline C++ contient de nombreuses heuristiques explicitement marquées `TODO` par
-les auteurs eux-mêmes (`// todo@Lilian: remove this heuristic`, `// TODO@stian: remove
-allocation from loop iteration`). Exemples :
+The C++ pipeline contains many heuristics explicitly marked `TODO` by
+the authors themselves (`// todo@Lilian: remove this heuristic`, `// TODO@stian: remove
+allocation from loop iteration`). Examples:
 
-- qualité de l'ellipse comparée à des paliers `0.35 / 0.45 / 0.5 / 0.96` croisés avec
-  des nombres de pixels `50 / 70 / 100 / 200 / 300` ;
-- rayon de recherche `2.5 × flowLength` et filtre de longueur `0.666–1.5` ;
-- ratio de demi-axes borné à `[0.05, 20]` puis `[0.125, 8]` selon l'étape.
+- ellipse quality compared against steps `0.35 / 0.45 / 0.5 / 0.96` crossed with
+  pixel counts `50 / 70 / 100 / 200 / 300`;
+- search radius `2.5 × flowLength` and length filter `0.666–1.5`;
+- semi-axis ratio bounded to `[0.05, 20]` then `[0.125, 8]` depending on the stage.
 
-Ces valeurs font partie du comportement observé : les supprimer casserait la
-compatibilité. Les copier en littéraux éparpillés rendrait le code non maintenable.
+These values are part of the observed behavior: removing them would break
+compatibility. Copying them as scattered literals would make the code unmaintainable.
 
-## Décision
+## Decision
 
-- Toutes ces constantes sont regroupées dans `Params` ou dans des associés nommés
-  (`Params::ELLIPSE_QUALITY_STEPS`, `Params::ASSEMBLY_SEARCH_RADIUS_FACTOR`, …) avec un
-  commentaire indiquant qu'elles sont conservées pour compatibilité.
-- Les heuristiques qui ne sont pas nécessaires au résultat final ne sont **pas**
-  reproduites (par exemple les copies de `outerEllipsePoints` dans les boucles, ou les
-  blocs de debug conditionnés par `CCTAG_SERIALIZE`).
-- Chaque heuristique conservée possède un test documentant son effet (fixture ou
-  commentaire de test).
+- All these constants are grouped in `Params` or in named associated constants
+  (`Params::ELLIPSE_QUALITY_STEPS`, `Params::ASSEMBLY_SEARCH_RADIUS_FACTOR`, …) with a
+  comment stating that they are kept for compatibility.
+- Heuristics that are not needed for the final result are **not**
+  reproduced (for example the copies of `outerEllipsePoints` in loops, or the
+  debug blocks guarded by `CCTAG_SERIALIZE`).
+- Each retained heuristic has a test documenting its effect (fixture or
+  test comment).
 
-## Conséquences
+## Consequences
 
-- Positif : compatibilité préservée sans « code archéologique » dispersé.
-- Positif : possibilité de désactiver un groupe d'heuristiques dans une version future
-  via un paramètre explicite.
-- Négatif : un certain volume de constantes reste visible dans `params.rs`.
+- Positive: compatibility preserved without scattered "archaeological code".
+- Positive: a group of heuristics could be disabled in a future version
+  via an explicit parameter.
+- Negative: a certain number of constants remains visible in `params.rs`.
 
-## Alternatives écartées
+## Rejected alternatives
 
-- **Suppression pure et simple** : casserait la détection sur les images de référence.
-- **Copie littérale** : dette technique et seuils impossible à auditer.
+- **Outright removal**: would break detection on the reference images.
+- **Literal copy**: technical debt and thresholds that are impossible to audit.

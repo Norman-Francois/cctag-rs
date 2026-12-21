@@ -1,35 +1,35 @@
-# ADR-0010 — Collection de points indexée au lieu de pointeurs nus
+# ADR-0010 — Indexed point collection instead of raw pointers
 
-- **Statut** : Accepté
-- **Date** : 2026-12-17
+- **Status**: Accepted
+- **Date**: 2026-12-17
 
-## Contexte
+## Context
 
-`EdgePointCollection` du C++ est un tableau 2D de `EdgePoint*`, avec des listes de
-pointeurs manipulées dans toutes les étapes (`std::list<EdgePoint*>`,
-`std::vector<EdgePoint*>`). Le code contient des commentaires
-`// TODO@stian: remove copying` et des copies de vecteurs entiers dans les boucles.
-Cette representation est sujette aux erreurs de durée de vie et mauvaise pour le cache.
+The C++ `EdgePointCollection` is a 2D array of `EdgePoint*`, with pointer lists
+manipulated in every stage (`std::list<EdgePoint*>`,
+`std::vector<EdgePoint*>`). The code contains comments
+`// TODO@stian: remove copying` and copies of whole vectors in loops.
+This representation is prone to lifetime errors and bad for the cache.
 
-## Décision
+## Decision
 
-- Les points sont stockés dans un `Vec<EdgePoint>` ; les relations utilisent des
-  indices `u32` (`EdgeId`) et non des références.
-- Les sorties de chaque étape sont des `Vec<EdgeId>` contigus (ou des `SmallVec` si
-  le profiling le justifie), jamais des listes chaînées.
-- Les étapes empruntent la collection par `&` / `&mut` ; aucun pointeur brut, aucune
-  allocation par point.
+- Points are stored in a `Vec<EdgePoint>`; relations use
+  `u32` indices (`EdgeId`) rather than references.
+- The outputs of each stage are contiguous `Vec<EdgeId>` (or `SmallVec` if
+  profiling justifies it), never linked lists.
+- Stages borrow the collection via `&` / `&mut`; no raw pointers, no
+  per-point allocation.
 
-## Conséquences
+## Consequences
 
-- Positif : sécurité mémoire garantie, ownership clair, localité cache améliorée.
-- Positif : les candidats peuvent être clonés par copie d'indices plutôt que de
-  structures complètes.
-- Négatif : accès indirect (`collection[id]`) — compensé par la linéarité des buffers.
+- Positive: guaranteed memory safety, clear ownership, better cache locality.
+- Positive: candidates can be cloned by copying indices rather than whole
+  structures.
+- Negative: indirect access (`collection[id]`) — offset by the linearity of the buffers.
 
-## Alternatives écartées
+## Rejected alternatives
 
-- **Références Rust (`&EdgePoint`)** : élégant mais rend les emprunts mutables
-  impossibles à travers les étapes (vote puis linking).
-- **Arc<Mutex<…>> par point** : coût atomique prohibitif pour des dizaines de milliers
-  de points.
+- **Rust references (`&EdgePoint`)**: elegant but makes mutable borrows
+  impossible across stages (voting then linking).
+- **`Arc<Mutex<…>>` per point**: prohibitive atomic cost for tens of thousands
+  of points.

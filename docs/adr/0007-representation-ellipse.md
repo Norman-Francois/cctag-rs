@@ -1,35 +1,35 @@
-# ADR-0007 — Représentation des ellipses et invariants
+# ADR-0007 — Ellipse representation and invariants
 
-- **Statut** : Accepté
-- **Date** : 2026-12-17
+- **Status**: Accepted
+- **Date**: 2026-12-17
 
-## Contexte
+## Context
 
-Le C++ représente simultanément une ellipse par sa matrice conique 3×3 et par ses
-paramètres géométriques (centre, demi-axes, angle), avec des conversions dans les deux
-sens (`Ellipse.hpp`, `EllipseFromPoints.hpp`). Le point est un `Point2d<Eigen::Vector3f>`
-(x, y, w) alors que le code ne traite que des points affines (w = 1). Ces redondances
-sont sources d'incohérences silencieuses.
+The C++ represents an ellipse simultaneously by its 3×3 conic matrix and by its
+geometric parameters (center, semi-axes, angle), with conversions in both
+directions (`Ellipse.hpp`, `EllipseFromPoints.hpp`). The point is a `Point2d<Eigen::Vector3f>`
+(x, y, w) while the code only handles affine points (w = 1). These redundancies
+are a source of silent inconsistencies.
 
-## Décision
+## Decision
 
-- `Point2 { x: f32, y: f32 }` : pas de composante homogène dans le type public.
-- `Ellipse` stocke **centre, demi-axes `a ≥ b`, angle** comme source de vérité ; la
-  conique 3×3 est un accesseur dérivé, calculé à la demande.
-- Le constructeur garantit les invariants : `a ≥ b > 0`, angle dans `(-π/2, π/2]`.
-- Les matrices 3×3 (homographies) restent dans `nalgebra::Matrix3<f32>` mais sont
-  confinées au module `geom` (DLT, projection).
+- `Point2 { x: f32, y: f32 }`: no homogeneous component in the public type.
+- `Ellipse` stores **center, semi-axes `a ≥ b`, angle** as the source of truth; the
+  3×3 conic is a derived accessor, computed on demand.
+- The constructor guarantees the invariants: `a ≥ b > 0`, angle in `(-π/2, π/2]`.
+- 3×3 matrices (homographies) remain `nalgebra::Matrix3<f32>` but are
+  confined to the `geom` module (DLT, projection).
 
-## Conséquences
+## Consequences
 
-- Positif : une seule représentation cohérente, moins de bugs de conversion.
-- Positif : tests analytiques simples (distance point/ellipse, périmètre, intersections).
-- Négatif : recalcul de la conique à chaque appel — mis en cache si le profiling le
-  justifie (bench criterion S4).
+- Positive: a single consistent representation, fewer conversion bugs.
+- Positive: simple analytical tests (point/ellipse distance, perimeter, intersections).
+- Negative: the conic is recomputed on every call — cached if profiling
+  justifies it (criterion bench S4).
 
-## Alternatives écartées
+## Rejected alternatives
 
-- **Conique comme source de vérité** : plus compact mais invariants (ellipse réelle,
-  signe, dégénérescence) plus difficiles à garantir.
-- **Conserver Vector3f partout** : compatibilité source avec le C++, mais gaspille
-  mémoire et complique les bindings.
+- **Conic as the source of truth**: more compact, but the invariants (real ellipse,
+  sign, degeneracy) are harder to guarantee.
+- **Keeping Vector3f everywhere**: source compatibility with the C++, but wastes
+  memory and complicates the bindings.

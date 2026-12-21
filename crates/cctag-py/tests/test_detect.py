@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 from pathlib import Path
+from typing import Any
 
 import cctag
 import numpy as np
@@ -147,8 +148,9 @@ def test_detect_pil_duck_typing() -> None:
 
 
 def test_detect_invalid_inputs_raise_clean_errors() -> None:
+    bad_f32: Any = np.zeros((64, 64), dtype=np.float32)
     with pytest.raises(cctag.InvalidImageError):
-        cctag.detect(np.zeros((64, 64), dtype=np.float32))
+        cctag.detect(bad_f32)
 
     with pytest.raises(cctag.InvalidImageError):
         cctag.detect(np.zeros((64,), dtype=np.uint8))
@@ -157,7 +159,10 @@ def test_detect_invalid_inputs_raise_clean_errors() -> None:
         cctag.detect(np.zeros((64, 64, 2), dtype=np.uint8))
 
     with pytest.raises(cctag.InvalidImageError):
-        cctag.detect(np.zeros((64, 64, 3), dtype=np.uint8), color_order="hsv")  # type: ignore[arg-type]
+        cctag.detect(
+            np.zeros((64, 64, 3), dtype=np.uint8),
+            color_order="hsv",  # type: ignore[arg-type]
+        )
 
     with pytest.raises(FileNotFoundError):
         cctag.detect(Path("/nonexistent/path/missing_image.png"))

@@ -1,39 +1,39 @@
-# ADR-0001 — Workspace `core` + `cli`, API publique plate
+# ADR-0001 — `core` + `cli` workspace, flat public API
 
-- **Statut** : Accepté
-- **Date** : 2026-12-17
+- **Status**: Accepted
+- **Date**: 2026-12-17
 
-> **Mise à jour (2026-12-20)** — les « futurs bindings » ont été livrés sous forme de crates `cctag-c` (FFI C), `cctag-py` (PyO3) et `cctag-wasm`, tous **hors workspace** (voir ADR-0038). Il n'existe pas de crate `cctag-ffi` ni de binding R. Le workspace contient `cctag-core` et `cctag-cli`.
+> **Update (2026-12-20)** — the "future bindings" have shipped as the `cctag-c` (C FFI), `cctag-py` (PyO3) and `cctag-wasm` crates, all **outside the workspace** (see ADR-0038). There is no `cctag-ffi` crate and no R binding. The workspace contains `cctag-core` and `cctag-cli`.
 
-## Contexte
+## Context
 
-Le portage doit servir à terme de bibliothèque pour des bindings Python et R, tout en
-offrant dès maintenant un outil en ligne de commande. Le C++ original mélange bibliothèque
-(`src/cctag`) et applicatif (`application/detection/main.cpp`) et expose une API C++
-avec pointeurs, itérateurs et types internes (Eigen).
+The port must eventually serve as a library for Python and R bindings, while
+offering a command-line tool from day one. The original C++ mixes library
+(`src/cctag`) and application code (`application/detection/main.cpp`) and exposes a C++ API
+with pointers, iterators and internal types (Eigen).
 
-## Décision
+## Decision
 
-Créer un workspace Cargo à deux crates :
+Create a Cargo workspace with two crates:
 
-- `cctag-core` : bibliothèque seule, sans binaire, sans dépendance vers la CLI ;
-- `cctag-cli` : binaire mince (clap + E/S image + sérialisation).
+- `cctag-core`: library only, no binary, no dependency on the CLI;
+- `cctag-cli`: thin binary (clap + image I/O + serialization).
 
-L'API publique de `cctag-core` se limite à des structs de données owned et des tranches :
-pas de generic, pas de trait object, pas de lifetime explicite dans les signatures
-publiques. Les types internes (collections indexées, coniques, états intermédiaires)
-restent `pub(crate)`.
+The public API of `cctag-core` is limited to owned data structs and slices:
+no generics, no trait objects, no explicit lifetimes in public
+signatures. Internal types (indexed collections, conics, intermediate states)
+remain `pub(crate)`.
 
-## Conséquences
+## Consequences
 
-- Positif : boundary FFI naturelle — une future crate `cctag-ffi` peut convertir
-  `DetectedMarker` en structs C puis en objets Python/R sans toucher à l'algorithme.
-- Positif : la CLI ne pollue pas la bibliothèque (pas de `clap` dans le core).
-- Négatif : quelques allocations de copie aux frontières (acceptables, cf. ADR-0010).
+- Positive: natural FFI boundary — a future `cctag-ffi` crate can convert
+  `DetectedMarker` into C structs and then into Python/R objects without touching the algorithm.
+- Positive: the CLI does not pollute the library (no `clap` in the core).
+- Negative: a few copy allocations at the boundaries (acceptable, see ADR-0010).
 
-## Alternatives écartées
+## Rejected alternatives
 
-- **Crate unique avec feature `cli`** : simpler mais mélange responsabilités et rend
-  l'API moins claire pour les bindings.
-- **Exposer l'API interne telle quelle** : Fortran-like, mais rend les bindings
-  Python/R très coûteux à écrire.
+- **Single crate with a `cli` feature**: simpler but mixes responsibilities and makes the
+  API less clear for bindings.
+- **Exposing the internal API as is**: Fortran-like, but makes the Python/R bindings
+  very costly to write.

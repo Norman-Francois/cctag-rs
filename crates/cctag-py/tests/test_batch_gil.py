@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 import cctag
 import numpy as np
@@ -101,7 +102,7 @@ def test_detect_batch_on_error_skip_and_validation(tmp_path: Path) -> None:
     assert len(skipped_bytes[2]) == 5
 
     valid_img = cctag.generate(marker_id=4, crowns=3, size=256)
-    bad_img = np.zeros((32, 32), dtype=np.float32)
+    bad_img: Any = np.zeros((32, 32), dtype=np.float32)
     skipped_mixed = cctag.detect_batch(
         [p1, bad_img, valid_img, b"bad-bytes"],  # type: ignore[list-item]
         reliable_only=True,

@@ -41,7 +41,7 @@ Rules:
 
 ### JSON output
 
-An array of markers (serialised `DetectedMarker`):
+An array of markers (serialized `DetectedMarker`):
 
 ```json
 [

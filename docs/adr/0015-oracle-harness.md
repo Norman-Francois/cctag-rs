@@ -1,33 +1,33 @@
-# ADR-0015 — Banc de comparaison piloté par l'oracle
+# ADR-0015 — Oracle-driven comparison harness
 
-- **Statut** : Accepté
-- **Date** : 2026-12-17
+- **Status**: Accepted
+- **Date**: 2026-12-17
 
-## Contexte
+## Context
 
-Pour viser une réponse similaire à 99,9 % à CCTag, il faut mesurer l'écart de
-façon reproductible. L'utilisateur ne fournit pas la sortie C++ sur sa photo ;
-le jeu de validation est donc composé des images officielles `sample/*.png` et
-de marqueurs synthétiques générés depuis la banque exacte.
+To target 99.9% agreement with CCTag, the discrepancy must be measured
+reproducibly. The user does not provide the C++ output on their photo; the
+validation set therefore consists of the official `sample/*.png` images and
+synthetic markers generated from the exact bank.
 
-## Décision
+## Decision
 
-- Ajouter `scripts/compare.py` qui parse :
-  - les lignes `x y id status` de l'outil C++ (`status == 1` = fiable) ;
-  - le JSON de `cctag-cli --json`.
-- Métriques : précision, rappel, concordance des IDs, erreur maximale de
-  centre avec tolérance configurable (5 px par défaut).
-- L'outil C++ reste externe au workspace et n'est jamais appelé par les tests
-  CI (cohérent avec ADR-0012).
+- Add `scripts/compare.py` which parses:
+  - `x y id status` lines from the C++ tool (`status == 1` = reliable);
+  - JSON output from `cctag-cli --json`.
+- Metrics: precision, recall, ID agreement, maximum center error with a
+  configurable tolerance (5 px by default).
+- The C++ tool remains external to the workspace and is never invoked by CI
+  tests (consistent with ADR-0012).
 
-## Conséquences
+## Consequences
 
-- Positif : chaque phase peut être validée par une mesure avant/après.
-- Positif : le script fonctionne sans dépendance Python autre que la bibliothèque
-  standard.
-- Négatif : nécessite de construire l'outil C++ à part pour produire l'oracle.
+- Positive: each phase can be validated with a before/after measurement.
+- Positive: the script works with no Python dependencies other than the
+  standard library.
+- Negative: requires building the C++ tool separately to produce the oracle.
 
-## Alternatives écartées
+## Rejected alternatives
 
-- **Comparer visuellement les overlays** : non mesurable et non reproductible.
-- **Intégrer l'exécutable C++ dans les tests** : dépendance native interdite.
+- **Visually comparing overlays**: unmeasurable and not reproducible.
+- **Integrating the C++ executable into tests**: native dependency forbidden.

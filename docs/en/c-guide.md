@@ -87,7 +87,7 @@ typedef struct CctagEllipse { float cx, cy, a, b, angle; } CctagEllipse;   // a 
 typedef struct CctagMarker {
     bool   has_id;            // false => detected but not identified
     size_t id;                // 0-based, valid only if has_id
-    float  cx, cy;            // sub-pixel centre, pixel-centre convention (same as the CLI/JSON)
+    float  cx, cy;            // sub-pixel center, pixel-center convention (same as the CLI/JSON)
     float  quality;           // higher is better
     size_t pyramid_level;     // pyramid layer where it was found
     float  scale;             // 2^pyramid_level
@@ -126,7 +126,7 @@ All enums use fixed 32-bit width (`int32_t` via `#[repr(i32)]`). `CctagDetection
 
 ## 4. Ownership rules
 
-1. Zero-initialise the result (`CctagResult r = {0};`). Detection functions reset it anyway.
+1. Zero-initialize the result (`CctagResult r = {0};`). Detection functions reset it anyway.
 2. **Always** call `cctag_result_free(&r)` once you are done, **including after an error** (`error_message` is heap-allocated).
 3. **Never reuse a populated `CctagResult` without calling `cctag_result_free(&r)` first**: detection functions overwrite its fields and would leak the previous buffers.
 4. Never `free()` `markers`, `error_message`, or a `CctagDetector *` yourself: they are allocated by Rust.
@@ -182,7 +182,7 @@ cctag_detector_free(det);
 
 For one-shot calls on strided OpenCV matrices, use `cctag_detect_bgr_strided` / `cctag_detect_rgb_strided` or `cctag_detect_gray`.
 
-## 7. Behaviour and limitations
+## 7. Behavior and limitations
 
 - **Thread safety**: calls are independent and reentrant. A `CctagDetector` can be shared read-only across threads. Control the Rayon thread pool size via `CctagParams::num_threads` (`0` = all cores, `>= 1` = fixed), or disable Rayon completely with `--no-default-features`.
 - **Determinism**: output is bit-for-bit reproducible (see [ADR-0005](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0005-determinisme.md)).

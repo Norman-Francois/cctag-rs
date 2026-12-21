@@ -1,31 +1,31 @@
-# ADR-0028 — Anneaux : validation stricte d'abord, repli numérique
+# ADR-0028 — Rings: strict validation first, numerical fallback
 
-- **Statut** : Remplacé par [ADR-0032](0032-parite-vote-flow-dedup.md)
-- **Date** : 2026-12-18
+- **Status**: Superseded by [ADR-0032](0032-parite-vote-flow-dedup.md)
+- **Date**: 2026-12-18
 
-> **Mise à jour (2026-12-20)** — le repli assoupli (`strict = false`) a été **supprimé** : `add_candidate_flow_to_cctag` rejette strictement (ADR-0032).
+> **Update (2026-12-20)** — the relaxed fallback (`strict = false`) has been **removed**: `add_candidate_flow_to_cctag` rejects strictly (ADR-0032).
 
-## Contexte
+## Context
 
-L'ADR-0026 impose les contrôles stricts de `addCandidateFlowtoCCTag`. Sur les
-images réelles, notre ellipse externe issue d'un ajustement SVD et nos points
-de contour entiers ne satisfont pas toujours `isInEllipse` au sens strict :
-la valeur conique dépasse zéro de quelques dixièmes, ce qui éliminait tous les
-marqueurs, y compris ceux visibles dans la photo utilisateur.
+ADR-0026 imposes the strict checks of `addCandidateFlowtoCCTag`. On real
+images, our outer ellipse obtained from an SVD fit and our integer edge points
+do not always satisfy `isInEllipse` in the strict sense: the conic value
+exceeds zero by a few tenths, which eliminated all markers, including those
+visible in the user's photo.
 
-## Décision
+## Decision
 
-- Essayer d'abord la validation stricte (`strict = true`) : `2N` anneaux
-  complets, appartenance stricte, même côté, contrôle de gradient.
-- Si elle échoue, tenter une validation assouplie (`strict = false`) :
-  - liens manquants → on s'arrête à l'anneau atteint ;
-  - tolérance radiale de 20 px² sur l'appartenance ;
-  - au moins deux anneaux non vides suffisent.
-- Le repli est documenté comme une tolérance numérique, pas un changement
-  d'algorithme : l'objectif reste la sortie de CCTag.
+- Try strict validation first (`strict = true`): complete `2N` rings, strict
+  membership, same side, gradient check.
+- If it fails, attempt a relaxed validation (`strict = false`):
+  - missing links → stop at the ring reached;
+  - radial tolerance of 20 px² on membership;
+  - at least two non-empty rings are enough.
+- The fallback is documented as a numerical tolerance, not an algorithm
+  change: the goal remains CCTag's output.
 
-## Conséquences
+## Consequences
 
-- Positif : les marqueurs réels ne sont plus tous rejetés.
-- Négatif : certains candidats imparfaits peuvent survivre ; la phase 7
-  (calibration avec l'oracle) devra décider si le repli doit être resserré.
+- Positive: real markers are no longer all rejected.
+- Negative: some imperfect candidates may survive; phase 7 (calibration with
+  the oracle) will have to decide whether the fallback should be tightened.

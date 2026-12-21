@@ -1,23 +1,23 @@
-# ADR-0024 — Sortie CLI fiable par défaut
+# ADR-0024 — Reliable-only CLI output by default
 
-- **Statut** : Accepté
-- **Date** : 2026-12-18
+- **Status**: Accepted
+- **Date**: 2026-12-18
 
-## Contexte
+## Context
 
-CCTag ne considère comme valides que les marqueurs dont le statut est
-`id_reliable` (`status == 1`). Notre CLI affichait tous les candidats, y compris
-les `Unidentified` détectés sur des textures, ce qui donnait l'impression que
-l'outil détectait des marqueurs là où il n'y en avait pas.
+CCTag only considers markers whose status is `id_reliable` (`status == 1`) as
+valid. Our CLI printed all candidates, including `Unidentified` ones detected
+on textures, which gave the impression that the tool detected markers where
+there were none.
 
-## Décision
+## Decision
 
-- Par défaut, la CLI ne sort que les marqueurs `DetectionStatus::Reliable`.
-- L'option `--all` affiche tous les candidats pour le debug.
-- Le core continue de renvoyer tous les statuts : la politique d'affichage
-  appartient à la CLI.
+- By default, the CLI only outputs `DetectionStatus::Reliable` markers.
+- The `--all` option prints all candidates for debugging.
+- The core keeps returning all statuses: the display policy belongs to the
+  CLI.
 
-## Conséquences
+## Consequences
 
-- Positif : comportement aligné sur `./detection` de CCTag.
-- Positif : les candidats intéressants restent accessibles avec `--all`.
+- Positive: behavior aligned with CCTag's `./detection`.
+- Positive: interesting candidates remain accessible with `--all`.

@@ -1,30 +1,29 @@
-# ADR-0017 — LMeDs déterministe pour l'élimination d'outliers
+# ADR-0017 — Deterministic LMeDs for outlier removal
 
-- **Statut** : Accepté
-- **Date** : 2026-12-17
+- **Status**: Accepted
+- **Date**: 2026-12-17
 
-> **Mise à jour (2026-12-20)** — `SmallRng`/`rand` et la graine `1` ont été remplacés par un `Pcg32` local avec graine `271828` (ADR-0031). `Params::seed` vaut `271828` par défaut et `rand` n'est plus une dépendance.
+> **Update (2026-12-20)** — `SmallRng`/`rand` and seed `1` were replaced by a local `Pcg32` with seed `271828` (ADR-0031). `Params::seed` defaults to `271828` and `rand` is no longer a dependency.
 
-## Contexte
+## Context
 
-`outlierRemoval` de CCTag utilise un LMeDs : 70 tirages aléatoires de 5
-points, ajustement de conique, médiane des distances polaires, puis filtrage
-des points dont la distance pondérée est inférieure à `threshold * Sm`.
-Notre ancien filtre par distance médiane itérative produisait des ellipses
-externes trop éloignées des anneaux réels.
+CCTag's `outlierRemoval` uses LMeDs: 70 random draws of 5 points, conic
+fitting, median of polar distances, then filtering points whose weighted
+distance is below `threshold * Sm`. Our old iterative median-distance filter
+produced outer ellipses too far from the actual rings.
 
-## Décision
+## Decision
 
-- Porter l'algorithme LMeDs : sous-échantillonnage régulier (60 points),
-  70 itérations, matrice 5x5 exacte, conique contrainte `Q33 = 1`, distance
-  polaire `conic(p)^2 / |grad|`, poids `255 / |gradient|`.
-- Utiliser un `SmallRng` local semé par `Params::seed` (défaut 1) au lieu
-  du RNG global du C++ (`srand(1)`) : reproductibilité garantie (ADR-0005).
-- Ajouter `rand` comme dépendance du core.
+- Port the LMeDs algorithm: regular subsampling (60 points), 70 iterations,
+  exact 5x5 matrix, constrained conic `Q33 = 1`, polar distance
+  `conic(p)^2 / |grad|`, weight `255 / |gradient|`.
+- Use a local `SmallRng` seeded by `Params::seed` (default 1) instead of the
+  global C++ RNG (`srand(1)`): guaranteed reproducibility (ADR-0005).
+- Add `rand` as a core dependency.
 
-## Conséquences
+## Consequences
 
-- Positif : ellipse externe robuste, compatible avec les seuils CCTag.
-- Positif : déterminisme même avec plusieurs détections dans le même processus.
-- Négatif : coût CPU supplémentaire (70 resolutions 5x5 par candidat), à
-  mesurer dans `benches/`.
+- Positive: robust outer ellipse, compatible with CCTag thresholds.
+- Positive: deterministic even with multiple detections in the same process.
+- Negative: additional CPU cost (70 5x5 solves per candidate), to be measured
+  in `benches/`.

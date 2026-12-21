@@ -1,33 +1,33 @@
-# ADR-0012 — Tests synthétiques + oracle C++ hors production
+# ADR-0012 — Synthetic tests + C++ oracle outside production
 
-- **Statut** : Accepté
-- **Date** : 2026-12-17
+- **Status**: Accepted
+- **Date**: 2026-12-17
 
-## Contexte
+## Context
 
-La validation d'un détecteur geométrique exige des cas contrôlés (ellipses parfaites,
-bruit, occlusion) et des cas réels (images de `sample/` du projet C++). L'implémentation
-C++ sert de référence mais ne doit pas devenir une dépendance du projet Rust.
+Validating a geometric detector requires controlled cases (perfect ellipses,
+noise, occlusion) and real cases (images from the C++ project's `sample/`). The
+C++ implementation serves as the reference but must not become a dependency of the Rust project.
 
-## Décision
+## Decision
 
-- Tests unitaires sur images synthétiques générées dans les tests (ellipses dessinées
-  avec `imageproc::draw`), avec valeurs analytiques attendues.
-- Golden tests sur des images de `fixtures/` : nombre de marqueurs, IDs, tolérances
-  sur les centres.
-- L'oracle C++ est exécuté manuellement en développement pour calibrer les seuils et
-  comparer les métriques ; il n'est pas dans `Cargo.toml`, pas dans la CI, et ses
-  sorties ne sont pas des fichiers attendus rigides (les tolérances sont documentées).
-- Un test de déterminisme compare deux exécutions du core avec les mêmes entrées.
+- Unit tests on synthetic images generated within the tests (ellipses drawn
+  with `imageproc::draw`), with expected analytical values.
+- Golden tests on images in `fixtures/`: number of markers, IDs, tolerances
+  on centers.
+- The C++ oracle is run manually during development to calibrate thresholds and
+  compare metrics; it is not in `Cargo.toml`, not in CI, and its
+  outputs are not rigid expected files (tolerances are documented).
+- A determinism test compares two runs of the core with the same inputs.
 
-## Conséquences
+## Consequences
 
-- Positif : CI 100 % Rust, rapide, sans installation d'OpenCV/CUDA.
-- Positif : les écarts connus sont documentés comme tolérances plutôt que masqués.
-- Négatif : nécessite de maintenir quelques images de fixtures versionnées.
+- Positive: 100% Rust CI, fast, with no OpenCV/CUDA installation.
+- Positive: known discrepancies are documented as tolerances rather than hidden.
+- Negative: requires maintaining a few versioned fixture images.
 
-## Alternatives écartées
+## Rejected alternatives
 
-- **Tests uniquement golden sur images réelles** : diagnostics pauvres quand une étape
-  échoue.
-- **Dépendance à l'exécutable C++ dans la CI** : fragile et contraire à ADR-0002.
+- **Golden-only tests on real images**: poor diagnostics when a stage
+  fails.
+- **Depending on the C++ executable in CI**: fragile and contrary to ADR-0002.
