@@ -1,6 +1,6 @@
 # Python Developer Guide (`cctag` / `cctag-rs`)
 
-This guide documents the installation, architecture, and full usage of the **`cctag-rs`** Python package (`import cctag`), built on top of [`cctag-core`](../../crates/cctag-core) via **PyO3**, **`rust-numpy`**, and **Maturin** ([ADR-0038](../adr/0038-binding-python-pyo3.md)).
+This guide documents the installation, architecture, and full usage of the **`cctag-rs`** Python package (`import cctag`), built on top of [`cctag-core`](https://github.com/Norman-Francois/cctag-rs/blob/master/crates/cctag-core) via **PyO3**, **`rust-numpy`**, and **Maturin** ([ADR-0038](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0038-binding-python-pyo3.md)).
 
 - **Zero C++ / OpenCV dependencies**: only `numpy >= 1.22` is required at runtime.
 - **Zero-copy on C-contiguous arrays**: direct reads from 2D (`H×W`) and 3D (`H×W×1|3|4`) NumPy buffers.

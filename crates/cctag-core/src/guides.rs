@@ -189,6 +189,7 @@ pub mod rust_api {
     //! ```rust,no_run
     //! use cctag_core::{Detector, Params};
     //!
+    //! # #[cfg(feature = "image-io")]
     //! fn run(path: &str) -> cctag_core::Result<()> {
     //!     let detector = Detector::new(Params::three_crowns())?;
     //!     let markers = detector.detect_file(path)?;

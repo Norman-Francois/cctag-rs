@@ -2,7 +2,7 @@
 
 # Parameter Reference (`Params`) and Tuning Profiles
 
-All pipeline parameters are grouped in the [`Params`](../../crates/cctag-core/src/params.rs) struct (no mutable global state, serializable via `serde` with `#[serde(default)]`).
+All pipeline parameters are grouped in the [`Params`](https://github.com/Norman-Francois/cctag-rs/blob/master/crates/cctag-core/src/params.rs) struct (no mutable global state, serializable via `serde` with `#[serde(default)]`).
 
 ---
 
@@ -96,7 +96,7 @@ The following invariants are checked before any detection (returns `CctagError::
 
 ## 3. Named Heuristic Constants (Inherited from `alicevision/CCTag`)
 
-Grouped on `Params` in accordance with [ADR-0008](../adr/0008-heuristiques-isolees.md):
+Grouped on `Params` in accordance with [ADR-0008](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0008-heuristiques-isolees.md):
 
 | Constant | Value | Meaning |
 | :--- | :---: | :--- |

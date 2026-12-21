@@ -38,5 +38,5 @@ python3 scripts/compare_stages.py fixtures/golden/01.png fixtures/golden/02.png
   S1/S2/S3 `1.0000`, precision `1.0000`, recall `1.0000`, max center error `0.35 px`.
 - `fixtures/golden/02.png`: 6 reliable markers (IDs `6, 11, 16, 17, 22, 25`) —
   S1/S2/S3 `1.0000`, precision `1.0000`, recall `1.0000`, max center error `0.38 px`
-  (includes the intentional `-0.5 px` offset at `L=0` documented in [ADR-0035](../adr/0035-origine-pixel-coherente-l0.md)).
+  (includes the intentional `-0.5 px` offset at `L=0` documented in [ADR-0035](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0035-origine-pixel-coherente-l0.md)).
 - Synthetic markers generated in `crates/cctag-core/tests/synthetic.rs` (`r_i = r_outer / ratio` and `8×8` supersampled targets).

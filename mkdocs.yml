@@ -73,14 +73,21 @@ nav:
       - Troubleshooting & FAQ: troubleshooting.md
   - Guides:
       - CLI Guide: cli-guide.md
+      - User Guide & CLI Manual: user-guide.md
       - Python Guide: python-guide.md
+      - Python API Guide: python-api-guide.md
       - Rust Guide: rust-guide.md
+      - Rust API Guide: rust-api-guide.md
       - C / C++ Guide: c-guide.md
       - WebAssembly Guide: wasm-guide.md
       - Photogrammetry Workflows: photogrammetry-workflows.md
   - Reference:
       - Parameters Reference: parameters.md
+      - Detailed Parameter Reference: parameter-reference.md
       - Architecture & Internals: architecture.md
+      - Technical Architecture Document: architecture-document.md
+      - Algorithm Internals: algorithm-internals.md
+      - Oracle Validation: oracle-validation.md
       - Design Decisions (ADRs): design-decisions.md
       - Known Limitations: limitations.md
 

@@ -46,3 +46,11 @@ workspace = true
 [[example]]
 name = "dump_stages"
 required-features = ["internals"]
+
+[[example]]
+name = "detect_single"
+required-features = ["image-io"]
+
+[[test]]
+name = "golden_images"
+required-features = ["image-io"]

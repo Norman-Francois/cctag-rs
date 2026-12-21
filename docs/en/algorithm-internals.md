@@ -52,7 +52,7 @@ $$s_x = \frac{W_{\text{src}}}{W_{\text{dst}}}, \qquad f_x(x) = (x + 0.5) s_x - 0
 
 1. **Convex linking (`edge_linking`)**: bidirectional tracing with per-seed local `processed` state (and deferred `processed_in`), sliding convexity window (`window_size_on_inner_elliptic_segment`), capped at `max(h/2, maximum_nb_seeds)` then truncated to `maximum_nb_candidates_loop_two` (`40`).
 2. **LMeDs (`robust_outlier_removal_with_rng`)**:
-   - Local `Pcg32` PRNG (`setseq_xsh_rr_64_32`, default seed `271_828`), with no global state ([ADR-0031](../adr/0031-fitzgibbon-et-pcg32.md)).
+   - Local `Pcg32` PRNG (`setseq_xsh_rr_64_32`, default seed `271_828`), with no global state ([ADR-0031](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0031-fitzgibbon-et-pcg32.md)).
    - Draws 5-point samples via `rand_5_k`, `5×5` solve, ellipse constraint $a c - b^2 > 0$, axis ratio in `[0.04, 25.0]`, median `median_ref` (`v[v.len() / 2]`). On a degenerate conic, `counter` is not incremented (with a safety bound `total_iters < 10_000`).
 3. **Ellipse growing (`ellipse_growing`)** & **Fitzgibbon/Halir-Flusser (`fit_ellipse_points`)**:
    - Direct fit via centered scatter matrices $S_1, S_2, S_3$, reduced matrix $M = C_1^{-1}(S_1 - S_2 S_3^{-1} S_2^T)$, and eigenvector satisfying $4 a_0 a_2 - a_1^2 > 0$.
@@ -79,7 +79,7 @@ $$s_x = \frac{W_{\text{src}}}{W_{\text{dst}}}, \qquad f_x(x) = (x + 0.5) s_x - 0
 3. **Robust Orazio distance (`orazio.rs`)**:
    - Adaptive estimation of black/white levels $(\mu_b, \mu_w)$ and variance on the signal tail (`30..`).
    - Asymmetric penalty $d(s, \text{digit})$ and log-domain majority vote across cuts (`log-sum-exp`, ignoring any cut with non-finite `max_logp`), classified `Reliable` if `score > min_ident_proba`.
-4. **Concentric ellipses**: back-projection of the `2N - 1` circles from the bank via $C_{\text{img}} = M^T C_{\text{plan}} M$ where $M = H^{-1}$, then `Ellipse::from_conic` normalized via `computeParameters` ([ADR-0030](../adr/0030-conique-normalisee.md)).
+4. **Concentric ellipses**: back-projection of the `2N - 1` circles from the bank via $C_{\text{img}} = M^T C_{\text{plan}} M$ where $M = H^{-1}$, then `Ellipse::from_conic` normalized via `computeParameters` ([ADR-0030](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0030-conique-normalisee.md)).
 5. **2-pass deduplication (`pipeline.rs::update_markers`)**: applies `isEqual` twice (mutual inclusion test within a disk of radius `outer.a * 0.5`), keeping the highest `quality` (on `Reliable` markers in identification mode, and also on `Unidentified` markers when `!do_identification`), then deterministic sort by `(id, center.x, center.y)`.
 
 ---
@@ -88,16 +88,16 @@ $$s_x = \frac{W_{\text{src}}}{W_{\text{dst}}}, \qquad f_x(x) = (x + 0.5) s_x - 0
 
 | Aspect | `CCTag_Rust` | `alicevision/CCTag` | Note |
 | :--- | :--- | :--- | :--- |
-| **`Ellipse` invariants** | `a >= b > 0`, `angle ∈ (-π/2, π/2]` | Often `b >= a` (major axis on `y`) | `outer.a * 0.5` in Rust ≡ `outer.b() * 0.5` in C++ ([ADR-0007](../adr/0007-representation-ellipse.md)). |
+| **`Ellipse` invariants** | `a >= b > 0`, `angle ∈ (-π/2, π/2]` | Often `b >= a` (major axis on `y`) | `outer.a * 0.5` in Rust ≡ `outer.b() * 0.5` in C++ ([ADR-0007](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0007-representation-ellipse.md)). |
 | **`DetectedMarker::homography`** | Image → Plane (row-major) | `_mHomography` stores Plane → Image; `H^-1` to back-project | Formula: `p_plan = H * p_img` in homogeneous coordinates. |
-| **`DetectedMarker::id`** | **0-based** (`0..31` / `0..127`) | `CCTag::id()` is 0-based (`MarkerBank::identify()` is 1-based) | Aligned ([ADR-0033](../adr/0033-convention-id-zero-based.md)). |
-| **Pixel origin at `L=0`** | OpenCV-consistent (`+0.0` at `L=0`) | `+0.5` at `L=0` (`// todo@Lilian`) vs `+0.0` after S6 at `L>0` | Improves center accuracy at `L=0` ([ADR-0035](../adr/0035-origine-pixel-coherente-l0.md)). |
+| **`DetectedMarker::id`** | **0-based** (`0..31` / `0..127`) | `CCTag::id()` is 0-based (`MarkerBank::identify()` is 1-based) | Aligned ([ADR-0033](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0033-convention-id-zero-based.md)). |
+| **Pixel origin at `L=0`** | OpenCV-consistent (`+0.0` at `L=0`) | `+0.5` at `L=0` (`// todo@Lilian`) vs `+0.0` after S6 at `L>0` | Improves center accuracy at `L=0` ([ADR-0035](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0035-origine-pixel-coherente-l0.md)). |
 
 ---
 
 ## 4. Bit-Exact Determinism and 24 MP Memory Management
 
-To parallelize via `rayon` without ever breaking floating-point determinism or exhausting RAM ([ADR-0036](../adr/0036-parallelisme-cpu-rayon.md)):
+To parallelize via `rayon` without ever breaking floating-point determinism or exhausting RAM ([ADR-0036](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0036-parallelisme-cpu-rayon.md)):
 
 1. **Floating-point addition order**: in `filter_9x9` (S2), threads operate on disjoint rows, and each pixel accumulates the exact same weights in `(ky, kx)` order.
 2. **Ordered reduction**: in S3 (`vote`), `vote_for_point` runs in parallel over `0..n`, while aggregation into `voters`, `flow_length`, and `seeds` runs sequentially in ascending `id = 0..n` order.
@@ -112,5 +112,5 @@ To parallelize via `rayon` without ever breaking floating-point determinism or e
 
 ## 5. Intentional Deviations vs `alicevision/CCTag` and Measured Accuracy
 
-1. **Removal of `+0.5` at `L=0` ([ADR-0035](../adr/0035-origine-pixel-coherente-l0.md))**: eliminates the systematic jump between `L=0` and `L>0`, reducing error on synthetic ground truth to **`0.021–0.131 px`**.
+1. **Removal of `+0.5` at `L=0` ([ADR-0035](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0035-origine-pixel-coherente-l0.md))**: eliminates the systematic jump between `L=0` and `L>0`, reducing error on synthetic ground truth to **`0.021–0.131 px`**.
 2. **`5×5` solver conditioning in LMeDs (`Vote.cpp:480`)**: on noisy high-resolution arcs (`24 MP`), `nalgebra::Matrix5::lu()` and the C++ solver can diverge by 1 ULP and shift the `Pcg32` sequence on subsequent candidates. Parity remains complete on the official fixtures (`11/11`), and accuracy on synthetic ground truth is `0.021–0.131 px`.

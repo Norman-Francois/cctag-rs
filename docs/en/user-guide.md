@@ -20,7 +20,7 @@ A CCTag marker is a fiducial target made of **`N` concentric black-and-white cir
 
 ### ID convention (`0-based`)
 
-`cctag` uses the **0-based** convention (`0..31` for 3 crowns, `0..127` for 4 crowns), matching the official `./detection` binary from `alicevision/CCTag`, its regression suite, and the printable files `markersToPrint/0000.pdf` through `0031.pdf` ([ADR-0033](../adr/0033-convention-id-zero-based.md)).
+`cctag` uses the **0-based** convention (`0..31` for 3 crowns, `0..127` for 4 crowns), matching the official `./detection` binary from `alicevision/CCTag`, its regression suite, and the printable files `markersToPrint/0000.pdf` through `0031.pdf` ([ADR-0033](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0033-convention-id-zero-based.md)).
 
 > [!NOTE]
 > If you call the low-level Rust method `MarkerBank::identify()` directly on a ratio vector, it returns **1-based** IDs (`1..32`) just like C++ `CCTagMarkersBank::identify()`. The entire detection pipeline (`cctag` CLI and `cctag_core::detect`) returns **0-based** IDs (`0..31`).
@@ -247,10 +247,10 @@ On large images (24 MP+), RAM usage depends directly on how many images are deco
   Lower `--max-concurrent-images 1` (and optionally `-j 4` to leave cores free for the desktop UI).
 
 - **Why does `cctag-rust` differ by `0.2–0.4 px` from `alicevision/CCTag` on some markers?**  
-  At full resolution (`L=0`), the original C++ code adds a legacy `+0.5 px` offset (`// todo@Lilian: + 0.5f`) that does not exist at levels `L>0`. We removed it at `L=0` to unify the pixel frame across all levels and reduce real center error by 4× to 12× ([ADR-0035](../adr/0035-origine-pixel-coherente-l0.md)).
+  At full resolution (`L=0`), the original C++ code adds a legacy `+0.5 px` offset (`// todo@Lilian: + 0.5f`) that does not exist at levels `L>0`. We removed it at `L=0` to unify the pixel frame across all levels and reduce real center error by 4× to 12× ([ADR-0035](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0035-origine-pixel-coherente-l0.md)).
 
 - **Does changing `-j` alter the detected coordinates?**  
-  No. Outputs with `-j 1`, `-j 4`, and `-j 0` are **strictly bit-for-bit identical** ([ADR-0036](../adr/0036-parallelisme-cpu-rayon.md)).
+  No. Outputs with `-j 1`, `-j 4`, and `-j 0` are **strictly bit-for-bit identical** ([ADR-0036](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0036-parallelisme-cpu-rayon.md)).
 
 - **A very large marker close to the camera is not detected**  
   By default `--layers` is `4` (max `8×` downsampling). Pass `--layers 5` or `--layers 6`.

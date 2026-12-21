@@ -10,7 +10,7 @@ This document describes the architecture of the Rust port of CCTag (`alicevision
 `76f79a21d40cb311842947777b6dc59d3a9cc759`). It covers the workspace structure, the data flow
 of the S1–S7 detection pipeline, data structures, performance strategy, and
 step-by-step validation at ≥ 99.9%. Individual decisions are detailed in the
-[ADRs](../adr/README.md).
+[ADRs](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/README.md).
 
 **Out of scope for v1**: CUDA/GPU support, real-time video reading (the Python bindings `cctag-py` / `cctag-rs` are now provided separately outside the default Cargo workspace, see ADR-0038).
 
@@ -197,7 +197,7 @@ without modifying the core.
 
 ## 12. ADRs and Related Documentation
 
-- Architecture Decision Records index: [docs/adr/README.md](../adr/README.md).
+- Architecture Decision Records index: [docs/adr/README.md](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/README.md).
 - User & CLI documentation: [user-guide.md](user-guide.md).
 - Rust developer guide: [rust-api-guide.md](rust-api-guide.md).
 - Python developer guide: [python-api-guide.md](python-api-guide.md).

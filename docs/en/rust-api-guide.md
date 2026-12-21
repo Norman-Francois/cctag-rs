@@ -34,7 +34,7 @@ Even with `default-features = false`, the crate compiles without warnings and ex
 
 ## 2. Public API Map
 
-The root API of `cctag_core` (`crates/cctag-core/src/lib.rs`) is intentionally **flat**: no required traits, no lifetimes, and no generics in public signatures ([ADR-0001](../adr/0001-workspace-core-cli.md)).
+The root API of `cctag_core` (`crates/cctag-core/src/lib.rs`) is intentionally **flat**: no required traits, no lifetimes, and no generics in public signatures ([ADR-0001](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0001-workspace-core-cli.md)).
 
 ### Entry-point functions
 
@@ -56,14 +56,14 @@ The root API of `cctag_core` (`crates/cctag-core/src/lib.rs`) is intentionally *
 
 ### Public types re-exported at the root
 
-- [`Params`](../../crates/cctag-core/src/params.rs) — full configuration (33 fields, `Default`, `Serialize`, `Deserialize`).
-- [`MarkerBank`](../../crates/cctag-core/src/bank.rs) & `MAX_IDENTIFICATION_DISTANCE` (`0.6`) — signature bank.
-- [`DetectedMarker`](../../crates/cctag-core/src/lib.rs) — complete result for a detected marker.
-- [`DetectionStatus`](../../crates/cctag-core/src/lib.rs) — `Reliable`, `Unidentified`, `NoSelectedCuts`, `Rejected`.
-- [`Ellipse`](../../crates/cctag-core/src/geom/ellipse.rs) — `center: Point2`, `a: f32`, `b: f32`, `angle: f32`.
-- [`Point2`](../../crates/cctag-core/src/geom/point.rs) — `x: f32`, `y: f32` (vector arithmetic included).
-- [`EdgePoint`](../../crates/cctag-core/src/geom/edge_point.rs) & `EdgeId` (`u32`).
-- [`CctagError`](../../crates/cctag-core/src/error.rs) & `Result<T>`.
+- [`Params`](https://github.com/Norman-Francois/cctag-rs/blob/master/crates/cctag-core/src/params.rs) — full configuration (33 fields, `Default`, `Serialize`, `Deserialize`).
+- [`MarkerBank`](https://github.com/Norman-Francois/cctag-rs/blob/master/crates/cctag-core/src/bank.rs) & `MAX_IDENTIFICATION_DISTANCE` (`0.6`) — signature bank.
+- [`DetectedMarker`](https://github.com/Norman-Francois/cctag-rs/blob/master/crates/cctag-core/src/lib.rs) — complete result for a detected marker.
+- [`DetectionStatus`](https://github.com/Norman-Francois/cctag-rs/blob/master/crates/cctag-core/src/lib.rs) — `Reliable`, `Unidentified`, `NoSelectedCuts`, `Rejected`.
+- [`Ellipse`](https://github.com/Norman-Francois/cctag-rs/blob/master/crates/cctag-core/src/geom/ellipse.rs) — `center: Point2`, `a: f32`, `b: f32`, `angle: f32`.
+- [`Point2`](https://github.com/Norman-Francois/cctag-rs/blob/master/crates/cctag-core/src/geom/point.rs) — `x: f32`, `y: f32` (vector arithmetic included).
+- [`EdgePoint`](https://github.com/Norman-Francois/cctag-rs/blob/master/crates/cctag-core/src/geom/edge_point.rs) & `EdgeId` (`u32`).
+- [`CctagError`](https://github.com/Norman-Francois/cctag-rs/blob/master/crates/cctag-core/src/error.rs) & `Result<T>`.
 - `Scalar` (`type Scalar = f32`).
 
 ---
@@ -246,7 +246,7 @@ The internal modules of `cctag_core` are publicly exposed for unit tests, benchm
 - `cctag_core::detection`: `vote`, `VoteResult`, `build_candidates`, `build_candidates_with_rng`, `finalize_level_markers_with_rng`, `fit_ellipse`, `fit_ellipse_points`, `Pcg32`, `median`.
 - `cctag_core::identify`: `PreparedMarker`, `OuterPoint`, `identify_prepared`.
 
-A full instrumentation example that runs and exports intermediate outputs **S1 to S7** is provided in [dump_stages.rs](../../crates/cctag-core/examples/dump_stages.rs):
+A full instrumentation example that runs and exports intermediate outputs **S1 to S7** is provided in [dump_stages.rs](https://github.com/Norman-Francois/cctag-rs/blob/master/crates/cctag-core/examples/dump_stages.rs):
 
 ```bash
 cargo run --release --example dump_stages -p cctag-core -- <input.gray> 3 /tmp/out_rs 4
@@ -256,6 +256,6 @@ cargo run --release --example dump_stages -p cctag-core -- <input.gray> 3 /tmp/o
 
 ## 5. FFI-Oriented Design (Python / C / R)
 
-Per [ADR-0001](../adr/0001-workspace-core-cli.md) and section 10 of the [Architecture Document](architecture-document.md):
+Per [ADR-0001](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0001-workspace-core-cli.md) and section 10 of the [Architecture Document](architecture-document.md):
 - No type exposed by `detect` / `detect_batch` contains generics, trait objects (`dyn`), or lifetimes (`'a`).
 - A `cctag-ffi` crate can directly expose `detect` on a raw buffer `(data: *const u8, width: u32, height: u32)` to C (`extern "C"`), Python (`PyO3` / `maturin`), or R (`extendr`) without modifying `cctag-core`.
