@@ -32,7 +32,6 @@ from ._input import (
     ErrorPolicy,
     ImageSource,
     PILImageLike,
-    draw_overlay,
     extract_bytes,
     is_bytes_source,
     is_path_source,
@@ -40,7 +39,8 @@ from ._input import (
     validate_color_order,
     validate_on_error,
 )
-from .result import DetectionResult
+from ._overlay import draw_overlay
+from ._result import DetectionResult
 
 
 def _chunk_size(params: Params) -> int:

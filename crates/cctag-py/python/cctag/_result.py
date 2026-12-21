@@ -7,13 +7,18 @@ import io
 import json
 import os
 from collections.abc import Iterator, Sequence
-from typing import Any, overload
+from typing import TYPE_CHECKING, Any, cast, overload
 
 import numpy as np
 from numpy.typing import NDArray
 
 from ._cctag import Marker, OverlayStyle
-from ._input import ColorOrder, ImageSource, draw_overlay
+from ._input import ColorOrder, ImageSource
+from ._overlay import draw_overlay
+
+if TYPE_CHECKING:
+    import pandas as pd
+    import polars as pl
 
 _CSV_COLUMNS: tuple[str, ...] = (
     "id",
@@ -156,29 +161,30 @@ class DetectionResult(Sequence[Marker]):
                 f.write(text)
         return text
 
-    def to_pandas(self) -> Any:
+    def to_pandas(self) -> pd.DataFrame:
         """Convert detections to a ``pandas.DataFrame`` (requires ``cctag-rs[pandas]``)."""
         try:
-            pd = importlib.import_module("pandas")
+            pandas_mod = importlib.import_module("pandas")
         except ImportError as exc:
             raise ImportError(
                 "pandas is not installed (pip install 'cctag-rs[pandas]')"
             ) from exc
         rows = self._flat_rows()
-        return pd.DataFrame(rows, columns=list(_DATAFRAME_COLUMNS))
+        return cast("pd.DataFrame", pandas_mod.DataFrame(rows, columns=list(_DATAFRAME_COLUMNS)))
 
-    def to_polars(self) -> Any:
+    def to_polars(self) -> pl.DataFrame:
         """Convert detections to a ``polars.DataFrame`` (requires ``cctag-rs[polars]``)."""
         try:
-            pl = importlib.import_module("polars")
+            polars_mod = importlib.import_module("polars")
         except ImportError as exc:
             raise ImportError(
                 "polars is not installed (pip install 'cctag-rs[polars]')"
             ) from exc
         rows = self._flat_rows()
         if not rows:
-            return pl.DataFrame({col: [] for col in _DATAFRAME_COLUMNS})
-        return pl.DataFrame(rows)
+            empty_cols: dict[str, list[Any]] = {col: [] for col in _DATAFRAME_COLUMNS}
+            return cast("pl.DataFrame", polars_mod.DataFrame(empty_cols))
+        return cast("pl.DataFrame", polars_mod.DataFrame(rows))
 
     def _flat_rows(self) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []
