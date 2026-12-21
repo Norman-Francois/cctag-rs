@@ -1,5 +1,3 @@
-> **Note**: English reference documentation (last synchronized: 2026-12-20).
-
 # Algorithm & Internal Architecture (`cctag-core`)
 
 This document details the mathematical foundations, geometric conventions, multi-core determinism engineering, and memory management of the **S1–S7** pipeline in `cctag-core`.
@@ -30,21 +28,23 @@ flowchart LR
 - Builds `L` levels (`levels[0]` = copy of the source image, `scale = 2^level`).
 - Factor-of-2 downsampling matching `cv::resize(..., cv::INTER_LINEAR)` (including for odd dimensions):
 
-$$s_x = \frac{W_{\text{src}}}{W_{\text{dst}}}, \qquad f_x(x) = (x + 0.5) s_x - 0.5$$
+```text
+s_x = W_src / W_dst,    f_x(x) = (x + 0.5) * s_x - 0.5
+```
 
 - Precomputes the `fx` table across columns and parallelizes over rows (`par_chunks_mut`), using `round_ties_even()` rounding for exact identity with C++ S1.
 
 ### S2 — Canny 9×9, L2 Magnitude, and Thinning (`crates/cctag-core/src/image/canny.rs`, `edges.rs`)
 
 1. **9×9 filtering**: correlation with `KERNEL_DX` (and its transpose `KERNEL_DY`) with replicated borders, saturating to `i16`. Non-zero multiplications/additions follow **strictly the order `(ky in -4..=4, kx in -4..=4)`** to guarantee `0 ULP` `f32` difference between sequential and parallel execution.
-2. **Magnitude and thresholds**: rounded $L_2$ norm `gx.hypot(gy).round_ties_even()`; normalized thresholds multiplied by `256.0`.
+2. **Magnitude and thresholds**: rounded L2 norm `gx.hypot(gy).round_ties_even()`; normalized thresholds multiplied by `256.0`.
 3. **NMS & 8-connected hysteresis**: OpenCV non-maximum suppression (`TG22`) followed by stack-based BFS propagation identical to `cvRecodedCanny`.
 4. **Thinning**: two row-parallel passes via the `LUT_THIN_1` and `LUT_THIN_2` tables (`thinning.cpp`), followed by zeroing the `1 px` border (`ADR-0039`).
 5. **Indexing (`EdgePointCollection`)**: contiguous `Vec<EdgePoint>` storage + `Vec<u32>` grid (`u32::MAX` = empty cell, `4 B/px`).
 
 ### S3 — Field-Line Voting (`crates/cctag-core/src/detect/vote.rs`)
 
-1. **Bresenham field descent (`field_descent`)**: for each edge point, advances along the signed gradient (`dir = -1` for `before`, `dir = +1` for `after`) up to `dist_search` steps. After the 1st step, checks bounds, re-reads the gradient at the new pixel `(x, y)`, and updates the direction if $dx_2^2 + dy_2^2 > \text{thr\_gradient\_mag\_in\_vote}$ (without zero reversal); checks `collection.at` only from the 2nd step onward (100% parity with `Bresenham.cpp`, ADR-0039).
+1. **Bresenham field descent (`field_descent`)**: for each edge point, advances along the signed gradient (`dir = -1` for `before`, `dir = +1` for `after`) up to `dist_search` steps. After the 1st step, checks bounds, re-reads the gradient at the new pixel `(x, y)`, and updates the direction if `dx2² + dy2² > thr_gradient_mag_in_vote` (without zero reversal); checks `collection.at` only from the 2nd step onward (100% parity with `Bresenham.cpp`, ADR-0039).
 2. **Alternating jump chain (`2N - 1` segments)**: at each jump, verifies `-g_a · g_b >= 0` (if `angle_voting == 0.0`) or `-g_a · g_b >= angle_voting * ||g_a|| * ||g_b||` (otherwise) and checks the partial distance bounds (`ratio_voting`), then casts a vote toward the inner endpoint if the full chain succeeds.
 3. **Deterministic sorting**: *seeds* (`votes >= min_votes_to_select_candidate`) are stably sorted by descending vote count (`seeds.sort_by_key(|&a| Reverse(votes))`).
 
@@ -53,9 +53,9 @@ $$s_x = \frac{W_{\text{src}}}{W_{\text{dst}}}, \qquad f_x(x) = (x + 0.5) s_x - 0
 1. **Convex linking (`edge_linking`)**: bidirectional tracing with per-seed local `processed` state (and deferred `processed_in`), sliding convexity window (`window_size_on_inner_elliptic_segment`), capped at `max(h/2, maximum_nb_seeds)` then truncated to `maximum_nb_candidates_loop_two` (`40`).
 2. **LMeDs (`robust_outlier_removal_with_rng`)**:
    - Local `Pcg32` PRNG (`setseq_xsh_rr_64_32`, default seed `271_828`), with no global state ([ADR-0031](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0031-fitzgibbon-et-pcg32.md)).
-   - Draws 5-point samples via `rand_5_k`, `5×5` solve, ellipse constraint $a c - b^2 > 0$, axis ratio in `[0.04, 25.0]`, median `median_ref` (`v[v.len() / 2]`). On a degenerate conic, `counter` is not incremented (with a safety bound `total_iters < 10_000`).
+   - Draws 5-point samples via `rand_5_k`, `5×5` solve, ellipse constraint `a*c - b² > 0`, axis ratio in `[0.04, 25.0]`, median `median_ref` (`v[v.len() / 2]`). On a degenerate conic, `counter` is not incremented (with a safety bound `total_iters < 10_000`).
 3. **Ellipse growing (`ellipse_growing`)** & **Fitzgibbon/Halir-Flusser (`fit_ellipse_points`)**:
-   - Direct fit via centered scatter matrices $S_1, S_2, S_3$, reduced matrix $M = C_1^{-1}(S_1 - S_2 S_3^{-1} S_2^T)$, and eigenvector satisfying $4 a_0 a_2 - a_1^2 > 0$.
+   - Direct fit via centered scatter matrices `S1, S2, S3`, reduced matrix `M = C1⁻¹ * (S1 - S2 * S3⁻¹ * S2ᵀ)`, and eigenvector satisfying `4*a0*a2 - a1² > 0`.
    - Rasterized perimeter check (`rasterize_perimeter`, elliptical Bresenham algorithm) and quality `q <= 1.1`.
 
 ### S5 — Assembly and Geometric Validation (`crates/cctag-core/src/detect/assemble.rs`, `flow.rs`)
@@ -74,19 +74,19 @@ $$s_x = \frac{W_{\text{src}}}{W_{\text{dst}}}, \qquad f_x(x) = (x + 0.5) s_x - 0
 
 1. **Initial cuts and refinement (`cut.rs`)**: angular sort of up to `150` outer points (`OuterPoint` preserving the true Canny gradient `(dx, dy)`), canonical projection `point_on_ellipse`, then sub-pixel refinement `outer_edge_refinement` via convolution with 3 Gaussian derivative kernels at scale `3√2 · scale`.
 2. **Homography & grid optimization (`optimize.rs`)**:
-   - Canonicalization of the outer ellipse and reconstruction of the plane → image homography $H(c)$ from the candidate imaged center $c$.
-   - Multi-scale search on a conditioned $5×5$ grid minimizing inter-cut variance of the rectified signals (`params.sample_cut_length` samples/cut, default `100`, resetting `cut.out_of_bounds` for each candidate); residual normalized by the median barcode amplitude (`quality = 1 / residual`, rejected if `residual > 2.7`).
+   - Canonicalization of the outer ellipse and reconstruction of the plane → image homography `H(c)` from the candidate imaged center `c`.
+   - Multi-scale search on a conditioned `5×5` grid minimizing inter-cut variance of the rectified signals (`params.sample_cut_length` samples/cut, default `100`, resetting `cut.out_of_bounds` for each candidate); residual normalized by the median barcode amplitude (`quality = 1 / residual`, rejected if `residual > 2.7`).
 3. **Robust Orazio distance (`orazio.rs`)**:
-   - Adaptive estimation of black/white levels $(\mu_b, \mu_w)$ and variance on the signal tail (`30..`).
-   - Asymmetric penalty $d(s, \text{digit})$ and log-domain majority vote across cuts (`log-sum-exp`, ignoring any cut with non-finite `max_logp`), classified `Reliable` if `score > min_ident_proba`.
-4. **Concentric ellipses**: back-projection of the `2N - 1` circles from the bank via $C_{\text{img}} = M^T C_{\text{plan}} M$ where $M = H^{-1}$, then `Ellipse::from_conic` normalized via `computeParameters` ([ADR-0030](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0030-conique-normalisee.md)).
+   - Adaptive estimation of black/white levels `(μ_b, μ_w)` and variance on the signal tail (`30..`).
+   - Asymmetric penalty `d(s, digit)` and log-domain majority vote across cuts (`log-sum-exp`, ignoring any cut with non-finite `max_logp`), classified `Reliable` if `score > min_ident_proba`.
+4. **Concentric ellipses**: back-projection of the `2N - 1` circles from the bank via `C_img = Mᵀ * C_plan * M` where `M = H⁻¹`, then `Ellipse::from_conic` normalized via `computeParameters` ([ADR-0030](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0030-conique-normalisee.md)).
 5. **2-pass deduplication (`pipeline.rs::update_markers`)**: applies `isEqual` twice (mutual inclusion test within a disk of radius `outer.a * 0.5`), keeping the highest `quality` (on `Reliable` markers in identification mode, and also on `Unidentified` markers when `!do_identification`), then deterministic sort by `(id, center.x, center.y)`.
 
 ---
 
 ## 3. Geometric Conventions and C++ Correspondence
 
-| Aspect | `CCTag_Rust` | `alicevision/CCTag` | Note |
+| Aspect | `cctag-rs` | `alicevision/CCTag` | Note |
 | :--- | :--- | :--- | :--- |
 | **`Ellipse` invariants** | `a >= b > 0`, `angle ∈ (-π/2, π/2]` | Often `b >= a` (major axis on `y`) | `outer.a * 0.5` in Rust ≡ `outer.b() * 0.5` in C++ ([ADR-0007](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0007-representation-ellipse.md)). |
 | **`DetectedMarker::homography`** | Image → Plane (row-major) | `_mHomography` stores Plane → Image; `H^-1` to back-project | Formula: `p_plan = H * p_img` in homogeneous coordinates. |

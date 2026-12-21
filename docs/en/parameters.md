@@ -73,7 +73,42 @@ All fields can be serialized/deserialized as JSON (`cctag init-config`, `cctag d
 
 ---
 
-## 2. Built-in Presets Summary
+## 2. Validation Rules (`Params::validate()`)
+
+The following invariants are checked before any detection (returns `CctagError::Config` on failure, ADR-0039):
+
+1. `num_threads != Some(0)` (use `None` for auto).
+2. `max_concurrent_images >= 1`.
+3. `n_crowns == 3 || n_crowns == 4`.
+4. `number_of_multires_layers >= 1`, `number_of_processed_multires_layers >= 1`, and `number_of_processed_multires_layers <= number_of_multires_layers`.
+5. `imaged_center_n_grid_sample >= 5` and odd (`% 2 == 1`).
+6. `canny_thr_low` and `canny_thr_high` finite, `canny_thr_low >= 0.0`, and `canny_thr_low < canny_thr_high`.
+7. `sample_cut_length >= 2`.
+8. `num_samples_outer_edge_points_refinement >= 2`.
+9. `imaged_center_neighbour_size` finite and `> 0.0`.
+
+---
+
+## 3. Named Heuristic Constants
+
+Grouped on `Params` in accordance with [ADR-0008](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0008-heuristiques-isolees.md):
+
+| Constant | Value | Meaning |
+| :--- | :---: | :--- |
+| `Params::ABSOLUTE_MIN_REAL_SIZE` | `50.0` | Absolute minimum perimeter in full-resolution pixels (`quality * real_perim`) below which a candidate is rejected. |
+| `Params::REAL_SIZE_REJECTION` | 5 steps `(qmax, lo, hi)` | Progressive rejection by coverage quality (`<= 0.35` if `>= 300`, `<= 0.45` if `[200, 300[`, `<= 0.50` if `[70, 200[`, `<= 0.96` if `[50, 70[`). |
+| `Params::AXIS_RATIO_LOOSE_MIN / MAX` | `0.05` / `20.0` | Bounds on the `a / b` ratio in stage S4 (candidate creation). |
+| `Params::AXIS_RATIO_STRICT_MIN / MAX` | `0.125` / `8.0` | Bounds on the `a / b` ratio in final S5 validation (max perspective ~82°). |
+| `Params::ASSEMBLY_SEARCH_RADIUS_FACTOR` | `2.5` | Search radius `flow_length * 2.5` for assembling a second segment. |
+| `Params::ASSEMBLY_FLOW_LENGTH_MIN / MAX_RATIO` | `0.666` / `1.5` | Field-length tolerance between two complementary segments. |
+| `Params::ASSEMBLY_QUALITY_MIN / MAX` | `0.25` / `0.70` | Quality range triggering the search for a complementary segment. |
+| `Params::RETRO_HULL_WIDTH` | `3.6` | Elliptic corridor width during final S5 validation. |
+| `Params::OUTLIER_MAX_ITERATIONS` | `60` | Maximum subsample size (`max_size`) passed to LMeDs. |
+| `Params::RETRO_OUTLIER_THRESHOLD` | `20.0` | LMeDs multiplier during S6 reprojection at level 0. |
+
+---
+
+## 4. Built-in Presets Summary
 
 | Preset | CLI Flag | Rust / Python Constructor | Changes vs `Default` |
 | :--- | :--- | :--- | :--- |
@@ -85,7 +120,7 @@ All fields can be serialized/deserialized as JSON (`cctag init-config`, `cctag d
 
 ---
 
-## 3. Troubleshooting & Tuning Recipes
+## 5. Troubleshooting & Tuning Recipes
 
 ### "My marker isn't detected at all"
 

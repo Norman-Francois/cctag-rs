@@ -11,7 +11,7 @@ The `cctag` command-line tool detects markers in single photos or huge photogram
 | `cctag detect [OPTIONS]` | Detect CCTag markers in image(s), directory(ies), or a list file. *(Backward-compatible shorthand `cctag -i photo.jpg ...` also works.)* |
 | `cctag generate [OPTIONS]` | Generate printable SVG, PNG, or multi-page PDF calibration sheets. |
 | `cctag init-config [OPTIONS]` | Emit an editable starter `params.json` configuration from any built-in preset. |
-| `cctag completions <SHELL>` | Print shell completions for `bash`, `zsh`, `fish`, or `powershell` (zero external deps). |
+| `cctag completions <SHELL>` | Print shell completions for `bash`, `zsh`, `fish`, or `powershell` (via `clap_complete`). |
 
 Supported input image formats (case-insensitive): **PNG**, **JPEG**, **TIFF**, and **BMP**.
 
@@ -102,7 +102,36 @@ Pass `--format` to write output ready for your downstream software:
 !!! note "CSV `scale` column"
     The CLI CSV header includes `image` as its first column and omits `scale` (`image,id,status,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level`). The Python DataFrame/CSV helpers include `scale` (and `is_reliable` in DataFrames). See the [Python Guide](python-guide.md#4-detectionresult-harmonized-exports-jupyter-view) for the exact table.
 
+### JSON Marker Field Details
+
+| Field | Meaning |
+| :--- | :--- |
+| `id` | `0..=31` (3 crowns) or `0..=127` (4 crowns), or `null` if unidentified (`--all`). |
+| `center` | Sub-pixel `(x, y)` coordinates in pixels with origin `(0, 0)` at the top-left pixel center (OpenCV convention). |
+| `ellipses` | The `2N` detected concentric ellipses ordered **innermost to outermost** (`a >= b > 0`, `angle ∈ (-π/2, π/2]` rad). |
+| `homography` | Row-major `3×3` matrix **image → marker plane** (maps the outer ellipse to the unit circle centered at `(0, 0)`). |
+| `pyramid_level` / `scale` | Pyramid level (`0` = full resolution) and scale factor `2^pyramid_level` where the target was initially extracted. |
+| `quality` | Quality score derived from the optimization residual (higher is better). |
+| `status` | `Reliable` (valid), `Unidentified`, `NoSelectedCuts`, or `Rejected`. |
+
 For step-by-step import recipes, see **[Photogrammetry Workflows](photogrammetry-workflows.md)**.
+
+### Exit Codes
+
+| Code | Meaning |
+| :---: | :--- |
+| `0` | Success (all requested images processed without error). |
+| `1` | Fatal error (invalid arguments/config, I/O error, or all batch images failed). |
+| `2` | Partial failure in batch mode (some images succeeded, at least one failed). |
+
+### Custom Marker Bank Format (`--bank`)
+
+Provide a whitespace-separated text file with one marker signature per line (`2N - 1` strictly decreasing ratios `r_outer / r_i` from inside to outside):
+
+```text
+2.000000 1.666667 1.428571 1.250000 1.111111
+2.222222 1.666667 1.428571 1.250000 1.111111
+```
 
 ---
 
@@ -169,7 +198,7 @@ cctag generate -n 3 --ids 0..=31 --format pdf --paper a4 --radius-mm 35 --margin
 
 ## 7. Shell Completions (`cctag completions`)
 
-`cctag` generates completion scripts in pure Rust with zero external crates:
+`cctag` generates completion scripts via `clap_complete`:
 
 === "Bash"
 

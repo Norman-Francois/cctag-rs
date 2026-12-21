@@ -65,7 +65,28 @@ On a `6016×4000` (24 MP) photo, naive copies would easily consume gigabytes per
 
 ---
 
-## 5. Architecture Decision Records (All 39 ADRs)
+## 5. Workspace & Companion Crates
+
+| Path | Role | In Root Workspace | Notable Dependencies |
+| :--- | :--- | :---: | :--- |
+| `crates/cctag-core` | Core library (types, params, bank, generator, PDF, overlay, S1–S7 pipeline) | Yes | `image`, `nalgebra`, `thiserror`, optional `rayon`, `serde`, `pdf-writer` |
+| `crates/cctag-cli` | `cctag` binary (single/batch detection, exports, debug diagnostics, target generator, completions) | Yes | `cctag-core`, `clap`, `clap_complete`, `csv`, `indicatif`, `rayon`, `serde_json`, `walkdir` |
+| `crates/cctag-py` | Python bindings (`cctag-rs` / `import cctag`, PyO3 + `rust-numpy`, `abi3-py39`) | Standalone | `cctag-core`, `pyo3`, `numpy`, `image` |
+| `crates/cctag-c` | C ABI bindings (`cdylib`, `staticlib`, `rlib`, `include/cctag.h`) | Standalone | `cctag-core` (optional `parallel`) |
+| `crates/cctag-wasm` | WebAssembly bindings (`wasm-bindgen`, no `rayon`) | Standalone | `cctag-core`, `serde_json`, `wasm-bindgen` |
+| `web/` | Browser demo powered by `cctag-wasm` | — | Vanilla JS / HTML / CSS |
+| `fuzz/` | `cargo-fuzz` targets (`detect_raw`, `params_json`) | Standalone | `libfuzzer-sys`, `cctag-core` |
+
+### Validation Summary
+
+- **S1–S3 parity** (`fixtures/golden/01.png` & `02.png`): `1.0000` against the `alicevision/CCTag` oracle.
+- **S7 detection**: `11/11` reliable markers (`prec=1.0000`, `rec=1.0000`, max center delta `0.35–0.38 px` including the intentional ADR-0035 level-0 origin fix).
+- **Synthetic `8×8` ground truth**: center error `0.021–0.131 px`.
+- Full details: [Algorithm Internals](algorithm-internals.md) and [Oracle Validation](oracle-validation.md).
+
+---
+
+## 6. Architecture Decision Records (All 39 ADRs)
 
 Every major design trade-off from workspace layout and MSRV to exact Canny parity, `Pcg32`, pixel origin, Rayon determinism, Python bindings, and validation fixes is recorded in the **39 ADRs** on GitHub:
 
@@ -83,7 +104,7 @@ Every major design trade-off from workspace layout and MSRV to exact Canny parit
 
 ---
 
-## 6. Fuzzing Harness (`fuzz/`)
+## 7. Fuzzing Harness (`fuzz/`)
 
 A standalone `cargo-fuzz` harness (excluded from the root workspace) lives in [`fuzz/`](https://github.com/Norman-Francois/cctag-rs/tree/master/fuzz) to verify that `cctag-core` never panics on untrusted buffers or JSON configs:
 

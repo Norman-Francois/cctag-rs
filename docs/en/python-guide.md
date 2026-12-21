@@ -64,12 +64,22 @@ p_big = cctag.Params.for_large_markers(n_crowns=3) # 5 pyramid layers
 p_mem = cctag.Params.low_memory(n_crowns=3)        # max_concurrent_images = 1
 p_loc = cctag.Params.localize_only(n_crowns=3)     # do_identification = False
 
-# Serialize / reload configs as JSON
+# Keyword arguments, copy, pickle, and JSON round-trip
+custom = cctag.Params(n_crowns=3, num_threads=4, max_concurrent_images=2)
+custom_copy = custom.copy()
+all_fields = custom.to_dict()  # dict of all 33 parameters
 json_str = p_low.to_json(indent=2)
 reloaded = cctag.Params.from_json(json_str)
 reloaded.num_threads = 4
 reloaded.validate()
+```
 
+`Params` supports `copy.copy()`, `copy.deepcopy()`, and `pickle` serialization (`__getstate__` / `__setstate__`).
+
+!!! note "`num_threads` in Python vs CLI"
+    In Python, pass **`num_threads=None`** (or **`threads=None`**) for automatic multi-threading across all CPU cores, `1` for sequential execution, or `>= 2` for a fixed pool size. Unlike the CLI flag `-j 0`, passing `0` in Python raises `InvalidParamsError`.
+
+```python
 # Reuse the detector across frames
 detector = cctag.Detector(params=reloaded)
 res = detector.detect(target, reliable_only=True)
@@ -93,7 +103,7 @@ paths = sorted(Path("./survey").glob("*.jpg"))
 results = cctag.detect_batch(
     paths,
     crowns=3,
-    threads=0,          # auto: all CPU cores
+    threads=None,       # None = auto (all CPU cores); 0 raises InvalidParamsError
     max_concurrent=2,   # bound peak RAM
     reliable_only=True,
     on_error="skip",    # "raise" (default) or "skip"
@@ -124,9 +134,21 @@ for path, res in tqdm(
         print(path.name, res.ids())
 ```
 
+### Concurrent Calls from Python Threads
+
+Because all heavy calls release the GIL (`py.detach`), you can invoke a shared `Detector` concurrently from a `ThreadPoolExecutor`:
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+
+detector = cctag.Detector(cctag.Params(n_crowns=3, num_threads=1))
+with ThreadPoolExecutor(max_workers=4) as pool:
+    results = list(pool.map(lambda p: detector.detect(p, reliable_only=True), paths))
+```
+
 ---
 
-## 4. `DetectionResult`, Harmonized Exports & Jupyter View
+## 4. `DetectionResult`, Geometry & Harmonized Exports
 
 `DetectionResult` behaves like an immutable sequence of `Marker` objects with convenient export helpers:
 
@@ -136,6 +158,7 @@ res.by_id(0)              # First reliable Marker with ID 0 (or None)
 res.to_dict_by_id()       # {id: Marker}
 res.ids()                 # list[int | None]
 res.centers()             # np.ndarray float32 of shape (N, 2)
+res.to_dicts()            # list[dict[str, Any]] (includes homography)
 res.to_json(indent=2)     # JSON string compatible with cctag-cli
 res.to_csv("out.csv")     # Writes CSV (returns text if path is omitted)
 df_pd = res.to_pandas()   # Requires cctag-rs[pandas]
@@ -151,6 +174,39 @@ df_pl = res.to_polars()   # Requires cctag-rs[polars]
 | `to_polars()` | `id,status,is_reliable,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level,scale` |
 
 Empty `DetectionResult(())` values still return DataFrames with these exact column names.
+
+### Sub-Pixel Geometry & Homography (`Marker`, `Ellipse`, `Status`)
+
+`Status` is a PyO3 enum class (`eq_int`, comparable to `int`, with `Status.Reliable`, `Status.Unidentified`, `Status.NoSelectedCuts`, and `Status.Rejected`).
+
+```python
+import numpy as np
+
+m = res.reliable[0]
+
+# Identity, center, and quality
+print(m.id, m.center, m.x, m.y, m.quality, m.pyramid_level, m.scale, m.status)
+
+# Homography image -> normalized marker plane (outer ellipse = unit circle at (0, 0))
+H = m.homography                         # float32 np.ndarray (3, 3)
+corners = m.quad_corners()               # float32 np.ndarray (4, 2): corners of [-1, 1]^2
+bbox = m.bbox                            # (xmin, ymin, xmax, ymax) or None
+
+# Single-point and vectorized (N, 2) projections
+pt_plane = m.image_to_plane(m.x, m.y)
+pt_img = m.plane_to_image(0.0, 0.0)
+pts = np.array([[m.x, m.y]], dtype=np.float32)
+pts_plane = m.image_to_plane_many(pts)   # float32 np.ndarray (N, 2)
+pts_back = m.plane_to_image_many(pts_plane)
+
+# Concentric ellipses (ordered innermost to outermost)
+outer = m.outer_ellipse
+if outer is not None:
+    print(outer.center, outer.a, outer.b, outer.angle, outer.area, outer.eccentricity)
+    contour = outer.sample_points(64)    # float32 np.ndarray (64, 2)
+    C = outer.conic()                    # float32 np.ndarray (3, 3): x^T C x = 0
+    inside = outer.contains(m.x, m.y)    # True
+```
 
 ### Jupyter HTML Display
 
@@ -225,14 +281,16 @@ Path("cctag3_a4_sheet.pdf").write_bytes(pdf_bytes)
 
 ## 6. Exception Hierarchy
 
-All domain errors inherit from `cctag.CctagError` (except invalid `on_error` strings, which raise standard `ValueError`, and core I/O errors, which map to `OSError` / `IOError`):
+Missing or unreadable image files (and `MarkerBank.from_file` I/O failures) raise standard **`FileNotFoundError` / `OSError`**. Invalid `on_error` strings raise **`ValueError`**. All other domain errors inherit from `cctag.CctagError`:
 
 ```text
 Exception
+├── OSError / FileNotFoundError     # Missing or unreadable file path
+├── ValueError                      # Invalid on_error policy string
 └── cctag.CctagError
-    ├── cctag.InvalidParamsError   # Params validation failure (e.g. n_crowns=5, num_threads=0)
-    ├── cctag.InvalidImageError    # Empty/corrupt image, unsupported dtype/ndim, bad color_order
-    └── cctag.BankError            # Invalid/empty marker bank or out-of-range marker ID
+    ├── cctag.InvalidParamsError    # Params validation failure (e.g. n_crowns=5, num_threads=0)
+    ├── cctag.InvalidImageError     # Corrupt/unsupported image data, bad dtype/ndim, bad color_order
+    └── cctag.BankError             # Invalid/empty marker bank or out-of-range marker ID
 ```
 
 ---
@@ -248,4 +306,5 @@ mypy --strict your_script.py
 Runnable example scripts are included in [`crates/cctag-py/examples/`](https://github.com/Norman-Francois/cctag-rs/tree/master/crates/cctag-py/examples):
 
 - [`webcam_opencv.py`](https://github.com/Norman-Francois/cctag-rs/blob/master/crates/cctag-py/examples/webcam_opencv.py) — live OpenCV BGR webcam loop with FPS readout and overlay
-- [`batch_photogrammetry.py`](https://github.com/Norman-Francois/cctag-rs/blob/master/crates/cctag-py/examples/batch_photogrammetry.py) — folder scan with `iter_detect_batch(..., on_error="skip")` and CSV/Pandas export
+- [`batch_photogrammetry.py`](https://github.com/Norman-Francois/cctag-rs/blob/master/crates/cctag-py/examples/batch_photogrammetry.py) — folder scan with `iter_detect_batch(..., on_error="skip")` and CSV/Parquet export
+- [`examples/quickstart.ipynb`](https://github.com/Norman-Francois/cctag-rs/blob/master/examples/quickstart.ipynb) — interactive Jupyter notebook walking through generation, detection, geometry, overlays, and streaming batches

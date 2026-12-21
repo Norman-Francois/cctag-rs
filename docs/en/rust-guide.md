@@ -17,6 +17,7 @@ image = "0.25"
 | `parallel` | **Yes** | Intra-image and batch CPU parallelism via `rayon`. |
 | `serde` | **Yes** | `Serialize` / `Deserialize` derives on public structs and enums. |
 | `image-io` | **Yes** | PNG, JPEG, TIFF, and BMP codecs plus `detect_file` and `Detector::detect_file`. |
+| `pdf` | **Yes** | Pure-Rust multi-page vector PDF 1.4 marker sheet generator via `pdf-writer` (`render_marker_sheet_pdf`, `PaperSize`, `PdfSheetOptions`). |
 | `overlay` | No | Pure-Rust visual overlay helpers (`cctag_core::overlay`). |
 | `internals` | No | Exposes low-level modules `imaging`, `detection`, and `identify` (not covered by semver guarantees). |
 
@@ -58,7 +59,27 @@ fn main() -> cctag_core::Result<()> {
 }
 ```
 
-Use `Detector::with_bank(params, bank)` to reuse a custom signature bank loaded via `MarkerBank::from_file(...)` or `MarkerBank::from_text(...)`.
+Use `Detector::with_bank(params, bank)` to reuse a custom signature bank loaded via `MarkerBank::from_reader(...)`.
+
+!!! note "Custom banks & 0-based vs 1-based IDs"
+    `MarkerBank::from_reader` reads one whitespace-separated ratio signature per line (`2N - 1` floats). Calling `bank.identify(&ratios)` returns **1-based** IDs (`1..=32`) to match upstream `alicevision/CCTag`, while `bank.identify_zero_based(&ratios)` and `DetectedMarker::id` return **0-based** IDs (`0..=31`).
+
+!!! important "Integrating into an existing Rayon pool"
+    If your application already calls `cctag_core::detect()` from inside a `par_iter()` loop, `cctag-core` detects the active Rayon worker (`rayon::current_thread_index().is_some()`) and never creates a nested thread pool, even when `params.num_threads = Some(n)`.
+
+### Partial JSON Configuration (`feature = "serde"`)
+
+`Params` derives `Serialize` and `Deserialize` with `#[serde(default)]`, so config files only need to specify overridden fields:
+
+```rust
+use cctag_core::Params;
+
+fn load_params(json_str: &str) -> Result<Params, Box<dyn std::error::Error>> {
+    let params: Params = serde_json::from_str(json_str)?;
+    params.validate()?;
+    Ok(params)
+}
+```
 
 ### Methods on `Detector`
 
@@ -140,11 +161,21 @@ Every `DetectedMarker` provides convenient geometric helpers:
 - `m.quad_corners()` — projects the circumscribed square `[-1, 1]²` into image coordinates
 - `m.bounding_box()` — axis-aligned `(min, max)` bounding box of the outer ellipse
 
+### `Ellipse` Invariants & Methods
+
+Every `Ellipse` enforces `a >= b > 0.0` (semi-major / semi-minor axes in pixels) and `angle ∈ (-π/2, π/2]` radians. Key helpers on `Ellipse`:
+
+- `conic()` / `Ellipse::from_conic(&m)` — normalized `3×3` conic matrix representation
+- `area()` / `eccentricity()` / `bounding_box()` — geometric metrics
+- `sample_points(n)` — uniform angular contour sampling
+- `contains(p)` / `is_in_ellipse(p)` — interior membership test
+- `algebraic_distance(p)` / `polar_distance(p)` / `radial_distance(p)` — distance helpers
+
 ---
 
 ## 6. Printable Targets (PNG, SVG, and PDF 1.4 Sheets)
 
-`cctag-core` generates exact calibration targets with **zero external PDF libraries**:
+`cctag-core` generates exact calibration targets in pure Rust (PDF sheets use `pdf-writer`, with **no native C/C++ dependencies**):
 
 ```rust
 use cctag_core::{
@@ -190,6 +221,14 @@ cargo run --release -p cctag-core --example detect_batch
 cargo run --release -p cctag-core --example generate_targets
 ```
 
+### Low-Level Instrumentation (`feature = "internals"`)
+
+Enable `features = ["internals"]` to access `cctag_core::imaging`, `cctag_core::detection`, and `cctag_core::identify` for research or stage-by-stage comparisons (not covered by semver guarantees):
+
+```bash
+cargo run --release --features internals -p cctag-core --example dump_stages -- <input.gray> 3 /tmp/out_rs 4
+```
+
 ---
 
 ## 7. C FFI and WebAssembly
@@ -198,5 +237,5 @@ Full guides: [C / C++ Guide](c-guide.md) and [WebAssembly Guide](wasm-guide.md).
 
 Beyond Rust, Python, and the CLI, the repository provides two lightweight companion crates:
 
-- **C ABI (`cctag-c`)**: builds `cdylib`, `staticlib`, and `rlib` with zero extra external dependencies. Public C header: [`crates/cctag-c/include/cctag.h`](https://github.com/Norman-Francois/cctag-rs/blob/master/crates/cctag-c/include/cctag.h). Exposes `cctag_version`, `cctag_detect_gray`, `cctag_detect_rgb`, `cctag_detect_bgr`, and `cctag_result_free`, with null-pointer checks and `catch_unwind` at the FFI boundary.
-- **WebAssembly (`cctag-wasm`) & Interactive Web Demo (`web/`)**: compiles `cctag-core` with `default-features = false, features = ["serde", "overlay"]` via `wasm-bindgen`, powering the browser demo in [`web/`](https://github.com/Norman-Francois/cctag-rs/tree/master/web) (drag-and-drop, sample target generator, webcam detection, JSON/CSV download). Build instructions: [`crates/cctag-wasm/README.md`](https://github.com/Norman-Francois/cctag-rs/blob/master/crates/cctag-wasm/README.md).
+- **C ABI (`cctag-c`)**: builds `cdylib`, `staticlib`, and `rlib` with zero extra external dependencies. Public C header: [`crates/cctag-c/include/cctag.h`](https://github.com/Norman-Francois/cctag-rs/blob/master/crates/cctag-c/include/cctag.h). Exposes `cctag_version`, `cctag_params_default`, `cctag_params_preset`, reusable `CctagDetector` (`cctag_detector_new`, `cctag_detector_detect_gray/rgb/bgr`, `cctag_detector_free`), one-shot `cctag_detect_gray/rgb/bgr`, strided `cctag_detect_rgb_strided`/`cctag_detect_bgr_strided`, and `cctag_result_free`, with null-pointer checks and `catch_unwind` at the FFI boundary.
+- **WebAssembly (`cctag-wasm`) & Interactive Web Demo (`web/`)**: compiles `cctag-core` with `default-features = false, features = ["serde", "overlay"]` via `wasm-bindgen`, powering the browser demo in [`web/`](https://github.com/Norman-Francois/cctag-rs/tree/master/web) (live at [norman-francois.github.io/cctag-rs/demo/](https://norman-francois.github.io/cctag-rs/demo/)). Build instructions: [`crates/cctag-wasm/README.md`](https://github.com/Norman-Francois/cctag-rs/blob/master/crates/cctag-wasm/README.md).
