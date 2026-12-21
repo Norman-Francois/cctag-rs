@@ -100,6 +100,14 @@ fn prepare_marker(
             .collect()
     } else if level_marker.pyramid_level > 0 {
         center_img = center_img * level_marker.scale;
+        if let Ok(unshifted) = Ellipse::new(
+            center_img,
+            level_marker.outer_ellipse.a * level_marker.scale,
+            level_marker.outer_ellipse.b * level_marker.scale,
+            level_marker.outer_ellipse.angle,
+        ) {
+            ellipse = unshifted;
+        }
         candidate
             .fallback_outer_points
             .into_iter()
@@ -364,11 +372,12 @@ mod tests {
             .collect();
         let expected_grads: Vec<Point2> = fallback_outer_points.iter().map(|p| p.grad).collect();
 
+        let shifted_center = Point2::new(level_center.x + 0.5, level_center.y + 0.5);
         let candidate = LevelCandidate {
             marker: LevelMarker {
                 center_img: level_center,
-                outer_ellipse: Ellipse::circle(level_center, 10.0).unwrap(),
-                rescaled_outer_ellipse: Ellipse::circle(level_center * scale, 10.0 * scale)
+                outer_ellipse: Ellipse::circle(shifted_center, 10.0).unwrap(),
+                rescaled_outer_ellipse: Ellipse::circle(shifted_center * scale, 10.0 * scale)
                     .unwrap(),
                 rings: Vec::new(),
                 quality2: 100.0,
@@ -383,6 +392,8 @@ mod tests {
 
         assert!((prepared.initial_center.x - level_center.x * scale).abs() < 1e-5);
         assert!((prepared.initial_center.y - level_center.y * scale).abs() < 1e-5);
+        assert!((prepared.ellipse.center.x - level_center.x * scale).abs() < 1e-5);
+        assert!((prepared.ellipse.center.y - level_center.y * scale).abs() < 1e-5);
         assert_eq!(prepared.outer_points.len(), expected_positions.len());
         for (i, pt) in prepared.outer_points.iter().enumerate() {
             assert!((pt.pos.x - expected_positions[i].x).abs() < 1e-5);
