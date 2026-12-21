@@ -15,7 +15,6 @@ from numpy.typing import NDArray
 from ._cctag import Marker, OverlayStyle
 from ._input import ColorOrder, ImageSource, draw_overlay
 
-
 _CSV_COLUMNS: tuple[str, ...] = (
     "id",
     "status",
