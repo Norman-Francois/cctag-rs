@@ -10,6 +10,8 @@
 
 **`cctag-rs`** is a **100% pure-Rust**, deterministic, and parallelized implementation of [alicevision/CCTag](https://github.com/alicevision/CCTag) — a concentric circular fiducial marker detector and identifier designed for **photogrammetry, robotics, camera calibration, and metrology** (Calvet et al., CVPR 2016).
 
+**[Documentation](https://norman-francois.github.io/cctag-rs/)** · **[Live WASM Demo](https://norman-francois.github.io/cctag-rs/demo/)** · **[Quickstart Notebook](https://github.com/Norman-Francois/cctag-rs/blob/master/examples/quickstart.ipynb)**
+
 <table>
   <tr>
     <td align="center" width="56%">
@@ -53,10 +55,12 @@ Square binary markers such as AprilTag and ArUco are great general-purpose fiduc
 - **Verified algorithmic fidelity**: full S1–S7 pipeline validated against `alicevision/CCTag`, with a consistent level-0 pixel origin fix ([ADR-0035](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0035-origine-pixel-coherente-l0.md)).
 - **Bit-for-bit determinism**: identical output across sequential (`-j 1`), multi-threaded (`-j N`, `-j 0`), and batch runs.
 - **Memory-bounded batch processing**: compact `4 B/px` edge grid and chunked concurrency (`max_concurrent_images`) keep peak RAM bounded even on 24+ MP images ([ADR-0036](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0036-parallelisme-cpu-rayon.md)).
-- **Three ready-to-use interfaces**:
-  - **`cctag`** CLI binary — single/batch detection, JSON/CSV export, visual overlays, SVG/PNG target generator
-  - **`cctag-core`** Rust crate — flat FFI-friendly API with optional `parallel`, `serde`, `image-io`, and `overlay` features
-  - **`cctag-rs`** Python package — `PyO3` + NumPy (`abi3-py39`), native OpenCV `BGR` support, GIL released during detection
+- **Five ready-to-use interfaces**:
+  - **`cctag`** CLI binary — single/batch detection, JSON/CSV/Metashape/Meshroom/COLMAP exports, debug diagnostics, visual overlays, SVG/PNG/PDF target generator
+  - **`cctag-core`** Rust crate — flat FFI-friendly API with optional `parallel`, `serde`, `image-io`, `pdf`, `overlay`, and `internals` features
+  - **`cctag-rs`** Python package — `PyO3` + NumPy (`abi3-py39`), native OpenCV `BGR` support, `bytes`/`BytesIO`, streaming batches, GIL released
+  - **`cctag-c`** C / C++ ABI — `cdylib`/`staticlib`/`rlib` with reusable `CctagDetector`, `CctagParams`, presets, and strided RGB/BGR entry points
+  - **`cctag-wasm`** WebAssembly package — client-side browser detection, overlays, and SVG generation powering the [live demo](https://norman-francois.github.io/cctag-rs/demo/)
 
 ---
 
@@ -109,9 +113,11 @@ image=1 reliable=1 elapsed_ms=53.7 threads=auto
 
 ### CLI (`cctag`)
 
-Download a prebuilt binary from [GitHub Releases](https://github.com/Norman-Francois/cctag-rs/releases), or build from source (Rust 1.85+):
+Download a prebuilt binary from [GitHub Releases](https://github.com/Norman-Francois/cctag-rs/releases), install via [`cargo-binstall`](https://github.com/cargo-bins/cargo-binstall), or build from source (Rust 1.85+):
 
 ```bash
+cargo binstall cctag-cli
+# Or build from source:
 cargo install --path crates/cctag-cli
 ```
 
@@ -152,7 +158,9 @@ image = "0.25"
 | `parallel` | Yes | Multi-threaded intra-image and batch detection via `rayon`. |
 | `serde` | Yes | `Serialize` / `Deserialize` implementations for `Params`, `DetectedMarker`, and geometry types. |
 | `image-io` | Yes | Enables file decoding (`png`, `jpeg`, `tiff`, `bmp`) and `detect_file`. |
+| `pdf` | Yes | Pure-Rust multi-page vector PDF 1.4 marker sheet generator via `pdf-writer`. |
 | `overlay` | No | Annotated RGB overlay rendering (`cctag_core::overlay`). |
+| `internals` | No | Exposes internal modules (`imaging`, `detection`, `identify`) for inspection and oracle tools. |
 
 For a minimal single-threaded core with no image codecs or `serde`, use:
 
@@ -246,34 +254,37 @@ fn main() -> cctag_core::Result<()> {
 
 ## Documentation
 
-Detailed guides are available in [`docs/en/`](https://github.com/Norman-Francois/cctag-rs/tree/master/docs):
+Detailed guides are published at **[norman-francois.github.io/cctag-rs](https://norman-francois.github.io/cctag-rs/)** and in [`docs/en/`](https://github.com/Norman-Francois/cctag-rs/tree/master/docs/en):
 
 | Document | Audience | Contents |
 | :--- | :--- | :--- |
-| [User & CLI Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/user-guide.md) | Operators, photogrammetry users | 3/4-crown targets, field capture tips, CLI options, RAM/CPU sizing |
-| [Rust API Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/rust-api-guide.md) | Rust developers | `cctag-core` integration, `detect`, `detect_batch`, raw buffers, geometry, overlay |
-| [Python API Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/python-api-guide.md) | Python / Data / OpenCV developers | `maturin`, NumPy/OpenCV `BGR`/PIL, presets, `DetectionResult`, GIL & batch, `mypy --strict` |
-| [C / C++ Guide (EN)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/c-guide.md) | C/C++ integrators | `cctag-c` build & link, API, error codes, ownership rules, OpenCV usage |
-| [WebAssembly Guide (EN)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/wasm-guide.md) | Web developers | `cctag-wasm` build, JS API, JSON output, Web Worker tips, limits |
-| [Parameter Reference](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/parameter-reference.md) | Advanced users, integrators | All 33 `Params` fields, thresholds, validation rules, profiles |
-| [Algorithm & Internals](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/algorithm-internals.md) | Researchers, contributors | S1–S7 mathematical pipeline, Rayon determinism, memory management |
-| [Architecture Document (DAT)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/architecture-document.md) & [ADRs](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/README.md) | Architects | Technical Architecture Document and **39** Architecture Decision Records |
-| [Oracle & Validation](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/oracle-validation.md) | Maintainers | Step-by-step comparison protocol against `alicevision/CCTag` |
+| [Getting Started](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/getting-started.md) | New users | Installation (CLI, Python, Rust), feature flags, 3 vs 4 crowns |
+| [Cookbook](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/cookbook.md) & [Troubleshooting](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/troubleshooting.md) | Operators, developers | 10 real-world recipes, diagnostic flowchart, `--debug-dir`, FAQ |
+| [CLI Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/cli-guide.md) | Operators, photogrammetry users | Subcommands, presets, photogrammetry exports, exit codes, PDF sheets, RAM/CPU sizing |
+| [Python Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/python-guide.md) | Python / Data / OpenCV developers | `bytes`/`BytesIO`, OpenCV `BGR`, `iter_detect_batch`, geometry, DataFrames, `mypy --strict` |
+| [Rust Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/rust-guide.md) | Rust developers | `Detector`, `detect_batch`, raw buffers, `Ellipse`/homography, PDF, `internals` |
+| [C / C++ Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/c-guide.md) | C/C++ integrators | `cctag-c` build & link, `CctagDetector`, `CctagParams`, ownership, OpenCV usage |
+| [WebAssembly Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/wasm-guide.md) | Web developers | `cctag-wasm` build, JS API, JSON output, Web Worker tips, limits |
+| [Parameters Reference](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/parameters.md) | Advanced users, integrators | All 33 `Params` fields, validation rules, heuristic constants, presets |
+| [Architecture](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/architecture.md) & [Algorithm Internals](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/algorithm-internals.md) | Researchers, contributors | S1–S7 pipeline, Rayon determinism, 24 MP RAM bounds, workspace overview |
+| [Oracle & Validation](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/oracle-validation.md) & [ADRs](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/README.md) | Maintainers, architects | Comparison protocol against `alicevision/CCTag` and **39** ADRs |
 
 ---
 
 ## Repository Structure
 
 ```text
-crates/cctag-core/       Pure-Rust library (S1–S7 detection, marker bank, generator, overlay, batch)
-crates/cctag-cli/        `cctag` CLI binary (single/batch detection, JSON/CSV/overlay, generator)
+crates/cctag-core/       Pure-Rust library (S1–S7 detection, marker bank, generator, PDF, overlay, batch)
+crates/cctag-cli/        `cctag` CLI binary (detect, generate, init-config, completions, exports)
 crates/cctag-py/         `cctag-rs` Python bindings (PyO3 + rust-numpy, abi3, PEP 561 stubs)
-crates/cctag-c/          C ABI (`cdylib`/`staticlib`, `cctag.h`) — standalone crate
+crates/cctag-c/          C ABI (`cdylib`/`staticlib`/`rlib`, `cctag.h`) — standalone crate
 crates/cctag-wasm/       WebAssembly bindings (`wasm-bindgen`) — standalone crate
 web/                     Browser demo powered by `cctag-wasm`
-docs/                    Guides, parameter reference, DAT, ADRs, oracle protocol, visual assets
+examples/                Interactive quickstart Jupyter notebook (`quickstart.ipynb`)
+fuzz/                    Standalone `cargo-fuzz` harness (`detect_raw`, `params_json`)
+docs/                    Guides, parameter reference, ADRs, oracle protocol, visual assets
 fixtures/                Test images and official CCTag golden fixtures
-scripts/                 C++ / Rust oracle comparison scripts
+scripts/                 Version sync and C++ / Rust oracle comparison scripts
 ```
 
 ---

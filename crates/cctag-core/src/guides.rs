@@ -44,6 +44,9 @@ pub mod user_guide {
     //!
     //! # 3. CLI reference (`cctag`)
     //!
+    //! Subcommands: `detect` (also default shorthand `cctag -i ...`), `generate` (SVG/PNG/PDF),
+    //! `init-config`, and `completions` (`bash`, `zsh`, `fish`, `powershell`).
+    //!
     //! Build the optimized binary:
     //!
     //! ```text
@@ -52,9 +55,13 @@ pub mod user_guide {
     //!
     //! Supported image formats (case-insensitive): `.png`, `.jpg`, `.jpeg`, `.bmp`, `.tif`, `.tiff`.
     //!
+    //! Exit codes: `0` (success), `1` (fatal error or all batch images failed),
+    //! `2` (partial failure in batch mode).
+    //!
     //! | Option | Alias | Default | Description |
     //! | :--- | :--- | :---: | :--- |
-    //! | `-i, --input <PATH>...` | — | *(required)* | Input file(s) and/or directory(ies). One file runs single mode; a directory or multiple inputs run sorted **batch** mode. |
+    //! | `-i, --input <PATH>...` | — | — | Input file(s) and/or directory(ies). One file runs single mode; a directory or multiple inputs run sorted **batch** mode. |
+    //! | `--from-file <FILE>` | — | — | Read image paths one per line (`-` for stdin); always runs in batch mode. |
     //! | `-n, --n-crowns <N>` | — | `3` | Number of marker crowns (`3` or `4`). |
     //! | `--preset <NAME>` | — | `default` | Built-in parameter preset: `default`, `low-contrast`, `large-markers`, `low-memory`, `localize-only`. |
     //! | `--config <FILE>` | — | *(none)* | Optional JSON file containing partial serialized [`Params`](crate::Params) overrides. |
@@ -63,11 +70,14 @@ pub mod user_guide {
     //! | `--max-concurrent-images <K>` | `--concurrent-images` | `2` | Maximum images decoded and processed concurrently in batch mode (`>= 1`). |
     //! | `--layers <N>` | — | `4` | Multi-resolution pyramid layers built and processed. |
     //! | `--recursive` | — | `false` | Recursively scan subdirectories when an input is a directory. |
-    //! | `--json` | — | `false` | Output JSON (single array or per-file batch array). |
-    //! | `--csv` | — | `false` | Output CSV (`image,id,status,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level`). |
-    //! | `-o, --output <FILE>` | — | *(stdout)* | Write text/JSON/CSV output to a file instead of `stdout`. |
+    //! | `--format <FMT>` | — | `text` | Output format: `text`, `json`, `csv`, `metashape`, `meshroom`, or `colmap`. |
+    //! | `--json` / `--csv` | — | `false` | Shortcuts for `--format json` / `--format csv`. |
+    //! | `-o, --output <FILE>` | — | *(stdout)* | Write output to a file instead of `stdout`. |
     //! | `--overlay <PATH>` | — | *(none)* | Annotated color overlay PNG (file in single mode, directory of `<stem>_overlay.png` in batch mode). |
     //! | `--all` | — | `false` | Include non-reliable candidates (`Unidentified`, `NoSelectedCuts`, `Rejected`). |
+    //! | `--normalize-16bit` | — | `false` | Min/max linear scaling to 8-bit for 16-bit scientific TIFF/PNG images. |
+    //! | `--debug-dir <DIR>` | — | *(none)* | Write per-image diagnostic JSON and overlay PNG containing all candidates. |
+    //! | `-q, --quiet` | — | `false` | Suppress progress and informational messages on `stderr`. |
     //! | `--stats` | — | `false` | Print image count, reliable target total, and wall-clock time to `stderr`. |
     //!
     //! # 4. Ready-to-use recipes
@@ -87,9 +97,10 @@ pub mod user_guide {
     //! ./target/release/cctag -i ./photos --config params.json --json -o detections.json
     //! ```
     //!
-    //! **Generate all 32 printable 3-crown SVG targets (50 mm outer radius):**
+    //! **Generate all 32 printable 3-crown SVG targets (or an A4 PDF sheet):**
     //! ```text
     //! ./target/release/cctag generate --n-crowns 3 --ids all --format svg --radius-mm 50 --out ./targets
+    //! ./target/release/cctag generate --n-crowns 3 --ids 0..=15 --format pdf --paper a4 --out ./sheets
     //! ```
     //!
     //! **Diagnose a difficult marker:**
@@ -135,6 +146,7 @@ pub mod rust_api {
     //!   and `Serialize` on detection outputs.
     //! - **`image-io`** *(default)*: enables PNG/JPEG/TIFF/BMP decoding and
     //!   [`detect_file`](crate::detect_file) / [`Detector::detect_file`](crate::Detector::detect_file).
+    //! - **`pdf`** *(default)*: pure-Rust multi-page vector PDF 1.4 marker sheet generator via `pdf-writer`.
     //! - **`overlay`** *(optional)*: pure-Rust annotated rendering (`cctag_core::overlay`) with
     //!   no external graphics dependencies.
     //! - **`internals`** *(optional)*: exposes internal modules `imaging`, `detection`, and
@@ -166,6 +178,8 @@ pub mod rust_api {
     //!   [`render_marker_gray_with_cross`](crate::render_marker_gray_with_cross)
     //! - [`render_marker_svg`](crate::render_marker_svg) /
     //!   [`render_marker_svg_with_cross`](crate::render_marker_svg_with_cross)
+    //! - [`render_marker_sheet_pdf`](crate::render_marker_sheet_pdf) with
+    //!   [`PaperSize`](crate::PaperSize) and [`PdfSheetOptions`](crate::PdfSheetOptions) *(feature `pdf`)*
     //!
     //! # 3. [`Params`](crate::Params) presets and fluent builders
     //!

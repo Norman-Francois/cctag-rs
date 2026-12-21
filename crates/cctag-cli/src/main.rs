@@ -2,7 +2,7 @@
 //!
 //! Command-line interface for [`cctag_core`], suitable for single images and
 //! high-resolution photogrammetry batches (24+ MP) with bounded RAM usage,
-//! photogrammetry exports, debug diagnostics, and generating printable SVG/PNG
+//! photogrammetry exports, debug diagnostics, and generating printable SVG/PNG/PDF
 //! calibration targets.
 //!
 //! # Exit codes
