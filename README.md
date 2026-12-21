@@ -41,7 +41,7 @@ Square binary markers such as AprilTag and ArUco are great general-purpose fiduc
 
 | Property | `cctag-rs` (Rust / Python / CLI) | `alicevision/CCTag` (C++) | AprilTag | ArUco (OpenCV) |
 | :--- | :--- | :--- | :--- | :--- |
-| **Installation** | `cargo` / `pip` / prebuilt binary | CMake build or vcpkg/conda | C/Python bindings or `apriltag-rs` | Bundled with OpenCV |
+| **Installation** | `cargo` / `pip` / prebuilt binary | CMake build or vcpkg | C/Python bindings or `apriltag-rs` | Bundled with OpenCV |
 | **Native dependencies** | **None** (100% pure Rust) | Boost, Eigen, OpenCV *(opt. CUDA)* | None / C compiler | OpenCV |
 | **Motion blur & defocus** | **Very high** (concentric voting) | **Very high** (concentric voting) | Moderate (corner-based) | Moderate (corner-based) |
 | **Strong perspective** | **Very high** (up to `a/b ≤ 8.0`) | **Very high** (up to `a/b ≤ 8.0`) | Good | Good |

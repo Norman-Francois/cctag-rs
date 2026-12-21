@@ -18,6 +18,9 @@ crates/cctag-py/target/
 crates/cctag-c/target/
 crates/cctag-wasm/target/
 fuzz/target/
+fuzz/corpus/
+fuzz/artifacts/
+fuzz/Cargo.lock
 crates/cctag-py/python/cctag/*.so
 crates/cctag-py/python/cctag/*.pyd
 crates/cctag-py/dist/

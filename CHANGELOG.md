@@ -27,6 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `cctag-py`: `DetectionResult.to_csv()` now includes outer ellipse geometry (`a_outer`, `b_outer`, `angle_rad`) alongside existing columns.
 - English READMEs, CLI help messages, ADRs, and complete package metadata for `crates.io`, `docs.rs`, and `PyPI`.
 
+### Fixed
+- `cctag-core`: scaled the `orazio::statistics` tail window proportionally (`30%..100%`) so custom `sample_cut_length` values (including `<= 30`) work while remaining bit-for-bit identical at `100`.
+- `cctag-core`: removed the `+0.5 * scale` search offset from the fallback outer ellipse when S6 reprojection fails at `pyramid_level > 0`, keeping `ellipse`, `initial_center`, and `outer_points` aligned.
+- `cctag-core`: evaluated the initial residual in `refine_conic_family` when `iterations == 0` (`neighbour_size * max_axis <= 0.02`) instead of rejecting with `f32::MAX`.
+
 ## [0.1.0] - 2026-12-18
 
 ### Added

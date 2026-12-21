@@ -317,7 +317,8 @@ pub mod parameters {
     //! - `imaged_center_n_grid_sample: usize = 5` — Side length of the conditioned search grid (**odd and `>= 5`**).
     //! - `imaged_center_neighbour_size: f32 = 0.20` — Relative half-width of the initial center search.
     //! - `min_ident_proba: f32 = 1e-6` — Minimum Orazio probability for [`DetectionStatus::Reliable`](crate::DetectionStatus::Reliable).
-    //! - `sample_cut_length: usize = 100`, `cuts_selection_trials: usize = 500`, `use_lm_dif: bool = true` — C++ compatibility fields.
+    //! - `sample_cut_length: usize = 100` — Length of a radial cut in samples (`>= 2`).
+    //! - `cuts_selection_trials: usize = 500`, `use_lm_dif: bool = true` — C++ compatibility fields.
     //!
     //! # 6. Resources & parallelism (Rust extensions)
     //!
