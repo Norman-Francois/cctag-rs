@@ -25,3 +25,5 @@ crates/cctag-py/dist/
 # WebAssembly & Docs build outputs
 web/pkg/
 site/
+
+.idea
