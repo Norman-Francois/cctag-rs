@@ -25,7 +25,7 @@ frames never leave your device.
    python3 -m http.server -d web 8000
    ```
 
-4. Open <http://localhost:8000> in your browser.
+4. Open <http://localhost:8000> in your browser (or try the hosted demo directly at <https://norman-francois.github.io/cctag-rs/demo/>).
 
 ## Features
 

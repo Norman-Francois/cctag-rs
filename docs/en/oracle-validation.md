@@ -1,5 +1,3 @@
-> **Note**: English reference documentation (last synchronized: 2026-12-20).
-
 # Oracle and Metrics (Phases 0 and 7)
 
 The reference C++ implementation (`alicevision/CCTag`, commit `76f79a21d40cb311842947777b6dc59d3a9cc759`)
@@ -25,10 +23,10 @@ and `id` is **0-based** (`0..31` / `0..127`), aligned with `DetectedMarker::id` 
 
 When OpenCV/Eigen are not installed, the standalone harness `/tmp/cctag_oracle/oracle.cpp`
 (compiled with `g++ -O2 -std=c++17`) reproduces S1–S7 from the C++ source code and compares
-each stage against `cargo build --release --example dump_stages -p cctag-core`:
+each stage against `cargo build --release --features internals --example dump_stages -p cctag-core`:
 
 ```bash
-cargo build --release --example dump_stages -p cctag-core
+cargo build --release --features internals --example dump_stages -p cctag-core
 python3 scripts/compare_stages.py fixtures/golden/01.png fixtures/golden/02.png
 ```
 

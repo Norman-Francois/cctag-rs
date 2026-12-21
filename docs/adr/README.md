@@ -7,7 +7,7 @@
 | [0003](0003-compatibilite-f32.md) | Exact bank compatibility and f32 arithmetic | Accepted |
 | [0004](0004-configuration-explicite.md) | Explicit configuration instead of global singletons | Accepted |
 | [0005](0005-determinisme.md) | Determinism: local RNG and stable ordering | Accepted |
-| [0006](0006-canny-imageproc.md) | Canny recomposed from `imageproc` primitives | Accepted |
+| [0006](0006-canny-imageproc.md) | Canny recomposed from `imageproc` primitives | Superseded (0014) |
 | [0007](0007-representation-ellipse.md) | Ellipse representation and invariants | Accepted |
 | [0008](0008-heuristiques-isolees.md) | Isolated and named historical heuristics | Accepted |
 | [0009](0009-erreurs-typees.md) | Typed errors instead of exceptions and error codes | Accepted |

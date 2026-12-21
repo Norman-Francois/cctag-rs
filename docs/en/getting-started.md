@@ -46,7 +46,16 @@ Every release includes `SHA256SUMS.txt` so you can verify integrity before runni
 
 Extract the archive and place `cctag` (or `cctag.exe`) on your `PATH`.
 
-### Option B: Build from Source (`cargo install`)
+### Option B: Install with `cargo-binstall`
+
+If you have [`cargo-binstall`](https://github.com/cargo-bins/cargo-binstall) installed, fetch the prebuilt release binary directly:
+
+```bash
+cargo binstall cctag-cli
+cctag --version
+```
+
+### Option C: Build from Source (`cargo install`)
 
 Requires Rust **1.85 or newer**:
 
@@ -111,6 +120,7 @@ image = "0.25"
 | `parallel` | **Yes** | Intra-image and batch CPU parallelism via `rayon`. |
 | `serde` | **Yes** | `Serialize` / `Deserialize` derives on `Params`, `DetectedMarker`, and geometry types. |
 | `image-io` | **Yes** | PNG, JPEG, TIFF, and BMP codecs plus `detect_file` / `Detector::detect_file`. |
+| `pdf` | **Yes** | Pure-Rust multi-page vector PDF 1.4 marker sheet generator via `pdf-writer`. |
 | `overlay` | No | Pure-Rust visual overlay helpers (`cctag_core::overlay`). |
 | `internals` | No | Exposes low-level pipeline modules (`imaging`, `detection`, `identify`) for inspection/tools. |
 
@@ -173,11 +183,13 @@ Let's generate a calibration target and verify detection end-to-end:
     ```rust
     use cctag_core::{render_marker_gray, Detector, Params};
 
-    let img = render_marker_gray(0, 3, 512, 0.15)?;
-    let detector = Detector::new(Params::three_crowns())?;
-    let markers = detector.detect(&img)?;
-    assert!(markers.iter().any(|m| m.is_reliable() && m.id == Some(0)));
-    # Ok::<(), cctag_core::CctagError>(())
+    fn main() -> cctag_core::Result<()> {
+        let img = render_marker_gray(0, 3, 512, 0.15)?;
+        let detector = Detector::new(Params::three_crowns())?;
+        let markers = detector.detect(&img)?;
+        assert!(markers.iter().any(|m| m.is_reliable() && m.id == Some(0)));
+        Ok(())
+    }
     ```
 
 Ready to dive deeper? Continue to the **[CLI Guide](cli-guide.md)**, **[Python Guide](python-guide.md)**, or **[Rust Guide](rust-guide.md)**.

@@ -10,6 +10,4 @@ Usage:
 cargo run -p cctag-cli -- -i fixtures/sample.png --json
 ```
 
-Real images from the upstream CCTag project (`sample/01.png`, etc.) can be placed
-here for golden tests; the C++ oracle itself remains outside the workspace
-(ADR-0012).
+- `golden/01.png` and `golden/02.png`: official real images from the upstream `alicevision/CCTag` test dataset, versioned in the repository (ADR-0027) and verified by `crates/cctag-core/tests/golden_images.rs`. The C++ oracle itself remains outside the workspace (ADR-0012).

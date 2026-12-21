@@ -21,7 +21,7 @@ The crate is **not** part of the root workspace. It is compiled with `default-fe
 python3 -m http.server -d web 8000   # ES modules/WASM cannot load from file://
 ```
 
-Open <http://localhost:8000>. The hosted version is deployed by `pages.yml` under `/demo/`.
+Open <http://localhost:8000>. The hosted version is deployed by `pages.yml` at [https://norman-francois.github.io/cctag-rs/demo/](https://norman-francois.github.io/cctag-rs/demo/).
 
 ## 3. API
 

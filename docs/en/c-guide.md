@@ -107,20 +107,20 @@ typedef struct CctagResult {
 All enums use fixed 32-bit width (`int32_t` via `#[repr(i32)]`). `CctagDetectionStatus`: `CCTAG_STATUS_RELIABLE` (0), `UNIDENTIFIED` (1), `NO_SELECTED_CUTS` (2), `REJECTED` (3), `UNKNOWN` (4).
 
 !!! important "Filter on `status`"
-    Like the CLI (ADR-0024), the C API returns **all** candidates. Keep only `CCTAG_STATUS_RELIABLE` for valid detections.
+    Unlike the CLI (which filters to `Reliable` by default per ADR-0024), the C API returns **all** candidates, matching `cctag-core`. Keep only `CCTAG_STATUS_RELIABLE` for valid detections.
 
 ### Error codes (`CctagStatus`)
 
 | Code | Name | Meaning |
 | :---: | :--- | :--- |
 | 0 | `CCTAG_OK` | Success (an empty result is **not** an error). |
-| 1 | `CCTAG_ERR_NULL_POINTER` | `out` or `data` is `NULL`. |
+| 1 | `CCTAG_ERR_NULL_POINTER` | A required pointer argument (`data`, `out`, `params`, `detector`, or `out_detector`) is `NULL`. |
 | 2 | `CCTAG_ERR_INVALID_IMAGE` | Zero size, stride `< width`, or size overflow. |
 | 3 | `CCTAG_ERR_BANK` | Marker bank error. |
 | 4 | `CCTAG_ERR_ELLIPSE_FITTING` | Ellipse fitting failed. |
 | 5 | `CCTAG_ERR_IDENTIFICATION` | Identification failed. |
 | 6 | `CCTAG_ERR_IO` | I/O error. |
-| 7 | `CCTAG_ERR_CONFIG` | Invalid `n_crowns`. |
+| 7 | `CCTAG_ERR_CONFIG` | Invalid `n_crowns` or invalid `CctagParams` fields. |
 | 8 | `CCTAG_ERR_PANIC` | A Rust panic was caught at the boundary. |
 | 9 | `CCTAG_ERR_INTERNAL` | Unclassified error. |
 

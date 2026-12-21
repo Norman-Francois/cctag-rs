@@ -23,7 +23,7 @@ Keep memory flat even on hundreds of 24+ MP RAW-derived JPEGs or TIFFs.
     ```
 
     ```text
-    images=120 reliable=842 elapsed_ms=174120.4 threads=auto
+    images=120 ok=120 errors=0 reliable=842 wall_ms=174120.4 threads=auto
     ```
 
     On an 8 GB RAM machine, set `--max-concurrent-images 1` (`~760 MiB` peak RSS — all CPU cores still parallelize inside each image).
@@ -112,7 +112,7 @@ finally:
 ```
 
 !!! tip "See the full script"
-    A complete version with CLI flags (`--camera`, `--crowns`, `--threads`) lives in `crates/cctag-py/examples/webcam_opencv.py`.
+    A complete version with CLI flags (`--camera`, `--crowns`, `--all-candidates`) lives in `crates/cctag-py/examples/webcam_opencv.py`.
 
 ---
 

@@ -32,7 +32,7 @@ cctag generate \
 Expected output:
 
 ```text
-Generated 16 marker(s) in ./targets/cctag3_sheet_a4.pdf
+Generated PDF sheet with 16 marker(s) at ./targets/cctag3_sheet_a4.pdf
 ```
 
 *(Prefer US Letter or A3? Pass `--paper letter` or `--paper a3`. Need larger markers for long-range shots? Add `--radius-mm 50 --margin-mm 14`.)*
@@ -88,7 +88,7 @@ cctag detect \
 Example terminal output (`stderr` stats + file written to `./markers_metashape.csv`):
 
 ```text
-images=3 reliable=14 elapsed_ms=4280.6 threads=auto
+images=3 ok=3 errors=0 reliable=14 wall_ms=4280.6 threads=auto
 ```
 
 Preview of `./markers_metashape.csv`:

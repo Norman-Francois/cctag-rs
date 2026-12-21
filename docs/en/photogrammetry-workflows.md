@@ -156,13 +156,13 @@ Use `/usr/bin/time -v` (Linux) or `/usr/bin/time -l` (macOS) on a representative
 
 ```bash
 # Sequential baseline (1 thread)
-/usr/bin/time -v ./target/release/cctag detect -i sample_24mp.jpg -j 1 --stats --quiet
+/usr/bin/time -v ./target/release/cctag detect -i sample_24mp.jpg -j 1 --stats
 
 # 4 threads
-/usr/bin/time -v ./target/release/cctag detect -i sample_24mp.jpg -j 4 --stats --quiet
+/usr/bin/time -v ./target/release/cctag detect -i sample_24mp.jpg -j 4 --stats
 
 # Auto (all CPU cores)
-/usr/bin/time -v ./target/release/cctag detect -i sample_24mp.jpg -j 0 --stats --quiet
+/usr/bin/time -v ./target/release/cctag detect -i sample_24mp.jpg -j 0 --stats
 ```
 
 Look for:
