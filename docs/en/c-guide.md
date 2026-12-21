@@ -3,7 +3,9 @@
 `cctag-c` exposes `cctag-core` through a small, stable **C ABI**. Use it to embed CCTag detection in C, C++, or any language with a C FFI (Go, C#, Swift, Zig, ...). It is built as `cdylib`, `staticlib` and `rlib`.
 
 !!! note "Scope"
-    `cctag-c` is intentionally minimal: detection only, with the **default `Params`** for 3 or 4 crowns. It does not expose parameter tuning, the marker generator, or overlays. Need more? Use the [Rust](rust-guide.md), [Python](python-guide.md) or CLI interfaces.
+    `cctag-c` focuses on detection: it exposes `CctagParams` (including thread count, thresholds, pyramid layers, and `CCTAG_PRESET_*` presets), a reusable opaque `CctagDetector` handle, and strided grayscale/RGB/BGR entry points — with no overlay, PDF, or marker generator. Need more? Use the [Rust](rust-guide.md), [Python](python-guide.md) or CLI interfaces.
+
+    `cctag-c` disables `cctag-core`'s default features (`serde`, `image-io`, `pdf`, `overlay`) to keep binaries lean. An optional `parallel` feature (enabled by default) controls Rayon multithreading.
 
 ## 1. Build
 
@@ -11,6 +13,8 @@
 
 ```bash
 cargo build --release --manifest-path crates/cctag-c/Cargo.toml
+# Single-threaded build (no rayon dependency):
+cargo build --release --manifest-path crates/cctag-c/Cargo.toml --no-default-features
 ```
 
 Artifacts in `crates/cctag-c/target/release/`:
@@ -41,9 +45,18 @@ On Windows (MSVC), link the import library produced next to `cctag.dll` and ship
 | Function | Description |
 | :--- | :--- |
 | `const char *cctag_version(void)` | Static NUL-terminated version string. **Never free it.** |
-| `CctagStatus cctag_detect_gray(const uint8_t *data, uint32_t width, uint32_t height, size_t stride, size_t n_crowns, CctagResult *out)` | 8-bit grayscale. `stride` is the row pitch **in bytes** (`>= width`). |
-| `CctagStatus cctag_detect_rgb(const uint8_t *data, uint32_t width, uint32_t height, size_t n_crowns, CctagResult *out)` | Packed RGB24, `width*height*3` bytes (no padding). |
+| `CctagParams cctag_params_default(size_t n_crowns)` | Default `CctagParams` (`num_threads = 0` means automatic / all cores). |
+| `CctagParams cctag_params_preset(int32_t preset, size_t n_crowns)` | Built-in presets (`CCTAG_PRESET_DEFAULT`, `CCTAG_PRESET_LARGE_MARKERS`, `CCTAG_PRESET_LOW_CONTRAST`, `CCTAG_PRESET_LOCALIZE_ONLY`; unknown values safely fall back to `DEFAULT`). |
+| `CctagStatus cctag_detector_new(const CctagParams *params, CctagDetector **out_detector)` | Create a reusable detector handle with validated parameters and a preloaded marker bank. |
+| `CctagStatus cctag_detector_detect_gray(const CctagDetector *det, const uint8_t *data, uint32_t w, uint32_t h, size_t stride, CctagResult *out)` | Detect in strided 8-bit grayscale (`stride >= w`). |
+| `CctagStatus cctag_detector_detect_rgb(const CctagDetector *det, const uint8_t *data, uint32_t w, uint32_t h, size_t stride, CctagResult *out)` | Detect in strided RGB24 (`stride >= w * 3`). |
+| `CctagStatus cctag_detector_detect_bgr(const CctagDetector *det, const uint8_t *data, uint32_t w, uint32_t h, size_t stride, CctagResult *out)` | Detect in strided BGR24 (`stride >= w * 3`, OpenCV `cv::Mat::step[0]`). |
+| `void cctag_detector_free(CctagDetector *detector)` | Release a detector handle (`NULL` is a safe no-op). |
+| `CctagStatus cctag_detect_gray(const uint8_t *data, uint32_t width, uint32_t height, size_t stride, size_t n_crowns, CctagResult *out)` | One-shot 8-bit grayscale. `stride` is the row pitch **in bytes** (`>= width`). |
+| `CctagStatus cctag_detect_rgb(const uint8_t *data, uint32_t width, uint32_t height, size_t n_crowns, CctagResult *out)` | One-shot packed RGB24, `width*height*3` bytes (no padding). |
 | `CctagStatus cctag_detect_bgr(...)` | Same as RGB but BGR order (OpenCV `cv::Mat`). |
+| `CctagStatus cctag_detect_rgb_strided(const uint8_t *data, uint32_t width, uint32_t height, size_t stride, size_t n_crowns, CctagResult *out)` | One-shot strided RGB24 (`stride >= width * 3`). |
+| `CctagStatus cctag_detect_bgr_strided(...)` | Same as `cctag_detect_rgb_strided` in BGR order. |
 | `void cctag_result_free(CctagResult *result)` | Releases the result. `NULL` and repeated calls are safe no-ops. |
 
 `n_crowns` must be `3` (IDs `0..=31`) or `4` (IDs `0..=127`), otherwise `CCTAG_ERR_CONFIG` is returned.
@@ -51,18 +64,37 @@ On Windows (MSVC), link the import library produced next to `cctag.dll` and ship
 ### Types
 
 ```c
+#define CCTAG_PRESET_DEFAULT 0
+#define CCTAG_PRESET_LARGE_MARKERS 1
+#define CCTAG_PRESET_LOW_CONTRAST 2
+#define CCTAG_PRESET_LOCALIZE_ONLY 3
+
+typedef struct CctagParams {
+    size_t n_crowns;
+    size_t num_threads;                         // 0 = auto, >= 1 = fixed
+    size_t number_of_multires_layers;
+    size_t number_of_processed_multires_layers;
+    float  canny_thr_low;
+    float  canny_thr_high;
+    int32_t thr_gradient_mag_in_vote;
+    bool   do_identification;
+} CctagParams;
+
+typedef struct CctagDetector CctagDetector; // opaque handle
+
 typedef struct CctagEllipse { float cx, cy, a, b, angle; } CctagEllipse;   // a >= b > 0, angle in (-pi/2, pi/2]
 
 typedef struct CctagMarker {
-    bool   has_id;        // false => detected but not identified
-    size_t id;            // 0-based, valid only if has_id
-    float  cx, cy;        // sub-pixel centre, pixel-centre convention (same as the CLI/JSON)
-    float  quality;       // higher is better
-    size_t pyramid_level; // pyramid layer where it was found
-    float  scale;         // 2^pyramid_level
+    bool   has_id;            // false => detected but not identified
+    size_t id;                // 0-based, valid only if has_id
+    float  cx, cy;            // sub-pixel centre, pixel-centre convention (same as the CLI/JSON)
+    float  quality;           // higher is better
+    size_t pyramid_level;     // pyramid layer where it was found
+    float  scale;             // 2^pyramid_level
     CctagDetectionStatus status;
+    bool   has_outer_ellipse; // true if outer_ellipse is populated
     CctagEllipse outer_ellipse;
-    float  homography[9]; // image -> marker plane, row-major
+    float  homography[9];     // image -> marker plane, row-major
 } CctagMarker;
 
 typedef struct CctagResult {
@@ -72,7 +104,7 @@ typedef struct CctagResult {
 } CctagResult;
 ```
 
-`CctagDetectionStatus`: `CCTAG_STATUS_RELIABLE` (0), `UNIDENTIFIED` (1), `NO_SELECTED_CUTS` (2), `REJECTED` (3), `UNKNOWN` (4).
+All enums use fixed 32-bit width (`int32_t` via `#[repr(i32)]`). `CctagDetectionStatus`: `CCTAG_STATUS_RELIABLE` (0), `UNIDENTIFIED` (1), `NO_SELECTED_CUTS` (2), `REJECTED` (3), `UNKNOWN` (4).
 
 !!! important "Filter on `status`"
     Like the CLI (ADR-0024), the C API returns **all** candidates. Keep only `CCTAG_STATUS_RELIABLE` for valid detections.
@@ -96,9 +128,10 @@ typedef struct CctagResult {
 
 1. Zero-initialise the result (`CctagResult r = {0};`). Detection functions reset it anyway.
 2. **Always** call `cctag_result_free(&r)` once you are done, **including after an error** (`error_message` is heap-allocated).
-3. Never `free()` `markers` or `error_message` yourself: they are allocated by Rust.
-4. `markers` is only valid until `cctag_result_free`. Copy what you need first.
-5. The input buffer is only read during the call; you can release it right after.
+3. **Never reuse a populated `CctagResult` without calling `cctag_result_free(&r)` first**: detection functions overwrite its fields and would leak the previous buffers.
+4. Never `free()` `markers`, `error_message`, or a `CctagDetector *` yourself: they are allocated by Rust.
+5. `markers` is only valid until `cctag_result_free`. Copy what you need first.
+6. The input buffer is only read during the call; you can release it right after.
 
 ## 5. Complete example
 
@@ -134,19 +167,25 @@ Runnable examples live in [`crates/cctag-c/examples/`](https://github.com/Norman
 #include "cctag.h"
 
 cv::Mat img = cv::imread("photo.jpg", cv::IMREAD_COLOR);   // BGR, 8-bit
-if (!img.isContinuous()) img = img.clone();                // RGB/BGR entry points need packed rows
+CctagParams params = cctag_params_default(3);
+params.num_threads = 4;                                    // 0 = auto (all cores)
+CctagDetector *det = nullptr;
+cctag_detector_new(&params, &det);
+
 CctagResult r{};
-CctagStatus st = cctag_detect_bgr(img.data, img.cols, img.rows, 3, &r);
+// Works directly on non-contiguous ROIs via img.step[0]:
+CctagStatus st = cctag_detector_detect_bgr(det, img.data, img.cols, img.rows, img.step[0], &r);
 // ... use r, then
 cctag_result_free(&r);
+cctag_detector_free(det);
 ```
 
-For a `CV_8UC1` matrix with padded rows, call `cctag_detect_gray(img.data, w, h, img.step[0], 3, &r)`.
+For one-shot calls on strided OpenCV matrices, use `cctag_detect_bgr_strided` / `cctag_detect_rgb_strided` or `cctag_detect_gray`.
 
 ## 7. Behaviour and limitations
 
-- **Thread safety**: calls are independent and reentrant. Each call uses the `rayon` pool (all cores by default). The pool size cannot be set through the C API.
+- **Thread safety**: calls are independent and reentrant. A `CctagDetector` can be shared read-only across threads. Control the Rayon thread pool size via `CctagParams::num_threads` (`0` = all cores, `>= 1` = fixed), or disable Rayon completely with `--no-default-features`.
 - **Determinism**: output is bit-for-bit reproducible (see [ADR-0005](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0005-determinisme.md)).
 - **Panics** never cross the boundary, but this relies on the default `panic = "unwind"`; do not build with `panic = "abort"`.
-- **No parameter tuning, no marker bank handle, no overlay/generator.** The marker bank is rebuilt per call.
+- **No custom marker bank loader, overlay, or target generator** in the C API.
 - **ABI stability**: `0.x`; the struct layout may change between minor versions. Pin the header and the library from the same release.
