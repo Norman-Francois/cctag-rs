@@ -276,8 +276,11 @@ pub(crate) fn draw_overlay_file<'py>(
     let style = style.map(|s| s.inner).unwrap_or_default();
 
     let (buf, w, h) = py.detach(move || -> PyResult<(Vec<u8>, usize, usize)> {
-        let dyn_img = image::open(&path).map_err(|e| {
-            InvalidImageError::new_err(format!("failed to load '{}': {e}", path.display()))
+        let dyn_img = image::open(&path).map_err(|e| match e {
+            image::ImageError::IoError(io_err) => PyErr::from(io_err),
+            other => {
+                InvalidImageError::new_err(format!("failed to load '{}': {other}", path.display()))
+            }
         })?;
         let mut rgb = render_overlay(&dyn_img, &raw_markers, &style);
         let (w, h) = (rgb.width() as usize, rgb.height() as usize);

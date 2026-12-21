@@ -159,11 +159,25 @@ def test_detect_invalid_inputs_raise_clean_errors() -> None:
     with pytest.raises(cctag.InvalidImageError):
         cctag.detect(np.zeros((64, 64, 3), dtype=np.uint8), color_order="hsv")  # type: ignore[arg-type]
 
-    with pytest.raises(cctag.InvalidImageError):
+    with pytest.raises(FileNotFoundError):
         cctag.detect(Path("/nonexistent/path/missing_image.png"))
+
+    with pytest.raises(FileNotFoundError):
+        cctag.draw_overlay(Path("/nonexistent/path/missing_image.png"), [])
 
     with pytest.raises(cctag.InvalidImageError):
         cctag.detect(b"not a valid image payload")
+
+
+def test_detect_and_overlay_corrupt_file_raise_invalid_image(tmp_path: Path) -> None:
+    corrupt = tmp_path / "corrupt.png"
+    corrupt.write_bytes(b"not-a-valid-png")
+
+    with pytest.raises(cctag.InvalidImageError):
+        cctag.detect(corrupt)
+
+    with pytest.raises(cctag.InvalidImageError):
+        cctag.draw_overlay(corrupt, [])
 
 
 def test_detect_bytes_bytearray_and_bytesio() -> None:

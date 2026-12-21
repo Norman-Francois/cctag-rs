@@ -21,8 +21,11 @@ pub struct PyDetector {
 }
 
 fn load_gray_file(path: &std::path::Path) -> PyResult<GrayImage> {
-    let img = image::open(path).map_err(|e| {
-        InvalidImageError::new_err(format!("failed to load '{}': {e}", path.display()))
+    let img = image::open(path).map_err(|e| match e {
+        image::ImageError::IoError(io_err) => PyErr::from(io_err),
+        other => {
+            InvalidImageError::new_err(format!("failed to load '{}': {other}", path.display()))
+        }
     })?;
     Ok(img.to_luma8())
 }

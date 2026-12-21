@@ -72,8 +72,11 @@ def test_detect_batch_on_error_skip_and_validation(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="on_error"):
         cctag.iter_detect_batch([p1], on_error="ignore")  # type: ignore[arg-type]
 
-    with pytest.raises(cctag.InvalidImageError):
+    with pytest.raises(FileNotFoundError):
         cctag.detect_batch([p1, missing], on_error="raise")
+
+    with pytest.raises(cctag.InvalidImageError):
+        cctag.detect_batch([p1, corrupt], on_error="raise")
 
     skipped_files = cctag.detect_batch(
         [p1, missing, corrupt],
