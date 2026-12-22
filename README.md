@@ -267,7 +267,7 @@ Detailed guides are published at **[norman-francois.github.io/cctag-rs](https://
 | [WebAssembly Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/wasm-guide.md) | Web developers | `cctag-wasm` build, JS API, JSON output, Web Worker tips, limits |
 | [Parameters Reference](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/parameters.md) | Advanced users, integrators | All 33 `Params` fields, validation rules, heuristic constants, presets |
 | [Architecture](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/architecture.md) & [Algorithm Internals](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/algorithm-internals.md) | Researchers, contributors | S1–S7 pipeline, Rayon determinism, 24 MP RAM bounds, workspace overview |
-| [Oracle & Validation](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/oracle-validation.md) & [ADRs](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/README.md) | Maintainers, architects | Comparison protocol against `alicevision/CCTag` and **39** ADRs |
+| [Oracle & Validation](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/oracle-validation.md) & [ADRs](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/README.md) | Maintainers, architects | Comparison protocol against `alicevision/CCTag` and **42** ADRs |
 
 ---
 
