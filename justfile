@@ -20,8 +20,9 @@ test-all: versions
 versions:
     python3 scripts/check_versions.py
 
-# Build Rust API docs (strict missing_docs) and MkDocs site (strict mode)
+# Validate docs parity, build Rust API docs (strict missing_docs), and build MkDocs site
 docs:
+    python3 scripts/check_docs.py
     RUSTDOCFLAGS="-D warnings -W missing_docs" cargo doc -p cctag-core --all-features --no-deps
     mkdocs build --strict
 
