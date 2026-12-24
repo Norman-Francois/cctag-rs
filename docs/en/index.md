@@ -4,6 +4,11 @@
 
 No OpenCV. No Eigen. No Boost. No CUDA. Just a fast, memory-bounded detector available from the **command line**, **Python**, **Rust**, **C**, and **WebAssembly**.
 
+<div align="center" markdown>
+[:material-play-circle: **Try the Live WASM Demo (zero install)**](https://norman-francois.github.io/cctag-rs/demo/){ .md-button .md-button--primary }
+[:material-language-python: **Python API Reference**](reference/python-api.md){ .md-button }
+[:material-language-rust: **Rust API (`docs.rs`)**](https://docs.rs/cctag-core){ .md-button }
+</div>
 
 <table>
   <tr>
@@ -26,25 +31,65 @@ No OpenCV. No Eigen. No Boost. No CUDA. Just a fast, memory-bounded detector ava
 
 ---
 
-## Why `cctag-rs`?
+## Start Here by Role
 
-Square binary tags such as **AprilTag** and **ArUco** are great general-purpose fiducials when images are sharp and you need large dictionaries. **CCTag** uses concentric alternating black-and-white circular crowns encoded by their **radii ratios** — it was built specifically for **motion blur, defocus, and extreme oblique perspective**, where square corners disappear first.
+<div class="grid cards" markdown>
 
-| Property | `cctag-rs` (Rust / Python / CLI) | `alicevision/CCTag` (C++) | AprilTag | ArUco (OpenCV) |
-| :--- | :--- | :--- | :--- | :--- |
-| **Installation** | `cargo`, `pip`, or prebuilt binary | CMake build or vcpkg/conda | C/Python bindings or `apriltag-rs` | Bundled with OpenCV |
-| **Native dependencies** | **None** (100% pure Rust) | Boost, Eigen, OpenCV *(opt. CUDA)* | None / C compiler | OpenCV |
-| **Motion blur & defocus** | **Very high** (concentric voting) | **Very high** (concentric voting) | Moderate (corner-based) | Moderate (corner-based) |
-| **Strong perspective** | **Very high** (up to `a/b ≤ 8.0`) | **Very high** (up to `a/b ≤ 8.0`) | Good | Good |
-| **Sub-pixel center accuracy** | **`0.02–0.13 px`** synthetic, `≤ 0.38 px` vs oracle | High (level-0 `+0.5 px` offset) | High (quad corners) | Moderate–High |
-| **Determinism** | **Bit-for-bit** across `-j 1`, `-j N`, batch | Thread/CUDA-dependent in places | Typically deterministic | Typically deterministic |
-| **License** | **MPL-2.0** | **MPL-2.0** | BSD-2-Clause | Apache-2.0 |
+-   🧭 **New User / Field Technician**
+
+    ---
+
+    Install in 1 minute, understand 3 vs. 4 crowns, and print a calibrated A4/Letter/A3 sheet with a 50 mm verification ruler.
+
+    [Getting Started](tutorials/getting-started.md) · [First Survey Tutorial](tutorials/first-survey.md) · [Glossary](reference/glossary.md)
+
+-   📷 **CLI & Photogrammetry**
+
+    ---
+
+    Run bounded-RAM 24 MP batches and export directly to Agisoft Metashape, AliceVision/Meshroom, or COLMAP.
+
+    [CLI Guide](guides/cli.md) · [Photogrammetry Workflows](guides/photogrammetry-workflows.md) · [Cookbook](guides/cookbook.md)
+
+-   🐍 **Python / OpenCV / Data Science**
+
+    ---
+
+    Zero-copy `BGR`, `bytes`/`BytesIO`, streaming batches with `tqdm`, Pandas/Polars DataFrames, `mypy --strict`, and full NumPy-style API docs.
+
+    [Python & OpenCV Tutorial](tutorials/python-opencv.md) · [Python Guide](guides/python.md) · [Python API Reference](reference/python-api.md)
+
+-   ⚙️ **Rust Developer**
+
+    ---
+
+    Reusable `Detector`, `#![forbid(unsafe_code)]`, minimal feature flags, Rayon determinism, and native `docs.rs` documentation.
+
+    [Rust Quickstart](tutorials/rust-quickstart.md) · [Rust Guide](guides/rust.md) · [Rust API (`docs.rs`) ↗](https://docs.rs/cctag-core)
+
+-   🔌 **C / C++ & WebAssembly**
+
+    ---
+
+    Embed `cctag-c` (`cdylib`/`staticlib`, `cctag.h`) in C/C++ hosts or run `cctag-wasm` client-side in the browser.
+
+    [C / C++ API Reference](reference/c-api.md) · [WebAssembly API Reference](reference/wasm-api.md) · [Compatibility](reference/compatibility.md)
+
+-   🔬 **Researcher & Contributor**
+
+    ---
+
+    Explore the S1–S7 pipeline, mathematical parity with `alicevision/CCTag`, oracle validation protocol, and 39 ADRs.
+
+    [Architecture](explanation/architecture.md) · [Algorithm Internals](explanation/algorithm-internals.md) · [ADRs](explanation/design-decisions.md)
+
+</div>
 
 ---
 
 ## Try It in 30 Seconds
 
-Generate a printable target and immediately detect it — no external sample image required:
+Generate a synthetic 3-crown marker and immediately detect it — no sample photos required:
 
 === "CLI"
 
@@ -93,84 +138,35 @@ Generate a printable target and immediately detect it — no external sample ima
 
 ---
 
-## Scope & Current Limitations
+## Why `cctag-rs`?
+
+Square binary tags such as **AprilTag** and **ArUco** are great general-purpose fiducials when images are sharp and you need large dictionaries. **CCTag** uses concentric alternating black-and-white circular crowns encoded by their **radii ratios** — it was built specifically for **motion blur, defocus, and extreme oblique perspective**, where square corners disappear first.
+
+| Property | `cctag-rs` (Rust / Python / CLI) | `alicevision/CCTag` (C++) | AprilTag | ArUco (OpenCV) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Installation** | `cargo`, `pip`, or prebuilt binary | CMake build or vcpkg/conda | C/Python bindings or `apriltag-rs` | Bundled with OpenCV |
+| **Native dependencies** | **None** (100% pure Rust) | Boost, Eigen, OpenCV *(opt. CUDA)* | None / C compiler | OpenCV |
+| **Motion blur & defocus** | **Very high** (concentric voting) | **Very high** (concentric voting) | Moderate (corner-based) | Moderate (corner-based) |
+| **Strong perspective** | **Very high** (up to `a/b ≤ 8.0`) | **Very high** (up to `a/b ≤ 8.0`) | Good | Good |
+| **Sub-pixel center accuracy** | **`0.02–0.13 px`** synthetic, `≤ 0.38 px` vs oracle | High (level-0 `+0.5 px` offset) | High (quad corners) | Moderate–High |
+| **Determinism** | **Bit-for-bit** across `-j 1`, `-j N`, batch | Thread/CUDA-dependent in places | Typically deterministic | Typically deterministic |
+| **License** | **MPL-2.0** | **MPL-2.0** | BSD-2-Clause | Apache-2.0 |
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Norman-Francois/cctag-rs/master/docs/assets/marker_anatomy.svg" alt="Anatomy of a 3-crown CCTag marker showing concentric crowns, white quiet zone, canonical ellipse parameters, and homography convention" width="92%" />
+</p>
+
+---
+
+## Scope & Measured Performance
 
 !!! note "Explicit project scope"
     - **CPU-only:** multi-threaded via `rayon`, with no GPU/CUDA backend.
-    - **2D detection & geometry only:** `cctag-rs` does **not** include built-in 6-DoF pose estimation (PnP). It outputs sub-pixel centers, concentric ellipses, image-to-plane homographies, quality scores, and 0-based IDs ready to feed into Agisoft Metashape, AliceVision/Meshroom, COLMAP, or your own camera calibration solver.
+    - **2D detection & geometry only:** `cctag-rs` does **not** include built-in 6-DoF pose estimation (PnP). It outputs sub-pixel centers, concentric ellipses, image-to-plane homographies, quality scores, and 0-based IDs ready for Metashape, Meshroom, COLMAP, or your own solver.
 
----
-
-## Measured Accuracy & Performance
-
-### Validation Accuracy
-
-| Benchmark | Result | Notes |
+| Benchmark | Result | Peak RAM / Notes |
 | :--- | :---: | :--- |
-| Official fixtures `01.png` & `02.png` (`1920×1440`, 11 markers) | **11/11** (`prec=1.0000`, `rec=1.0000`) | S1–S3 parity `1.0000`, max delta `0.35 px` (`01.png`) / `0.38 px` (`02.png`) |
-| `8×8` oversampled synthetic targets (exact ground truth) | **3/3** (`L=0` & multi-level) | Center error `0.021 px` (tilted ellipse), `0.054 px` (circle), `0.131 px` (off-center) |
-
-### 24 MP Scaling (`6016×4000`, 12-thread CPU)
-
-| Mode | Wall Time / Throughput | Peak RAM (RSS) |
-| :--- | :---: | :---: |
-| Single 24 MP image — sequential (`-j 1`) | `~7.06 s` | `~759 MiB` |
-| Single 24 MP image — 4 threads (`-j 4`) | `~2.73 s` (`2.59×`) | `~737 MiB` |
-| Single 24 MP image — auto 12 threads (`-j 0`) | **`~2.10 s` (`3.37×`)** | **`~760 MiB`** |
-| Batch 24 MP (`-j 0 --max-concurrent-images 2`) | **`~1.45 s/image` (`~5×`)** | **`~2.45 GiB`** |
-
----
-
-## Choose Your Path
-
-<div class="grid cards" markdown>
-
--   🧭 **New to `cctag-rs`?**
-
-    ---
-
-    Install in 1 minute and complete your first printable-sheet photogrammetry survey step by step.
-
-    [Getting Started](getting-started.md) · [First Survey Tutorial](tutorials/first-survey.md)
-
--   🧰 **Cookbook (10 Recipes)**
-
-    ---
-
-    Copy-pasteable CLI, Python & Rust recipes: 24 MP batches, OpenCV webcam, 16-bit TIFF, PDF sheets, FastAPI, homographies.
-
-    [Open the Cookbook](cookbook.md)
-
--   🔍 **CLI & Photogrammetry**
-
-    ---
-
-    Batch folders, `init-config`, shell completions, and native exports for Metashape, Meshroom, and COLMAP.
-
-    [CLI Guide](cli-guide.md) · [Photogrammetry Workflows](photogrammetry-workflows.md)
-
--   🐍 **Python / Data / OpenCV**
-
-    ---
-
-    NumPy, zero-copy `BGR`, `bytes`/`BytesIO`, `iter_detect_batch` + `tqdm`, harmonized Pandas/Polars tables, `mypy --strict`.
-
-    [Python Guide](python-guide.md)
-
--   ⚙️ **Rust, C & WebAssembly**
-
-    ---
-
-    Reusable `Detector`, `#![forbid(unsafe_code)]`, optional feature flags, C ABI (`cctag-c`), and browser demo (`cctag-wasm`).
-
-    [Rust Guide](rust-guide.md) · [Live WASM Demo](https://norman-francois.github.io/cctag-rs/demo/)
-
--   🔧 **Troubleshooting & Reference**
-
-    ---
-
-    Visual decision flowchart for missed targets, `--debug-dir` recipes, all 33 `Params` fields, and S1–S7 internals.
-
-    [Troubleshooting & FAQ](troubleshooting.md) · [Parameters](parameters.md) · [Architecture](architecture.md)
-
-</div>
+| Official fixtures `01.png` & `02.png` (`1920×1440`, 11 markers) | **11/11** (`prec=1.0000`, `rec=1.0000`) | S1–S3 parity `1.0000`, max delta `0.35–0.38 px` (incl. ADR-0035 L=0 origin fix) |
+| `8×8` oversampled synthetic targets (exact ground truth) | **3/3** (`L=0` & multi-level) | Center error `0.021–0.131 px` |
+| Single 24 MP image (`6016×4000`, 12 threads, `-j 0`) | **`~2.10 s` (`3.37×`)** | **`~760 MiB`** RSS |
+| Batch 24 MP (`-j 0 --max-concurrent-images 2`) | **`~1.45 s/image` (`~5×`)** | **`~2.45 GiB`** RSS |

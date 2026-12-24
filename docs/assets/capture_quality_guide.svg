@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="430" viewBox="0 0 860 430" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
+  <!-- Background -->
+  <rect x="0" y="0" width="860" height="430" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+  <text x="28" y="34" font-size="17" font-weight="700" fill="#0f172a">Field Capture Guide: Good vs. Problematic Targets</text>
+  <text x="28" y="54" font-size="12" fill="#475569">Use this visual checklist together with cctag detect --all --debug-dir ./debug</text>
+
+  <!-- Panel 1: Ideal -->
+  <g transform="translate(26, 74)">
+    <rect x="0" y="0" width="258" height="160" rx="10" fill="#f0fdf4" stroke="#86efac" stroke-width="1.5"/>
+    <rect x="14" y="14" width="230" height="92" rx="6" fill="#e2e8f0"/>
+    <!-- Sharp centered marker with wide quiet zone -->
+    <rect x="85" y="16" width="88" height="88" fill="#ffffff"/>
+    <circle cx="129" cy="60" r="34" fill="#0f172a"/>
+    <circle cx="129" cy="60" r="30.6" fill="#ffffff"/>
+    <circle cx="129" cy="60" r="27.2" fill="#0f172a"/>
+    <circle cx="129" cy="60" r="23.8" fill="#ffffff"/>
+    <circle cx="129" cy="60" r="20.4" fill="#0f172a"/>
+    <circle cx="129" cy="60" r="17.0" fill="#ffffff"/>
+    <circle cx="129" cy="60" r="34" fill="none" stroke="#16a34a" stroke-width="1.8"/>
+    <text x="14" y="126" font-size="12.5" font-weight="700" fill="#166534">✓ Ideal Capture</text>
+    <text x="14" y="143" font-size="10.5" fill="#14532d">40–250 px, matte, wide margin, ≤ 60°</text>
+  </g>
+
+  <!-- Panel 2: Too small -->
+  <g transform="translate(301, 74)">
+    <rect x="0" y="0" width="258" height="160" rx="10" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.5"/>
+    <rect x="14" y="14" width="230" height="92" rx="6" fill="#e2e8f0"/>
+    <rect x="114" y="45" width="30" height="30" fill="#ffffff"/>
+    <circle cx="129" cy="60" r="7" fill="#334155"/>
+    <circle cx="129" cy="60" r="4" fill="#cbd5e1"/>
+    <circle cx="129" cy="60" r="2" fill="#475569"/>
+    <text x="14" y="126" font-size="12.5" font-weight="700" fill="#991b1b">✗ Too Small (&lt; 16 px Ø)</text>
+    <text x="14" y="143" font-size="10.5" fill="#7f1d1d">Move closer or print a larger target</text>
+  </g>
+
+  <!-- Panel 3: Clipped quiet zone -->
+  <g transform="translate(576, 74)">
+    <rect x="0" y="0" width="258" height="160" rx="10" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.5"/>
+    <rect x="14" y="14" width="230" height="92" rx="6" fill="#334155"/>
+    <!-- Dark background directly touching black outer ring -->
+    <circle cx="129" cy="60" r="34" fill="#0f172a"/>
+    <circle cx="129" cy="60" r="30.6" fill="#ffffff"/>
+    <circle cx="129" cy="60" r="27.2" fill="#0f172a"/>
+    <circle cx="129" cy="60" r="23.8" fill="#ffffff"/>
+    <circle cx="129" cy="60" r="20.4" fill="#0f172a"/>
+    <circle cx="129" cy="60" r="17.0" fill="#ffffff"/>
+    <text x="14" y="126" font-size="12.5" font-weight="700" fill="#991b1b">✗ Missing White Quiet Zone</text>
+    <text x="14" y="143" font-size="10.5" fill="#7f1d1d">Keep ≥ 20–30% white border (else NoSelectedCuts)</text>
+  </g>
+
+  <!-- Panel 4: Extreme perspective -->
+  <g transform="translate(26, 250)">
+    <rect x="0" y="0" width="258" height="160" rx="10" fill="#fff7ed" stroke="#fdba74" stroke-width="1.5"/>
+    <rect x="14" y="14" width="230" height="92" rx="6" fill="#e2e8f0"/>
+    <rect x="54" y="34" width="150" height="52" fill="#ffffff"/>
+    <g transform="translate(129, 60) rotate(-14)">
+      <ellipse cx="0" cy="0" rx="62" ry="7.2" fill="#0f172a"/>
+      <ellipse cx="0" cy="0" rx="55" ry="6.4" fill="#ffffff"/>
+      <ellipse cx="0" cy="0" rx="48" ry="5.6" fill="#0f172a"/>
+      <ellipse cx="0" cy="0" rx="41" ry="4.8" fill="#ffffff"/>
+      <ellipse cx="0" cy="0" rx="34" ry="4.0" fill="#0f172a"/>
+      <ellipse cx="0" cy="0" rx="27" ry="3.2" fill="#ffffff"/>
+    </g>
+    <text x="14" y="126" font-size="12.5" font-weight="700" fill="#9a3412">✗ Extreme Tilt (a / b &gt; 8.0)</text>
+    <text x="14" y="143" font-size="10.5" fill="#7c2d12">Rings merge → Rejected; keep ≤ 60° tilt</text>
+  </g>
+
+  <!-- Panel 5: Low contrast / glare -->
+  <g transform="translate(301, 250)">
+    <rect x="0" y="0" width="258" height="160" rx="10" fill="#fff7ed" stroke="#fdba74" stroke-width="1.5"/>
+    <rect x="14" y="14" width="230" height="92" rx="6" fill="#cbd5e1"/>
+    <rect x="85" y="16" width="88" height="88" fill="#e2e8f0"/>
+    <circle cx="129" cy="60" r="34" fill="#94a3b8"/>
+    <circle cx="129" cy="60" r="30.6" fill="#e2e8f0"/>
+    <circle cx="129" cy="60" r="27.2" fill="#94a3b8"/>
+    <circle cx="129" cy="60" r="23.8" fill="#e2e8f0"/>
+    <circle cx="129" cy="60" r="20.4" fill="#94a3b8"/>
+    <circle cx="129" cy="60" r="17.0" fill="#e2e8f0"/>
+    <!-- Glare streak -->
+    <ellipse cx="142" cy="48" rx="22" ry="11" transform="rotate(-28 142 48)" fill="#ffffff" fill-opacity="0.82"/>
+    <text x="14" y="126" font-size="12.5" font-weight="700" fill="#9a3412">✗ Low Contrast / Glare</text>
+    <text x="14" y="143" font-size="10.5" fill="#7c2d12">Use matte paper + --preset low-contrast</text>
+  </g>
+
+  <!-- Panel 6: 16-bit dark TIFF -->
+  <g transform="translate(576, 250)">
+    <rect x="0" y="0" width="258" height="160" rx="10" fill="#fff7ed" stroke="#fdba74" stroke-width="1.5"/>
+    <rect x="14" y="14" width="230" height="92" rx="6" fill="#09090b"/>
+    <circle cx="129" cy="60" r="34" fill="#0f172a"/>
+    <circle cx="129" cy="60" r="30.6" fill="#1e293b"/>
+    <circle cx="129" cy="60" r="27.2" fill="#0f172a"/>
+    <circle cx="129" cy="60" r="23.8" fill="#1e293b"/>
+    <circle cx="129" cy="60" r="20.4" fill="#0f172a"/>
+    <circle cx="129" cy="60" r="17.0" fill="#1e293b"/>
+    <text x="14" y="126" font-size="12.5" font-weight="700" fill="#9a3412">✗ Dark 16-bit Scientific TIFF</text>
+    <text x="14" y="143" font-size="10.5" fill="#7c2d12">Add --normalize-16bit (CLI) or scale to uint8</text>
+  </g>
+</svg>

@@ -2,6 +2,15 @@
 
 `cctag-core` is a **100% pure-Rust** library with **`#![forbid(unsafe_code)]`**, **MSRV `1.85`**, and a flat, FFI-friendly root public API (no generics, lifetimes, or trait bounds in core detection signatures).
 
+!!! tip "Native Rust API Reference (`docs.rs`)"
+    For complete, searchable type signatures, trait implementations, constants, and verified doc-tests, use **[docs.rs/cctag-core ↗](https://docs.rs/cctag-core)** — or build locally with:
+
+    ```bash
+    cargo doc -p cctag-core --all-features --no-deps --open
+    ```
+
+    New to `cctag-core`? Start with the **[Rust Quickstart Tutorial](../tutorials/rust-quickstart.md)**.
+
 ---
 
 ## 1. Cargo Configuration & Feature Flags
@@ -110,9 +119,23 @@ use cctag_core::{
 
 - `detect(&gray, &params)` and `detect_with_bank(&gray, &params, &bank)`
 - `detect_file(path, &params)` *(requires `feature = "image-io"`)*
+- `detect_image(&dynamic_image, &params)`
 - `detect_raw_gray(data, width, height, stride, &params)`
 - `detect_raw_rgb`, `detect_raw_bgr`, `detect_raw_rgba`, `detect_raw_bgra`
+- `color_buffer_to_gray(data, width, height, channels, bgr)` — OpenCV-compatible BT.601 grayscale conversion helper
 - `detect_batch(&[&img1, &img2], &params)` and `detect_batch_with_bank(...)`
+
+### Root Types & Constants
+
+In addition to `Detector`, `Params`, `MarkerBank`, `DetectedMarker`, `DetectionStatus`, `Ellipse`, `PaperSize`, `PdfSheetOptions`, and `CctagError` / `Result`, the crate root re-exports:
+
+- `Scalar` (`f32` alias used throughout the pipeline)
+- `Point2` (affine 2D pixel coordinate struct)
+- `EdgeId` (`u32` edge index) and `EdgePoint` (Canny edge point with gradient and voting metadata)
+- `MAX_IMAGE_DIMENSION` (`32_768` pixels max width/height)
+- `MAX_IDENTIFICATION_DISTANCE` (`0.6` Euclidean distance threshold in `MarkerBank::identify`)
+
+See **[Parameters Reference](../reference/parameters.md)** for all 33 `Params` fields and **[Compatibility & Stability](../reference/compatibility.md)** for `#[non_exhaustive]` and `0.x` SemVer guarantees.
 
 ---
 
@@ -233,7 +256,7 @@ cargo run --release --features internals -p cctag-core --example dump_stages -- 
 
 ## 7. C FFI and WebAssembly
 
-Full guides: [C / C++ Guide](c-guide.md) and [WebAssembly Guide](wasm-guide.md).
+Full references: [C / C++ API Reference](../reference/c-api.md) and [WebAssembly API Reference](../reference/wasm-api.md).
 
 Beyond Rust, Python, and the CLI, the repository provides two lightweight companion crates:
 

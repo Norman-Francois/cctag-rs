@@ -2,6 +2,14 @@
 
 The Python package **`cctag-rs`** wraps `cctag-core` via PyO3 + `rust-numpy` (`abi3`, Python `3.9+`) with full PEP 561 type stubs (`_cctag.pyi`). The Python **GIL is released** during detection and batch execution, so Rayon uses all CPU cores natively.
 
+!!! tip "Looking for exact signatures, return types, or exceptions?"
+    - **[Python API Reference](../reference/python-api.md)** — auto-generated NumPy-style reference for every exported class, method, property, exception, and type alias.
+    - **[Parameters Reference](../reference/parameters.md)** — all 33 `Params` fields, defaults, validation invariants, and presets.
+    - **[Python & OpenCV Quickstart](../tutorials/python-opencv.md)** — step-by-step tutorial for newcomers.
+
+!!! note "`v0.1.0` pre-release note"
+    If `pip install cctag-rs` is not yet published in your environment, build locally with `maturin develop -m crates/cctag-py/Cargo.toml --release` (see [Getting Started](../tutorials/getting-started.md#3-installing-the-python-package-cctag-rs)).
+
 ```bash
 pip install cctag-rs
 pip install "cctag-rs[pandas,polars,pillow]"   # optional DataFrame / Pillow extras
@@ -85,7 +93,7 @@ detector = cctag.Detector(params=reloaded)
 res = detector.detect(target, reliable_only=True)
 ```
 
-You can also pass a custom marker bank via `cctag.MarkerBank.from_file("bank.txt")` or `cctag.MarkerBank.from_text(...)` to `Detector(params=..., bank=bank)`.
+You can also pass a custom marker bank via `cctag.MarkerBank.from_file("bank.txt")` or `cctag.MarkerBank.from_text(...)` to `Detector(params=..., bank=bank)`. Look up or match signatures directly with `bank.signature(index)`, `bank.identify_zero_based(ratios)` (matches `Marker.id`), or `bank.identify(ratios)` (1-based upstream convention). See [`MarkerBank`](../reference/python-api.md#configuration-marker-banks) for details.
 
 ---
 
@@ -200,9 +208,10 @@ pts_plane = m.image_to_plane_many(pts)   # float32 np.ndarray (N, 2)
 pts_back = m.plane_to_image_many(pts_plane)
 
 # Concentric ellipses (ordered innermost to outermost)
+inner = m.inner_ellipse
 outer = m.outer_ellipse
 if outer is not None:
-    print(outer.center, outer.a, outer.b, outer.angle, outer.area, outer.eccentricity)
+    print(outer.center, outer.a, outer.b, outer.angle, outer.area, outer.eccentricity, outer.bbox)
     contour = outer.sample_points(64)    # float32 np.ndarray (64, 2)
     C = outer.conic()                    # float32 np.ndarray (3, 3): x^T C x = 0
     inside = outer.contains(m.x, m.y)    # True
@@ -297,7 +306,7 @@ Exception
 
 ## 7. Static Typing (`mypy --strict`)
 
-`cctag-rs` ships a `py.typed` marker and complete PEP 561 stubs in `cctag/_cctag.pyi`. Your downstream project can type-check strictly:
+`cctag-rs` ships a `py.typed` marker and complete PEP 561 stubs in `cctag/_cctag.pyi` (annotated with `ColorOrder`, `ErrorPolicy`, `ImageSource`, and `PILImageLike`). Your downstream project can type-check strictly:
 
 ```bash
 mypy --strict your_script.py

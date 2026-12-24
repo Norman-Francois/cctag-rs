@@ -3,7 +3,7 @@
 `cctag-c` exposes `cctag-core` through a small, stable **C ABI**. Use it to embed CCTag detection in C, C++, or any language with a C FFI (Go, C#, Swift, Zig, ...). It is built as `cdylib`, `staticlib` and `rlib`.
 
 !!! note "Scope"
-    `cctag-c` focuses on detection: it exposes `CctagParams` (including thread count, thresholds, pyramid layers, and `CCTAG_PRESET_*` presets), a reusable opaque `CctagDetector` handle, and strided grayscale/RGB/BGR entry points — with no overlay, PDF, or marker generator. Need more? Use the [Rust](rust-guide.md), [Python](python-guide.md) or CLI interfaces.
+    `cctag-c` focuses on detection: it exposes `CctagParams` (including thread count, thresholds, pyramid layers, and `CCTAG_PRESET_*` presets), a reusable opaque `CctagDetector` handle, and strided grayscale/RGB/BGR entry points — with no overlay, PDF, or marker generator. Need more? Use the [Rust](../guides/rust.md), [Python](../guides/python.md), or [CLI](../guides/cli.md) interfaces.
 
     `cctag-c` disables `cctag-core`'s default features (`serde`, `image-io`, `pdf`, `overlay`) to keep binaries lean. An optional `parallel` feature (enabled by default) controls Rayon multithreading.
 

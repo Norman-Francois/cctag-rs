@@ -11,7 +11,7 @@ This guide covers installing `cctag-rs` for the **CLI**, **Python**, or **Rust**
 | **CLI (`cctag`)** | One-off checks, photogrammetry batches, printable SVG/PNG/PDF targets, shell scripts | Prebuilt binary *or* Rust `1.85+` |
 | **Python (`cctag-rs`)** | OpenCV/NumPy pipelines, Jupyter notebooks, Pandas/Polars analysis | Python `3.9+` (import name: `cctag`) |
 | **Rust (`cctag-core`)** | High-performance apps, embedded pipelines, zero-unsafe core integration | Rust `1.85+` (`MSRV`) |
-| **C (`cctag-c`) / WASM (`cctag-wasm`)** | Existing C/C++ hosts or in-browser detection demos | See [C Guide](c-guide.md) / [WASM Guide](wasm-guide.md) |
+| **C (`cctag-c`) / WASM (`cctag-wasm`)** | Existing C/C++ hosts or in-browser detection demos | See [C / C++ API Reference](../reference/c-api.md) / [WASM API Reference](../reference/wasm-api.md) |
 
 ---
 
@@ -70,8 +70,9 @@ cctag --version
 
 ## 3. Installing the Python Package (`cctag-rs`)
 
-!!! note "Package name vs import name"
+!!! note "Package name, import name & `v0.1.0` status"
     The PyPI distribution is **`cctag-rs`**, while the Python module you import is **`cctag`**.
+    `v0.1.0` is currently in pre-release while PyPI publishing is being finalized — if `pip install cctag-rs` is not yet available in your environment, build from source with `maturin` below.
 
 ```bash
 # Core package (NumPy >= 1.22 required)
@@ -192,4 +193,4 @@ Let's generate a calibration target and verify detection end-to-end:
     }
     ```
 
-Ready to dive deeper? Continue to the **[CLI Guide](cli-guide.md)**, **[Python Guide](python-guide.md)**, or **[Rust Guide](rust-guide.md)**.
+Ready to dive deeper? Continue to the **[CLI Guide](../guides/cli.md)**, **[Python & OpenCV Tutorial](python-opencv.md)**, **[Python Guide](../guides/python.md)**, **[Rust Quickstart](rust-quickstart.md)**, or **[Rust Guide](../guides/rust.md)** — or try the **[Live WASM Demo](https://norman-francois.github.io/cctag-rs/demo/)** with zero installation.

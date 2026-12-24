@@ -100,7 +100,7 @@ Pass `--format` to write output ready for your downstream software:
 | `colmap` | Space-delimited text | Header comments + `# <image_path>` sections with `<x_px> <y_px> <marker_id>` lines (`-1` if unidentified) |
 
 !!! note "CSV `scale` column"
-    The CLI CSV header includes `image` as its first column and omits `scale` (`image,id,status,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level`). The Python DataFrame/CSV helpers include `scale` (and `is_reliable` in DataFrames). See the [Python Guide](python-guide.md#4-detectionresult-harmonized-exports-jupyter-view) for the exact table.
+    The CLI CSV header includes `image` as its first column and omits `scale` (`image,id,status,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level`). The Python DataFrame/CSV helpers include `scale` (and `is_reliable` in DataFrames). See the [Python Guide](python.md#harmonized-column-schemas) for the exact table.
 
 ### JSON Marker Field Details
 

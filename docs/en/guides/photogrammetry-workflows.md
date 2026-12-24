@@ -1,6 +1,6 @@
 # Photogrammetry Workflows
 
-This guide walks through an end-to-end field photogrammetry workflow with `cctag-rs`: **printing calibrated targets**, **capturing sharp imagery**, **exporting detections to Metashape, Meshroom, or COLMAP**, and running a **reproducible 24 MP benchmark**.
+This guide focuses on **printing calibrated targets**, **exporting detections to Metashape, Meshroom, or COLMAP**, and running a **reproducible 24 MP benchmark**. If you are running your first survey end to end, start with the **[First Photogrammetry Survey Tutorial](../tutorials/first-survey.md)** instead.
 
 ---
 

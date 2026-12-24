@@ -120,46 +120,8 @@ Grouped on `Params` in accordance with [ADR-0008](https://github.com/Norman-Fran
 
 ---
 
-## 5. Troubleshooting & Tuning Recipes
+## 5. Troubleshooting & Tuning
 
-### "My marker isn't detected at all"
+Looking for symptoms like *"my marker wasn't detected"*, *"false positives"*, *"16-bit TIFF looks black"*, or *"24 MP batch runs out of memory"*?
 
-1. Run with `--debug-dir ./debug --all` (CLI) to check whether the candidate was **missed geometrically** or **found as `Unidentified`**.
-2. If it does **not** appear even with `--all`:
-   - Too small (`< 50 px` outer perimeter, `~16 px` diameter): move closer or increase focal length.
-   - Too large (`> 250 px` radius on 24 MP): try `--preset large-markers` (`--layers 5` or `6`).
-   - Low contrast / hazy / 12-bit TIFF: try `--normalize-16bit` and `--preset low-contrast`.
-3. If it appears as **`Unidentified`**:
-   - Check the white guard margin around the outer black ring (≥ 20–30% of outer radius).
-   - Check for specular glare, motion blur wiping out inner crowns, or wrong `-n` (`3` vs `4`).
-   - Only as a last resort, slightly lower `min_ident_proba` (watch for false positives).
-
-### "I get false positives"
-
-- Keep `reliable_only` / default CLI filtering enabled (do not pass `--all` in production).
-- Raise `min_ident_proba` slightly (e.g., `1e-5`) and/or tighten `canny_thr_low` / `canny_thr_high`.
-- Confirm `n_crowns` matches your printed targets (`3` for `0..=31`, `4` for `0..=127`).
-
-### "Low contrast or dark indoor shots"
-
-```bash
-cctag detect -i indoor.jpg --preset low-contrast --debug-dir ./debug
-```
-
-If using 12-bit or 14-bit scientific TIFF/PNG files, add `--normalize-16bit`.
-
-### "Huge close-up marker"
-
-```bash
-cctag detect -i closeup.jpg --preset large-markers --layers 6
-```
-
-Each extra pyramid layer halves image dimensions again, allowing `dist_search = 30` to span twice as many full-resolution pixels.
-
-### "My machine swaps / freezes on 24+ MP batches"
-
-```bash
-cctag detect -i ./survey_24mp --preset low-memory -j 4
-```
-
-Setting `max_concurrent_images = 1` keeps peak RAM near `~760–800 MiB` on 24 MP photos while still parallelizing *inside* each image across your CPU threads.
+See the visual decision flowchart, `--debug-dir` walkthrough, and quick-fix table in **[Troubleshooting & FAQ](../guides/troubleshooting.md)**.

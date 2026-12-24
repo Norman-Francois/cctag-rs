@@ -11,7 +11,7 @@ By the end, you will have:
 5. Inspected the exported table in Python (Pandas / Polars) or your photogrammetry software.
 
 !!! info "Prerequisites"
-    You only need the `cctag` CLI installed (see **[Getting Started](../getting-started.md)**). Python is only needed for the optional Step 5 inspection snippet.
+    You only need the `cctag` CLI installed (see **[Getting Started](getting-started.md)**). Python is only needed for the optional Step 5 inspection snippet.
 
 ---
 
@@ -126,7 +126,7 @@ Inside `./debug_0003/`, `cctag` writes:
 1. A **debug overlay PNG** showing *every* candidate (`Reliable` in green, `Unidentified` / `NoSelectedCuts` / `Rejected` in orange) so you can immediately see whether the marker was *localized* or never *seen* by Canny.
 2. A **diagnostic summary JSON** containing luminance min/max/mean/contrast range, per-status counts, and actionable beginner hints (for example, low contrast or 16-bit dynamic range warnings).
 
-See **[Troubleshooting & FAQ](../troubleshooting.md)** for the full visual decision flowchart.
+See **[Troubleshooting & FAQ](../guides/troubleshooting.md)** for the full visual decision flowchart.
 
 ---
 
@@ -171,6 +171,6 @@ pd.DataFrame(rows).to_csv("survey_python.csv", index=False)
 
 ## Next Steps
 
-- Explore 10 ready-to-copy recipes in the **[Cookbook](../cookbook.md)**.
-- Read detailed import steps for Metashape, Meshroom, and COLMAP in **[Photogrammetry Workflows](../photogrammetry-workflows.md)**.
-- Keep the **[Troubleshooting & FAQ](../troubleshooting.md)** flowchart handy during field shoots.
+- Explore 10 ready-to-copy recipes in the **[Cookbook](../guides/cookbook.md)**.
+- Read detailed import steps for Metashape, Meshroom, and COLMAP in **[Photogrammetry Workflows](../guides/photogrammetry-workflows.md)**.
+- Keep the **[Troubleshooting & FAQ](../guides/troubleshooting.md)** flowchart handy during field shoots.

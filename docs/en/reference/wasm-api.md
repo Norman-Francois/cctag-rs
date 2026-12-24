@@ -25,6 +25,8 @@ Open <http://localhost:8000>. The hosted version is deployed by `pages.yml` at [
 
 ## 3. API
 
+Generated TypeScript declarations for the ES module live in [`web/pkg/cctag_wasm.d.ts`](https://github.com/Norman-Francois/cctag-rs/blob/master/web/pkg/cctag_wasm.d.ts).
+
 | Function | Signature | Description |
 | :--- | :--- | :--- |
 | `version` | `() => string` | Crate version. |

@@ -1,6 +1,10 @@
 # Troubleshooting & FAQ
 
-When a marker is not detected on a real photograph, it almost always comes down to **one of six physical or configuration causes**. Use the flowchart and diagnostic command below to pinpoint it in under a minute.
+When a marker is not detected on a real photograph, it almost always comes down to **one of six physical or configuration causes**. Use the visual guide, flowchart, and diagnostic command below to pinpoint it in under a minute.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Norman-Francois/cctag-rs/master/docs/assets/capture_quality_guide.svg" alt="Six-panel visual guide comparing ideal CCTag capture against small size, missing white quiet zone, extreme tilt, low contrast/glare, and dark 16-bit TIFF" width="96%" />
+</p>
 
 ---
 
