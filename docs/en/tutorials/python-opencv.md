@@ -102,7 +102,7 @@ cv2.imwrite("overlay_bgr.png", annotated_bgr)
 ## Step 5 — Export to CSV, JSON, or DataFrames
 
 ```python
-# JSON string compatible with the CLI
+# Flat JSON array (see Python Guide §4 for CLI vs. Python JSON schema comparison)
 json_text = markers.to_json(indent=2)
 
 # CSV string (and optionally write to disk)

@@ -63,6 +63,18 @@ You get two files inside `./debug/`:
   },
   "hints": [
     "Low image contrast detected — try `--preset low-contrast`."
+  ],
+  "markers": [
+    {
+      "id": null,
+      "center": { "x": 642.1, "y": 418.7 },
+      "ellipses": [ ... ],
+      "homography": [ ... ],
+      "pyramid_level": 0,
+      "scale": 1.0,
+      "quality": 0.42,
+      "status": "Unidentified"
+    }
   ]
 }
 ```

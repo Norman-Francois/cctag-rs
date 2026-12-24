@@ -23,7 +23,7 @@ pip install "cctag-rs[pandas,polars,pillow]"   # optional DataFrame / Pillow ext
 
 - **File path**: `str` or `os.PathLike[str]` (PNG, JPEG, TIFF, BMP)
 - **Encoded bytes in memory**: `bytes`, `bytearray`, or `io.BytesIO` *(decoded in Rust — Pillow not required!)*
-- **NumPy array**: `np.ndarray` of dtype `uint8`, shape `(H, W)` or `(H, W, 3)` / `(H, W, 4)`
+- **NumPy array**: `np.ndarray` of dtype `uint8`, shape `(H, W)` or `(H, W, 1|3|4)`
 - **OpenCV BGR frame**: pass `color_order="bgr"` (zero Python-side channel copy)
 - **PIL / Pillow image**: accepted via duck-typing (`PILImageLike` protocol)
 
@@ -82,7 +82,7 @@ reloaded.num_threads = 4
 reloaded.validate()
 ```
 
-`Params` supports `copy.copy()`, `copy.deepcopy()`, and `pickle` serialization (`__getstate__` / `__setstate__`).
+`Params` supports `copy.copy()`, `copy.deepcopy()`, and `pickle` serialization (`__getstate__` / `__setstate__`). `Params.from_json()` accepts partial JSON objects (missing fields default) and rejects unknown keys or malformed values with `InvalidParamsError`.
 
 !!! note "`num_threads` in Python vs CLI"
     In Python, pass **`num_threads=None`** (or **`threads=None`**) for automatic multi-threading across all CPU cores, `1` for sequential execution, or `>= 2` for a fixed pool size. Unlike the CLI flag `-j 0`, passing `0` in Python raises `InvalidParamsError`.
@@ -162,26 +162,29 @@ with ThreadPoolExecutor(max_workers=4) as pool:
 
 ```python
 res.reliable              # DetectionResult containing only Status.Reliable markers
-res.by_id(0)              # First reliable Marker with ID 0 (or None)
+res.by_id(0)              # First matching Marker (prefers Reliable, falls back to any status; or None)
 res.to_dict_by_id()       # {id: Marker}
 res.ids()                 # list[int | None]
 res.centers()             # np.ndarray float32 of shape (N, 2)
-res.to_dicts()            # list[dict[str, Any]] (includes homography)
-res.to_json(indent=2)     # JSON string compatible with cctag-cli
+res.to_dicts()            # list[dict[str, Any]] (includes (3, 3) homography; outer_* omitted if None)
+res.to_json(indent=2)     # Flat JSON array string (differs from nested CLI DetectedMarker JSON)
 res.to_csv("out.csv")     # Writes CSV (returns text if path is omitted)
 df_pd = res.to_pandas()   # Requires cctag-rs[pandas]
 df_pl = res.to_polars()   # Requires cctag-rs[polars]
 ```
 
-### Harmonized Column Schemas
+### Harmonized Export Schemas (Python vs. CLI / WASM)
 
-| Method | Exact Columns |
-| :--- | :--- |
-| `to_csv()` | `id,status,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level,scale` |
-| `to_pandas()` | `id,status,is_reliable,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level,scale` |
-| `to_polars()` | `id,status,is_reliable,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level,scale` |
+| Surface | Format | Exact Fields / Columns |
+| :--- | :--- | :--- |
+| `res.to_csv()` | CSV | `id,status,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level,scale` |
+| `res.to_pandas()` / `res.to_polars()` | DataFrame | `id,status,is_reliable,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level,scale` |
+| `res.to_json()` / `res.to_dicts()` | Flat JSON / dict | `id,x,y,quality,status,is_reliable,pyramid_level,scale,homography` *(9 floats in JSON, `(3, 3)` ndarray in `to_dicts`)*, plus optional `outer_a,outer_b,outer_angle` *(omitted when `outer_ellipse is None`)* |
+| `cctag --csv` *(CLI)* | CSV | `image,id,status,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level` *(adds `image`, omits `scale`)* |
+| `cctag --json` / `cctag-wasm` | Nested JSON | Rust `DetectedMarker`: `id,center:{x,y},ellipses:[{center:{x,y},a,b,angle},...],homography[9],pyramid_level,scale,quality,status` |
+| `cctag --format metashape/meshroom/colmap` | Photogrammetry | See **[Photogrammetry Workflows](photogrammetry-workflows.md)** |
 
-Empty `DetectionResult(())` values still return DataFrames with these exact column names.
+Empty `DetectionResult(())` values still return DataFrames with these exact column names. Note that **`Params.to_json()`** *is* strictly compatible with `cctag --config params.json` (unlike `DetectionResult.to_json()`).
 
 ### Sub-Pixel Geometry & Homography (`Marker`, `Ellipse`, `Status`)
 

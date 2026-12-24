@@ -361,7 +361,7 @@ impl Params {
     /// Maximum semi-axis ratio (`a / b`) allowed during final validation.
     pub const AXIS_RATIO_STRICT_MAX: f32 = 8.0;
 
-    /// Elliptic hull width used during full-resolution reprojection.
+    /// Elliptic hull width used during final S5 validation.
     pub const RETRO_HULL_WIDTH: f32 = 3.6;
     /// Maximum number of outlier-removal iterations.
     pub const OUTLIER_MAX_ITERATIONS: usize = 60;

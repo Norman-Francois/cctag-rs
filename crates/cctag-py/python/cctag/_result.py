@@ -182,10 +182,20 @@ class DetectionResult(Sequence[Marker]):
         return [m.to_dict() for m in self._markers]
 
     def to_json(self, *, indent: int | None = 2) -> str:
-        """Export detections as a JSON array string compatible with ``cctag`` CLI.
+        """Export detections as a JSON array string using the flat Python schema.
 
-        Unlike :meth:`to_dicts`, each marker's ``homography`` is flattened to a
-        9-element row-major list so the output is strictly JSON-serializable.
+        Each marker is serialized via :meth:`Marker.to_dict` with ``homography``
+        flattened to a 9-element row-major list (keys: ``id``, ``x``, ``y``,
+        ``quality``, ``status``, ``is_reliable``, ``pyramid_level``, ``scale``,
+        ``homography``, plus optional ``outer_a``, ``outer_b``, ``outer_angle``
+        when an outer ellipse is present).
+
+        Notes
+        -----
+        This flat schema differs from ``cctag --json`` and ``cctag-wasm``, which
+        serialize Rust's nested ``DetectedMarker`` (``center``, ``ellipses``).
+        Only :meth:`Params.to_json` shares the exact JSON schema with the CLI
+        (``--config``).
 
         Parameters
         ----------
@@ -195,7 +205,7 @@ class DetectionResult(Sequence[Marker]):
         Returns
         -------
         str
-            JSON-encoded array of marker objects.
+            JSON-encoded array of flat marker objects.
         """
         payload = []
         for m in self._markers:

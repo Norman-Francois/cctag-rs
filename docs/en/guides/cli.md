@@ -100,7 +100,7 @@ Pass `--format` to write output ready for your downstream software:
 | `colmap` | Space-delimited text | Header comments + `# <image_path>` sections with `<x_px> <y_px> <marker_id>` lines (`-1` if unidentified) |
 
 !!! note "CSV `scale` column"
-    The CLI CSV header includes `image` as its first column and omits `scale` (`image,id,status,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level`). The Python DataFrame/CSV helpers include `scale` (and `is_reliable` in DataFrames). See the [Python Guide](python.md#harmonized-column-schemas) for the exact table.
+    The CLI CSV header includes `image` as its first column and omits `scale` (`image,id,status,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level`). The Python JSON/CSV/DataFrame helpers also use a flat schema distinct from CLI `--json`. See the [Python Guide](python.md#harmonized-export-schemas-python-vs-cli-wasm) for the exact side-by-side comparison table.
 
 ### JSON Marker Field Details
 
@@ -147,7 +147,7 @@ cctag detect -i difficult.png --debug-dir ./debug --all
 
 For each image, `cctag` writes:
 
-1. **`<name>_debug.json`** — image dimensions, 16-bit normalization flag, luminance stats (`min`, `max`, `mean`, `contrast_range`), counts by status (`reliable`, `unidentified`, `no_selected_cuts`, `rejected`), and actionable **beginner hints** (e.g., low contrast, tiny or huge target suggestions).
+1. **`<name>_debug.json`** — image dimensions, 16-bit normalization flag, luminance stats (`min`, `max`, `mean`, `contrast_range`), counts by status (`reliable`, `unidentified`, `no_selected_cuts`, `rejected`), actionable **beginner hints** (e.g., low contrast, tiny or huge target suggestions), and the full **`markers`** array of all detected candidates.
 2. **`<name>_debug_overlay.png`** — color overlay drawing **all** detected candidates (reliable in green, unidentified/other in orange).
 
 ### 16-Bit Scientific Images (`--normalize-16bit`)
@@ -235,5 +235,5 @@ On high-resolution imagery (24 MP+), peak RAM is governed mainly by `--max-concu
 | :--- | :---: | :--- | :--- | :--- |
 | **1080p / 2 MP** | `~80–120 MiB` | `-j 0 --max-concurrent-images 4` | `-j 0 --max-concurrent-images 8` | `-j 0 --max-concurrent-images 12` |
 | **12 MP** | `~380 MiB` | `-j 0 --max-concurrent-images 2` | `-j 0 --max-concurrent-images 4` | `-j 0 --max-concurrent-images 6` |
-| **24 MP (`6016×4000`)** | **`~760 MiB`** *(measured)* | `-j 0 --max-concurrent-images 1` *(~800 MiB)* | **`-j 0 --max-concurrent-images 2`** *(default, ~2.45 GiB)* | `-j 0 --max-concurrent-images 4` |
+| **24 MP (`6016×4000`)** | **`~760 MiB`** *(pre-ADR-0040..0042 baseline)* | `-j 0 --max-concurrent-images 1` *(~800 MiB)* | **`-j 0 --max-concurrent-images 2`** *(default, ~2.45 GiB)* | `-j 0 --max-concurrent-images 4` |
 | **48–60 MP** | `~1.5–2.0 GiB` | `-j 4 --max-concurrent-images 1` | `-j 0 --max-concurrent-images 1` | `-j 0 --max-concurrent-images 2` |
