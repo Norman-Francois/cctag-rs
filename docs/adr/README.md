@@ -41,3 +41,6 @@
 | [0037](0037-ergonomie-api-generateur-overlay.md) | API ergonomics, raw inputs, SVG/PNG generator, CSV, and `overlay` feature | Accepted |
 | [0038](0038-binding-python-pyo3.md) | Python bindings `cctag` via PyO3, `rust-numpy`, and Maturin (`abi3`) | Accepted |
 | [0039](0039-correctifs-parite-algorithme-et-validation.md) | S2–S7 algorithmic parity fixes and validation hardening | Accepted |
+| [0040](0040-filtre-dog-separable-f32.md) | Strip-based rank-1 separable 9x9 DoG gradient in `f32` | Accepted |
+| [0041](0041-grid-search-lockstep-s7.md) | 25-point lock-step S7 grid search and `h_inv` hoisting | Accepted |
+| [0042](0042-profil-release-lto.md) | Release LTO and single codegen unit profiles | Accepted |

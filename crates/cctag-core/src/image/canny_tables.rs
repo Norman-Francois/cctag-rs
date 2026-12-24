@@ -2,6 +2,26 @@
 // Ne pas editer : fidélite bit-à-bit de Canny et du thinning.
 #![allow(clippy::excessive_precision)]
 
+/// Facteurs 1D de rang 1 de `KERNEL_DX` (`K[r][c] = G[r] * D[c]`).
+///
+/// Noyau gaussien pair `G` pour les décalages `0..=4` (`G[-k] = G[k]`).
+pub const KERNEL_G_1D: [f32; 5] = [
+    1.0,
+    0.6065306597126334,
+    0.1353352832366127,
+    0.011108996538242306,
+    0.00033546262790251185,
+];
+
+/// Noyau dérivé impair `D` pour les décalages `1..=4` (`D[0] = 0`, `D[-k] = -D[k]`).
+pub const KERNEL_D_1D: [f32; 4] = [
+    0.193064705260108,
+    0.086157117207395,
+    0.010608310271112,
+    0.000427124283626,
+];
+
+#[cfg(test)]
 pub const KERNEL_DX: [f32; 81] = [
     -0.000000143284235,
     -0.000003558691641,

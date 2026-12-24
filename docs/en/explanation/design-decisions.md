@@ -2,7 +2,7 @@
 
 All major design choices in **`cctag-rs`** are documented as numbered Architecture Decision Records in [`docs/adr/`](https://github.com/Norman-Francois/cctag-rs/tree/master/docs/adr) on GitHub (full table: [docs/adr/README.md](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/README.md)).
 
-Below is a thematic index of all **39** ADRs.
+Below is a thematic index of all **42** ADRs.
 
 ---
 
@@ -55,7 +55,7 @@ Below is a thematic index of all **39** ADRs.
 | [0032](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0032-parite-vote-flow-dedup.md) | Exact parity for voting, flow components, assembly, and deduplication | Accepted |
 | [0039](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0039-correctifs-parite-algorithme-et-validation.md) | S2–S7 algorithmic parity fixes and validation hardening | Accepted |
 
-## 4. Parallelism, Memory & Validation Strategy
+## 4. Parallelism, Performance, Memory & Validation Strategy
 
 | ADR | Title | Status |
 | :--- | :--- | :---: |
@@ -64,3 +64,6 @@ Below is a thematic index of all **39** ADRs.
 | [0027](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0027-golden-officiel.md) | Versioned official fixtures | Accepted |
 | [0034](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0034-validation-etape-par-etape.md) | Standalone C++ oracle harness and step-by-step validation | Accepted |
 | [0036](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0036-parallelisme-cpu-rayon.md) | Deterministic CPU parallelism (`rayon`) and 24 MP memory control | Accepted |
+| [0040](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0040-filtre-dog-separable-f32.md) | Strip-based rank-1 separable `9×9` DoG gradient in `f32` | Accepted |
+| [0041](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0041-grid-search-lockstep-s7.md) | 25-point lock-step S7 grid search and `h_inv` hoisting | Accepted |
+| [0042](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0042-profil-release-lto.md) | Release LTO and single codegen unit profiles | Accepted |

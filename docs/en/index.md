@@ -79,7 +79,7 @@ No OpenCV. No Eigen. No Boost. No CUDA. Just a fast, memory-bounded detector ava
 
     ---
 
-    Explore the S1–S7 pipeline, mathematical parity with `alicevision/CCTag`, oracle validation protocol, and 39 ADRs.
+    Explore the S1–S7 pipeline, mathematical parity with `alicevision/CCTag`, oracle validation protocol, and 42 ADRs.
 
     [Architecture](explanation/architecture.md) · [Algorithm Internals](explanation/algorithm-internals.md) · [ADRs](explanation/design-decisions.md)
 

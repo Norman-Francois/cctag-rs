@@ -25,7 +25,7 @@
 //! | **Architecture & Determinism** | <https://norman-francois.github.io/cctag-rs/explanation/architecture/> |
 //! | **Algorithm Internals (S1–S7)** | <https://norman-francois.github.io/cctag-rs/explanation/algorithm-internals/> |
 //! | **Oracle Validation** | <https://norman-francois.github.io/cctag-rs/explanation/oracle-validation/> |
-//! | **Architecture Decision Records (0001–0039)** | <https://norman-francois.github.io/cctag-rs/explanation/design-decisions/> |
+//! | **Architecture Decision Records (0001–0042)** | <https://norman-francois.github.io/cctag-rs/explanation/design-decisions/> |
 //! | **Live WebAssembly Demo** | <https://norman-francois.github.io/cctag-rs/demo/> |
 //!
 //! ## Key Rust entry points

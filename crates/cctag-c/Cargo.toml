@@ -23,3 +23,7 @@ parallel = ["cctag-core/parallel"]
 
 [dependencies]
 cctag-core = { path = "../cctag-core", default-features = false }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

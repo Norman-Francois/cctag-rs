@@ -31,7 +31,7 @@ Upstream `alicevision/CCTag` applies a legacy `+0.5 px` shift to markers detecte
 
 ### Bit-for-Bit Rayon Determinism (ADR-0036)
 Parallelism never changes floating-point results:
-1. **Fixed summation order** in S2 (`filter_9x9` accumulates `(ky, kx)` identically per row).
+1. **Fixed summation order** in S2 (`gradients_separable_9x9` uses a deterministic strip-based rank-1 separable `9×9` DoG filter per [ADR-0040](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0040-filtre-dog-separable-f32.md)).
 2. **Ordered reductions** in S3 (parallel per-point voting followed by sequential aggregation in ascending `EdgeId` order).
 3. **Isolated PRNG stream** per image (`Pcg32` consumed sequentially in S4–S6; S7 identification is purely read-only and parallelized safely).
 
@@ -79,5 +79,5 @@ cargo +nightly fuzz run params_json -- -max_total_time=60
 
 - **[Algorithm Internals (S1–S7)](algorithm-internals.md)** — exact math and C++ parity per stage.
 - **[Oracle Validation](oracle-validation.md)** — comparison protocol against `alicevision/CCTag`.
-- **[Design Decisions (ADRs)](design-decisions.md)** — thematic index of all **39** ADRs.
+- **[Design Decisions (ADRs)](design-decisions.md)** — thematic index of all **42** ADRs (including release LTO per ADR-0042 and lock-step S7 search per ADR-0041).
 - **[Known Limitations](limitations.md)** — operational limits and non-goals.
