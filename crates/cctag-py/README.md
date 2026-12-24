@@ -86,4 +86,6 @@ pdf_bytes = cctag.generate_pdf_sheet(ids=list(range(16)), crowns=3, paper="a4")
 - Missing or unreadable files raise `FileNotFoundError` / `OSError`; invalid `on_error` raises `ValueError`.
 - Domain exception hierarchy: `CctagError` ← `InvalidParamsError`, `InvalidImageError`, `BankError`.
 - Interactive notebook: [`examples/quickstart.ipynb`](https://github.com/Norman-Francois/cctag-rs/blob/master/examples/quickstart.ipynb).
-- Full Python Guide (geometry, GIL, streaming batch, Jupyter, `mypy --strict`): [norman-francois.github.io/cctag-rs/python-guide/](https://norman-francois.github.io/cctag-rs/python-guide/).
+- Full Python Guide (geometry, GIL, streaming batch, Jupyter, `mypy --strict`): [norman-francois.github.io/cctag-rs/guides/python/](https://norman-francois.github.io/cctag-rs/guides/python/).
+- Complete Python API Reference (NumPy-style docstrings, parameters, return types, exceptions): [norman-francois.github.io/cctag-rs/reference/python-api/](https://norman-francois.github.io/cctag-rs/reference/python-api/).
+- Python & OpenCV Quickstart Tutorial: [norman-francois.github.io/cctag-rs/tutorials/python-opencv/](https://norman-francois.github.io/cctag-rs/tutorials/python-opencv/).

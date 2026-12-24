@@ -10,7 +10,7 @@
 
 **`cctag-rs`** is an **unofficial, independent, 100% pure-Rust**, deterministic, and parallelized implementation of [alicevision/CCTag](https://github.com/alicevision/CCTag) — a concentric circular fiducial marker detector and identifier designed for **photogrammetry, robotics, camera calibration, and metrology** (Calvet et al., CVPR 2016).
 
-**[Documentation](https://norman-francois.github.io/cctag-rs/)** · **[Live WASM Demo](https://norman-francois.github.io/cctag-rs/demo/)** · **[Quickstart Notebook](https://github.com/Norman-Francois/cctag-rs/blob/master/examples/quickstart.ipynb)**
+**[Documentation](https://norman-francois.github.io/cctag-rs/)** · **[Python API Reference](https://norman-francois.github.io/cctag-rs/reference/python-api/)** · **[Rust API (`docs.rs`)](https://docs.rs/cctag-core)** · **[Live WASM Demo](https://norman-francois.github.io/cctag-rs/demo/)** · **[Quickstart Notebook](https://github.com/Norman-Francois/cctag-rs/blob/master/examples/quickstart.ipynb)**
 
 <table>
   <tr>
@@ -252,22 +252,35 @@ fn main() -> cctag_core::Result<()> {
 
 ---
 
+## Where to Start?
+
+Pick your profile to jump straight to the right page:
+
+| Profile | Best Starting Point |
+| :--- | :--- |
+| **New user / field technician** | [Live WASM Demo](https://norman-francois.github.io/cctag-rs/demo/) (zero install) · [Getting Started](https://norman-francois.github.io/cctag-rs/tutorials/getting-started/) · [First Survey Tutorial](https://norman-francois.github.io/cctag-rs/tutorials/first-survey/) · [Glossary](https://norman-francois.github.io/cctag-rs/reference/glossary/) |
+| **CLI & photogrammetry** | [CLI Guide](https://norman-francois.github.io/cctag-rs/guides/cli/) · [Photogrammetry Workflows](https://norman-francois.github.io/cctag-rs/guides/photogrammetry-workflows/) · [Troubleshooting & FAQ](https://norman-francois.github.io/cctag-rs/guides/troubleshooting/) |
+| **Python / OpenCV / Data Science** | [Python & OpenCV Tutorial](https://norman-francois.github.io/cctag-rs/tutorials/python-opencv/) · [Python Guide](https://norman-francois.github.io/cctag-rs/guides/python/) · [Python API Reference](https://norman-francois.github.io/cctag-rs/reference/python-api/) |
+| **Rust developer** | [Rust Quickstart](https://norman-francois.github.io/cctag-rs/tutorials/rust-quickstart/) · [Rust Guide](https://norman-francois.github.io/cctag-rs/guides/rust/) · [Rust API (`docs.rs`)](https://docs.rs/cctag-core) |
+| **C / C++ or WebAssembly** | [C / C++ API Reference](https://norman-francois.github.io/cctag-rs/reference/c-api/) · [WebAssembly API Reference](https://norman-francois.github.io/cctag-rs/reference/wasm-api/) · [Compatibility](https://norman-francois.github.io/cctag-rs/reference/compatibility/) |
+| **Researcher / contributor** | [Architecture](https://norman-francois.github.io/cctag-rs/explanation/architecture/) · [Algorithm Internals](https://norman-francois.github.io/cctag-rs/explanation/algorithm-internals/) · [ADRs (0001–0039)](https://norman-francois.github.io/cctag-rs/explanation/design-decisions/) |
+
+---
+
 ## Documentation
 
-Detailed guides are published at **[norman-francois.github.io/cctag-rs](https://norman-francois.github.io/cctag-rs/)** and in [`docs/en/`](https://github.com/Norman-Francois/cctag-rs/tree/master/docs/en):
+Documentation follows the [Diátaxis](https://diataxis.fr/) structure and uses the native format of each ecosystem:
 
-| Document | Audience | Contents |
-| :--- | :--- | :--- |
-| [Getting Started](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/getting-started.md) | New users | Installation (CLI, Python, Rust), feature flags, 3 vs 4 crowns |
-| [Cookbook](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/cookbook.md) & [Troubleshooting](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/troubleshooting.md) | Operators, developers | 10 real-world recipes, diagnostic flowchart, `--debug-dir`, FAQ |
-| [CLI Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/cli-guide.md) | Operators, photogrammetry users | Subcommands, presets, photogrammetry exports, exit codes, PDF sheets, RAM/CPU sizing |
-| [Python Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/python-guide.md) | Python / Data / OpenCV developers | `bytes`/`BytesIO`, OpenCV `BGR`, `iter_detect_batch`, geometry, DataFrames, `mypy --strict` |
-| [Rust Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/rust-guide.md) | Rust developers | `Detector`, `detect_batch`, raw buffers, `Ellipse`/homography, PDF, `internals` |
-| [C / C++ Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/c-guide.md) | C/C++ integrators | `cctag-c` build & link, `CctagDetector`, `CctagParams`, ownership, OpenCV usage |
-| [WebAssembly Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/wasm-guide.md) | Web developers | `cctag-wasm` build, JS API, JSON output, Web Worker tips, limits |
-| [Parameters Reference](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/parameters.md) | Advanced users, integrators | All 33 `Params` fields, validation rules, heuristic constants, presets |
-| [Architecture](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/architecture.md) & [Algorithm Internals](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/algorithm-internals.md) | Researchers, contributors | S1–S7 pipeline, Rayon determinism, 24 MP RAM bounds, workspace overview |
-| [Oracle & Validation](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/oracle-validation.md) & [ADRs](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/README.md) | Maintainers, architects | Comparison protocol against `alicevision/CCTag` and **39** ADRs |
+- **Unified Portal (GitHub Pages):** **[norman-francois.github.io/cctag-rs](https://norman-francois.github.io/cctag-rs/)** — tutorials, guides, CLI, C, WASM, auto-generated **Python API reference** (`mkdocstrings`), parameters, compatibility, glossary, architecture, and the live WASM demo (`/demo/`).
+- **Native Rust API (`docs.rs`):** **[docs.rs/cctag-core](https://docs.rs/cctag-core)** — canonical `rustdoc` with searchable signatures, feature flags, and doc-tests.
+- **Repository map:** [`docs/README.md`](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/README.md) explains the source layout and local build commands (`just docs`).
+
+| Section | Pages |
+| :--- | :--- |
+| **Tutorials** | [Getting Started](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/tutorials/getting-started.md) · [First Photogrammetry Survey](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/tutorials/first-survey.md) · [Python & OpenCV Quickstart](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/tutorials/python-opencv.md) · [Rust Quickstart](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/tutorials/rust-quickstart.md) |
+| **How-to Guides** | [Cookbook (10 Recipes)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/guides/cookbook.md) · [Photogrammetry Workflows](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/guides/photogrammetry-workflows.md) · [Troubleshooting & FAQ](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/guides/troubleshooting.md) · [CLI Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/guides/cli.md) · [Python Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/guides/python.md) · [Rust Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/guides/rust.md) |
+| **Reference** | [Python API Reference](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/reference/python-api.md) · [Rust API (`docs.rs`)](https://docs.rs/cctag-core) · [Parameters (33 fields)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/reference/parameters.md) · [C / C++ API](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/reference/c-api.md) · [WebAssembly API](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/reference/wasm-api.md) · [Compatibility & Stability](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/reference/compatibility.md) · [Glossary](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/reference/glossary.md) |
+| **Explanation** | [Architecture & Design](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/explanation/architecture.md) · [Algorithm Internals (S1–S7)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/explanation/algorithm-internals.md) · [Oracle Validation](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/explanation/oracle-validation.md) · [Design Decisions (39 ADRs)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/explanation/design-decisions.md) · [Known Limitations](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/explanation/limitations.md) |
 
 ---
 
