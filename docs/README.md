@@ -10,7 +10,7 @@ This directory holds the project documentation and visual assets for **`cctag-rs
 | [docs.rs/cctag-core](https://docs.rs/cctag-core) | `rustdoc` (`docs.rs`) | Canonical **Rust API reference** generated directly from `///` doc comments in `crates/cctag-core` (with doc-tests) |
 | [Live WASM Demo](https://norman-francois.github.io/cctag-rs/demo/) | WebAssembly (`cctag-wasm`) | Zero-install interactive browser detector powered by `web/` |
 | [`en/`](en/) | Markdown (`docs_dir` in `mkdocs.yml`) | Single source of truth for all published narrative guides and the `mkdocstrings` Python API page |
-| [`adr/`](adr/README.md) | Markdown (39 records) | Architecture Decision Records (`0001`–`0039`) documenting every major design trade-off |
+| [`adr/`](adr/README.md) | Markdown (42 records) | Architecture Decision Records (`0001`–`0042`) documenting every major design trade-off |
 | [`assets/`](assets/) | PNG / SVG | Visual assets shared across `README.md` and the MkDocs site |
 | `requirements.txt` | pip requirements | Pinned documentation build dependencies shared between local builds and CI |
 
