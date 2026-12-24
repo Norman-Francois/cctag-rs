@@ -104,7 +104,7 @@ image,marker_id,x_px,y_px,status,quality
 
 !!! tip "Choosing `--max-concurrent-images` for your RAM"
     - **8 GB RAM, 24 MP photos**: use `--max-concurrent-images 1` (`~760 MiB` peak RSS — all CPU cores are still used inside each photo!).
-    - **16 GB RAM, 24 MP photos**: keep the default `--max-concurrent-images 2` (`~2.45 GiB` peak RSS, `~1.45 s/image`).
+    - **16 GB RAM, 24 MP photos**: keep the default `--max-concurrent-images 2` (`~2.45 GiB` peak RSS, `~1.45 s/image` pre-ADR-0040..0042 baseline).
 
 ---
 

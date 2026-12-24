@@ -38,6 +38,15 @@ cctag-core = { version = "0.1", default-features = false }
 cctag-core = { version = "0.1", default-features = false, features = ["overlay"] }
 ```
 
+!!! tip "Release Profile Tip (ADR-0042)"
+    Downstream Rust binaries do **not** inherit `cctag-rs`'s `[profile.release]`. For peak cross-crate inlining across `cctag-core` and `nalgebra`, add the following to your application's `Cargo.toml`:
+
+    ```toml
+    [profile.release]
+    lto = "thin"
+    codegen-units = 1
+    ```
+
 ---
 
 ## 2. Reusable `Detector` API (Recommended)

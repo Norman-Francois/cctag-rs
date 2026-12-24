@@ -168,5 +168,7 @@ Square binary tags such as **AprilTag** and **ArUco** are great general-purpose 
 | :--- | :---: | :--- |
 | Official fixtures `01.png` & `02.png` (`1920×1440`, 11 markers) | **11/11** (`prec=1.0000`, `rec=1.0000`) | S1–S3 parity `1.0000`, max delta `0.35–0.38 px` (incl. ADR-0035 L=0 origin fix) |
 | `8×8` oversampled synthetic targets (exact ground truth) | **3/3** (`L=0` & multi-level) | Center error `0.021–0.131 px` |
-| Single 24 MP image (`6016×4000`, 12 threads, `-j 0`) | **`~2.10 s` (`3.37×`)** | **`~760 MiB`** RSS |
-| Batch 24 MP (`-j 0 --max-concurrent-images 2`) | **`~1.45 s/image` (`~5×`)** | **`~2.45 GiB`** RSS |
+| `fixtures/golden/01.png` (`ADR-0040..0042` release speedup) | `641.4 → 252.6 ms` (`-j 1`, **2.54×**) | `178.5 → 109.5 ms` (`-j 0`, **1.63×**), byte-identical JSON |
+| `fixtures/golden/02.png` (`ADR-0040..0042` release speedup) | `660.1 → 268.1 ms` (`-j 1`, **2.46×**) | `182.7 → 122.7 ms` (`-j 0`, **1.49×**), byte-identical JSON |
+| Single 24 MP image (`6016×4000`, `-j 0`, *pre-ADR-0040..0042 baseline*) | **`~2.10 s` (`3.37×`)** | **`~760 MiB`** RSS |
+| Batch 24 MP (`-j 0 --max-concurrent-images 2`, *pre-ADR-0040..0042 baseline*) | **`~1.45 s/image` (`~5×`)** | **`~2.45 GiB`** RSS |

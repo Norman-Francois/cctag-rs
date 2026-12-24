@@ -1,4 +1,4 @@
-# WebAssembly Guide (`cctag-wasm`)
+# WebAssembly API Reference (`cctag-wasm`)
 
 `cctag-wasm` runs the full pure-Rust CCTag pipeline **in the browser** through `wasm-bindgen`. Images never leave the user's device. It also powers the interactive demo in [`web/`](https://github.com/Norman-Francois/cctag-rs/tree/master/web).
 
@@ -13,7 +13,7 @@ wasm-pack build crates/cctag-wasm --release --target web --out-dir ../../web/pkg
 ```
 
 Other targets: `--target bundler` (webpack/Vite), `--target nodejs`.
-The crate is **not** part of the root workspace. It is compiled with `default-features = false, features = ["serde", "overlay"]`, so there is **no `rayon`: detection is single-threaded** (see §6).
+The crate is **not** part of the root workspace. It is compiled with `default-features = false, features = ["serde", "overlay"]` and `[profile.release] lto = true, codegen-units = 1` ([ADR-0042](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0042-profil-release-lto.md)) for minimal `.wasm` size, so there is **no `rayon`: detection is single-threaded** (see §6).
 
 ## 2. Run the demo
 
@@ -25,7 +25,7 @@ Open <http://localhost:8000>. The hosted version is deployed by `pages.yml` at [
 
 ## 3. API
 
-Generated TypeScript declarations for the ES module live in [`web/pkg/cctag_wasm.d.ts`](https://github.com/Norman-Francois/cctag-rs/blob/master/web/pkg/cctag_wasm.d.ts).
+Generated TypeScript declarations for the ES module are emitted locally by `wasm-pack build` at `web/pkg/cctag_wasm.d.ts` (`web/pkg/` is gitignored and not committed to the repository).
 
 | Function | Signature | Description |
 | :--- | :--- | :--- |

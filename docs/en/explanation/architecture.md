@@ -41,7 +41,8 @@ Result: `-j 1`, `-j 4`, `-j 0`, and batch execution produce **bit-for-bit identi
 - Compact `EdgePointCollection::grid` storing `u32` indices (`4 B/px`, saving `96 MB` at level 0 vs. 64-bit pointers).
 - Zero full-map clones in `pipeline.rs` (`-640 MB` avoided).
 - Explicit early drops of edge maps, gradients, pyramid layers, and level-0 grids.
-- Chunked batch concurrency capped by `Params::max_concurrent_images` (`~760 MiB` peak RSS at concurrency `1`, `~2.45 GiB` at default `2`).
+- Chunked batch concurrency capped by `Params::max_concurrent_images` (`~760 MiB` peak RSS at concurrency `1`, `~2.45 GiB` at default `2`, *pre-ADR-0040..0042 baseline*).
+- Explicit `[profile.release]` tuning (`lto = "thin"`, `codegen-units = 1` for native crates; `lto = true` for `cctag-wasm`) per [ADR-0042](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0042-profil-release-lto.md).
 
 ---
 

@@ -241,7 +241,14 @@ fn main() -> cctag_core::Result<()> {
 | Official fixtures `01.png` & `02.png` (`1920×1440`, 11 markers) | **11/11** (`prec=1.0000`, `rec=1.0000`) | S1–S3 parity `1.0000`, max `0.35 px` (`01.png`) / `0.38 px` (`02.png`) |
 | `8×8` oversampled synthetic targets (exact ground truth) | **3/3** (`L=0` & multi-level) | Center error `0.021 px` (tilted ellipse), `0.054 px` (circle), `0.131 px` (off-center circle) |
 
-### Scaling (24 MP `6016×4000`, 12-thread CPU)
+### Optimization Speedups (ADR-0040..0042, `cctag --release`, median of 3 runs)
+
+| Fixture (`1920×1440`) | `-j 1` (sequential) | `-j 0` (auto threads) | Output Delta |
+| :--- | :---: | :---: | :---: |
+| `fixtures/golden/01.png` | `641.4 → 252.6 ms` (**2.54×**, `-60.6%`) | `178.5 → 109.5 ms` (**1.63×**, `-38.7%`) | `0.000000 px` (byte-identical JSON) |
+| `fixtures/golden/02.png` | `660.1 → 268.1 ms` (**2.46×**, `-59.4%`) | `182.7 → 122.7 ms` (**1.49×**, `-32.8%`) | `0.000000 px` (byte-identical JSON) |
+
+### Scaling (24 MP `6016×4000`, 12-thread CPU — *pre-ADR-0040..0042 baseline*)
 
 | Mode | Throughput / Wall Time | Peak RAM (RSS) |
 | :--- | :---: | :---: |

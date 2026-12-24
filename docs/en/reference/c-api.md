@@ -1,4 +1,4 @@
-# C / C++ Guide (`cctag-c`)
+# C / C++ API Reference (`cctag-c`)
 
 `cctag-c` exposes `cctag-core` through a small, stable **C ABI**. Use it to embed CCTag detection in C, C++, or any language with a C FFI (Go, C#, Swift, Zig, ...). It is built as `cdylib`, `staticlib` and `rlib`.
 
