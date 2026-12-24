@@ -19,6 +19,7 @@ use super::vote::VoteResult;
 /// Un composant de flux, candidat à être un marqueur.
 #[derive(Clone, Debug)]
 pub struct Candidate {
+    /// Edge-point identifier of the seed that initiated this candidate.
     pub seed: EdgeId,
     /// Arc elliptique interne (segment convexe).
     pub segment: Vec<EdgeId>,

@@ -20,6 +20,7 @@ impl Pcg32 {
     const MULT: u64 = 6_364_136_223_846_793_005;
     const INC: u64 = 1_442_695_040_888_963_407;
 
+    /// Initializes a new `Pcg32` generator from `seed`.
     pub fn new(seed: u64) -> Self {
         let state = seed
             .wrapping_add(Self::INC)
@@ -28,6 +29,7 @@ impl Pcg32 {
         Self { state }
     }
 
+    /// Generates the next uniformly distributed `u32`.
     #[inline]
     pub fn next_u32(&mut self) -> u32 {
         let old = self.state;
@@ -37,6 +39,7 @@ impl Pcg32 {
         xorshifted.rotate_right(rot)
     }
 
+    /// Generates a uniformly distributed integer in `0..upper_bound.max(1)`.
     #[inline]
     pub fn bounded(&mut self, upper_bound: u32) -> u32 {
         let bound = upper_bound.max(1);

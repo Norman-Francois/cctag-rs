@@ -19,26 +19,32 @@ use serde::Serialize;
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct Point2 {
+    /// Horizontal coordinate in pixels (increases to the right).
     pub x: f32,
+    /// Vertical coordinate in pixels (increases downward).
     pub y: f32,
 }
 
 impl Point2 {
+    /// Creates a new 2D point `(x, y)`.
     #[inline]
     pub fn new(x: f32, y: f32) -> Self {
         Self { x, y }
     }
 
+    /// Squared Euclidean norm `x * x + y * y`.
     #[inline]
     pub fn norm_squared(self) -> f32 {
         self.x * self.x + self.y * self.y
     }
 
+    /// Euclidean norm `sqrt(x * x + y * y)`.
     #[inline]
     pub fn norm(self) -> f32 {
         self.norm_squared().sqrt()
     }
 
+    /// Dot product `self.x * other.x + self.y * other.y`.
     #[inline]
     pub fn dot(self, other: Self) -> f32 {
         self.x * other.x + self.y * other.y
@@ -50,6 +56,7 @@ impl Point2 {
         self.y.atan2(self.x)
     }
 
+    /// Squared Euclidean distance between `self` and `other`.
     #[inline]
     pub fn distance_squared(self, other: Self) -> f32 {
         (self - other).norm_squared()

@@ -24,7 +24,9 @@ pub struct LevelMarker {
     pub rings: Vec<Vec<EdgeId>>,
     /// Qualité préliminaire (`scale * sum(normGradient)`).
     pub quality2: f32,
+    /// Pyramid level index where this candidate was detected.
     pub pyramid_level: usize,
+    /// Scale factor `2^pyramid_level` relative to full resolution.
     pub scale: f32,
 }
 

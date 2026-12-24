@@ -35,6 +35,7 @@ const EPS: f32 = 1e-6;
 #[derive(Copy, Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct Ellipse {
+    /// Sub-pixel center coordinates of the ellipse.
     pub center: Point2,
     /// Semi-major axis.
     pub a: f32,

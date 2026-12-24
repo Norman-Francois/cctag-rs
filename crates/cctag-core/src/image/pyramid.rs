@@ -126,6 +126,7 @@ impl Pyramid {
         self.levels.len()
     }
 
+    /// Returns `true` if the pyramid contains no levels.
     #[inline]
     pub fn is_empty(&self) -> bool {
         self.levels.is_empty()
@@ -137,6 +138,7 @@ impl Pyramid {
         &self.levels[i]
     }
 
+    /// Returns all constructed pyramid levels from finest (`0`) to coarsest.
     #[inline]
     pub fn levels(&self) -> &[PyramidLevel] {
         &self.levels
