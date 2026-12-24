@@ -243,8 +243,23 @@ def check_adr_sync_and_stale_refs() -> None:
     print(f"[ok] All {len(adr_nums)} ADRs synced & zero stale doc references")
 
 
+def check_docs_requirements() -> None:
+    reqs = (ROOT / "docs/requirements.txt").read_text(encoding="utf-8")
+    m = re.search(r"^mkdocstrings(?:\[[^\]]+\])?>=(\d+)\.(\d+)\.(\d+)", reqs, re.M)
+    if not m:
+        raise AssertionError("docs/requirements.txt must pin mkdocstrings minimum version >=1.0.7")
+    ver = tuple(int(x) for x in m.groups())
+    if ver < (1, 0, 7):
+        raise AssertionError(
+            f"mkdocstrings>={'.'.join(m.groups())} breaks with pymdown-extensions>=12.2 "
+            "(requires >=1.0.7)"
+        )
+    print(f"[ok] docs/requirements.txt pins mkdocstrings>={'.'.join(m.groups())}")
+
+
 def main() -> int:
     check_svgs()
+    check_docs_requirements()
     check_params_and_pyo3_parity()
     check_python_docstrings_and_mkdocstrings()
     check_mkdocs_nav_and_links()
