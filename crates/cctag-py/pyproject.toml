@@ -46,10 +46,6 @@ python-source = "python"
 module-name = "cctag._cctag"
 features = ["pyo3/extension-module"]
 manifest-path = "Cargo.toml"
-include = [
-    { path = "LICENSE", format = ["sdist", "wheel"] },
-    { path = "NOTICE", format = ["sdist", "wheel"] },
-]
 
 [tool.mypy]
 python_version = "3.10"

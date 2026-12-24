@@ -114,3 +114,91 @@ def test_marker_and_ellipse_geometry() -> None:
     assert res == res2
     assert res[0] == res2[0]
     assert res[0].outer_ellipse == res2[0].outer_ellipse
+
+
+def test_result_to_dicts_csv_none_and_unidentified() -> None:
+    img = cctag.generate(marker_id=3, crowns=3, size=256)
+    rel = cctag.detect(img, crowns=3, reliable_only=True)
+
+    dicts = rel.to_dicts()
+    assert len(dicts) == 1
+    assert dicts[0]["id"] == 3
+    assert dicts[0]["homography"].shape == (3, 3)
+
+    csv_text = rel.to_csv()
+    lines = csv_text.splitlines()
+    assert len(lines) == 2
+    assert lines[1].startswith("3,Reliable,")
+
+    # Localize-only returns unidentified candidates (id=None).
+    loc = cctag.Detector(cctag.Params.localize_only(3)).detect(img)
+    assert len(loc) >= 1
+    assert all(m.id is None for m in loc)
+    assert loc.to_dict_by_id() == {}
+    loc_csv_lines = loc.to_csv().splitlines()
+    assert len(loc_csv_lines) == 1 + len(loc)
+    assert loc_csv_lines[1].startswith(",")
+
+
+def test_result_to_pandas() -> None:
+    pd = pytest.importorskip("pandas")
+    expected_cols = [
+        "id",
+        "status",
+        "is_reliable",
+        "x",
+        "y",
+        "a_outer",
+        "b_outer",
+        "angle_rad",
+        "quality",
+        "pyramid_level",
+        "scale",
+    ]
+
+    empty_df = cctag.DetectionResult().to_pandas()
+    assert isinstance(empty_df, pd.DataFrame)
+    assert list(empty_df.columns) == expected_cols
+    assert len(empty_df) == 0
+
+    img = cctag.generate(marker_id=6, crowns=3, size=256)
+    rel = cctag.detect(img, crowns=3, reliable_only=True)
+    df = rel.to_pandas()
+    assert list(df.columns) == expected_cols
+    assert len(df) == 1
+    assert int(df.loc[0, "id"]) == 6
+    assert bool(df.loc[0, "is_reliable"]) is True
+    assert df.loc[0, "status"] == "Reliable"
+    assert float(df.loc[0, "a_outer"]) > float(df.loc[0, "b_outer"]) > 0.0
+
+
+def test_result_to_polars() -> None:
+    pl = pytest.importorskip("polars")
+    expected_cols = [
+        "id",
+        "status",
+        "is_reliable",
+        "x",
+        "y",
+        "a_outer",
+        "b_outer",
+        "angle_rad",
+        "quality",
+        "pyramid_level",
+        "scale",
+    ]
+
+    empty_df = cctag.DetectionResult().to_polars()
+    assert isinstance(empty_df, pl.DataFrame)
+    assert empty_df.columns == expected_cols
+    assert empty_df.height == 0
+
+    img = cctag.generate(marker_id=6, crowns=3, size=256)
+    rel = cctag.detect(img, crowns=3, reliable_only=True)
+    df = rel.to_polars()
+    assert df.columns == expected_cols
+    assert df.height == 1
+    assert df["id"][0] == 6
+    assert df["is_reliable"][0] is True
+    assert df["status"][0] == "Reliable"
+    assert df["a_outer"][0] > df["b_outer"][0] > 0.0

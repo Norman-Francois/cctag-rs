@@ -5,6 +5,7 @@ from pathlib import Path
 
 import cctag
 import numpy as np
+import pytest
 
 
 def test_generate_png_and_svg_roundtrip() -> None:
@@ -102,9 +103,22 @@ def test_generate_pdf_sheet_returns_valid_pdf_bytes() -> None:
     assert b"CCTag3 #8" in pdf_bytes
     assert len(re.findall(rb"/Type /Page\b", pdf_bytes)) > 1
 
-    try:
+    with pytest.raises(cctag.InvalidParamsError):
         cctag.generate_pdf_sheet([0], paper="tabloid")
-    except cctag.InvalidParamsError:
-        pass
-    else:
-        raise AssertionError("expected InvalidParamsError for unsupported paper size")
+
+
+def test_generate_rejects_invalid_ids_and_crowns() -> None:
+    with pytest.raises(cctag.BankError):
+        cctag.generate(marker_id=32, crowns=3, size=256)
+
+    with pytest.raises(cctag.BankError):
+        cctag.generate(marker_id=0, crowns=5, size=256)
+
+    with pytest.raises(cctag.InvalidParamsError):
+        cctag.generate(marker_id=0, crowns=3, size=8)
+
+    with pytest.raises(cctag.BankError):
+        cctag.generate_svg(marker_id=128, crowns=4, outer_radius_mm=50.0)
+
+    with pytest.raises(cctag.BankError):
+        cctag.generate_svg(marker_id=0, crowns=2, outer_radius_mm=50.0)

@@ -137,6 +137,16 @@ def test_iter_detect_batch_streaming() -> None:
     streamed = list(detector.iter_detect_batch(imgs, reliable_only=True))
     assert [res[0].id for res in streamed] == [1, 2, 3]
 
+    raw1 = p1.read_bytes()
+    with pytest.raises(cctag.InvalidImageError):
+        list(
+            cctag.iter_detect_batch(
+                [raw1, b"corrupt-bytes"],
+                max_concurrent=1,
+                on_error="raise",
+            )
+        )
+
 
 def test_detect_batch_bytes_multichunk_regression() -> None:
     p1 = FIXTURES / "01.png"

@@ -26,6 +26,26 @@ class _FakePILImage:
             return _FakePILImage(rgb, "RGB")
         return self
 
+    @property
+    def __array_interface__(self) -> dict[str, Any]:
+        return dict(self._arr.__array_interface__)
+
+
+class _FakePILArrayMethod:
+    """Minimal PIL-like duck-type exposing ``__array__`` instead of ``__array_interface__``."""
+
+    def __init__(self, arr: np.ndarray, mode: str) -> None:
+        self._arr = arr
+        self.mode = mode
+        h, w = arr.shape[:2]
+        self.size = (w, h)
+
+    def convert(self, mode: str) -> _FakePILArrayMethod:
+        if mode == "RGB" and self._arr.ndim == 2:
+            rgb = np.repeat(self._arr[:, :, None], 3, axis=2)
+            return _FakePILArrayMethod(rgb, "RGB")
+        return self
+
     def __array__(self) -> np.ndarray:
         return self._arr
 
@@ -146,6 +166,41 @@ def test_detect_pil_duck_typing() -> None:
     assert len(res) == 1
     assert res[0].id == 2
 
+    # Non-L/RGB/RGBA mode must trigger source.convert("RGB").
+    pil_palette = _FakePILImage(gray, mode="P")
+    res_p = cctag.detect(pil_palette, reliable_only=True)
+    assert len(res_p) == 1
+    assert res_p[0].id == 2
+
+    # Objects exposing __array__ (instead of __array_interface__) also work at runtime.
+    legacy_pil: Any = _FakePILArrayMethod(gray, mode="L")
+    res_legacy = cctag.detect(legacy_pil, reliable_only=True)
+    assert res_legacy.ids() == [2]
+
+
+def test_detect_real_pillow_and_image_formats(tmp_path: Path) -> None:
+    pil_image = pytest.importorskip("PIL.Image")
+    gray = cctag.generate(marker_id=8, crowns=3, size=256)
+    im_l = pil_image.fromarray(gray, mode="L")
+    assert isinstance(im_l, cctag.PILImageLike)
+    im_p = im_l.convert("P")
+    im_rgb = im_l.convert("RGB")
+    im_rgba = im_l.convert("RGBA")
+    im_la = im_l.convert("LA")
+
+    for pil_obj in (im_l, im_p, im_rgb, im_rgba, im_la):
+        res = cctag.detect(pil_obj, reliable_only=True)
+        assert res.ids() == [8], f"failed for PIL mode={pil_obj.mode}"
+
+    base_img = pil_image.fromarray(gray, mode="L")
+    for ext, fmt in (("jpg", "JPEG"), ("tiff", "TIFF"), ("bmp", "BMP")):
+        out_path = tmp_path / f"marker.{ext}"
+        base_img.save(out_path, format=fmt)
+        res_file = cctag.detect(out_path, reliable_only=True)
+        assert res_file.ids() == [8], f"failed for {fmt}"
+        res_bytes = cctag.detect(out_path.read_bytes(), reliable_only=True)
+        assert res_bytes.ids() == [8], f"failed for {fmt} bytes"
+
 
 def test_detect_invalid_inputs_raise_clean_errors() -> None:
     bad_f32: Any = np.zeros((64, 64), dtype=np.float32)
@@ -164,6 +219,13 @@ def test_detect_invalid_inputs_raise_clean_errors() -> None:
             color_order="hsv",  # type: ignore[arg-type]
         )
 
+    bad_src: Any = 123
+    with pytest.raises(cctag.InvalidImageError):
+        cctag.detect(bad_src)
+
+    with pytest.raises(cctag.InvalidParamsError):
+        cctag.detect(np.zeros((64, 64), dtype=np.uint8), threads=0)
+
     with pytest.raises(FileNotFoundError):
         cctag.detect(Path("/nonexistent/path/missing_image.png"))
 
@@ -172,6 +234,15 @@ def test_detect_invalid_inputs_raise_clean_errors() -> None:
 
     with pytest.raises(cctag.InvalidImageError):
         cctag.detect(b"not a valid image payload")
+
+
+def test_detect_thread_determinism() -> None:
+    img = cctag.generate(marker_id=11, crowns=3, size=256)
+    res_1 = cctag.detect(img, crowns=3, threads=1, reliable_only=True)
+    res_2 = cctag.detect(img, crowns=3, threads=2, reliable_only=True)
+    res_auto = cctag.detect(img, crowns=3, threads=None, reliable_only=True)
+    assert res_1 == res_2 == res_auto
+    assert res_1.ids() == [11]
 
 
 def test_detect_and_overlay_corrupt_file_raise_invalid_image(tmp_path: Path) -> None:

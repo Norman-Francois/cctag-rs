@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 import os
-from typing import Literal, Protocol, Union, runtime_checkable
+from typing import Any, Literal, Protocol, Union, runtime_checkable
 
 import numpy as np
 from numpy.typing import NDArray
@@ -22,8 +22,10 @@ ErrorPolicy = Literal["raise", "skip"]
 class PILImageLike(Protocol):
     """Duck-typing protocol for PIL/Pillow images without requiring Pillow at runtime.
 
-    Any object exposing ``mode``, ``size``, ``convert(mode)``, and ``__array__()``
-    is accepted wherever an ``ImageSource`` is expected.
+    Any object exposing ``mode``, ``size``, ``convert(mode)``, and
+    ``__array_interface__`` (matching ``PIL.Image.Image``) is accepted wherever
+    an ``ImageSource`` is expected. Objects exposing ``__array__`` are also
+    accepted at runtime.
     """
 
     @property
@@ -40,8 +42,9 @@ class PILImageLike(Protocol):
         """Return a converted copy of the image in the requested ``mode``."""
         ...
 
-    def __array__(self) -> NDArray[np.uint8]:
-        """Return a ``uint8`` NumPy array view or copy of the image pixels."""
+    @property
+    def __array_interface__(self) -> dict[str, Any]:
+        """NumPy array-interface mapping exposed by ``PIL.Image.Image``."""
         ...
 
 
@@ -105,13 +108,22 @@ def extract_bytes(source: bytes | bytearray | io.BytesIO) -> bytes:
     )
 
 
+def _is_pil_image(source: object) -> bool:
+    return (
+        hasattr(source, "mode")
+        and hasattr(source, "size")
+        and callable(getattr(source, "convert", None))
+        and (hasattr(source, "__array_interface__") or hasattr(source, "__array__"))
+    )
+
+
 def to_uint8_array(source: NDArray[np.uint8] | PILImageLike) -> NDArray[np.uint8]:
     """Validate and normalize a NumPy array or PIL-like image to a uint8 array.
 
     Non-contiguous views (e.g. OpenCV ROIs or channel-reversed slices) are passed
     straight to Rust to avoid an extra full-array copy under the GIL.
     """
-    if not isinstance(source, np.ndarray) and isinstance(source, PILImageLike):
+    if not isinstance(source, np.ndarray) and _is_pil_image(source):
         mode = source.mode
         if mode not in ("L", "RGB", "RGBA"):
             source = source.convert("RGB")
