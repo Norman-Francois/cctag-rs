@@ -1,0 +1,40 @@
+cctag-rs
+Copyright (c) cctag-rs contributors
+Licensed under the Mozilla Public License, Version 2.0 (MPL-2.0).
+
+===============================================================================
+Third-Party Attribution and Upstream Reference
+===============================================================================
+
+This project is an independent, unofficial pure-Rust port (not affiliated with,
+maintained by, or endorsed by the AliceVision organization) inspired by and
+compatible with:
+
+  alicevision/CCTag
+  Repository: https://github.com/alicevision/CCTag
+  License:    Mozilla Public License, Version 2.0 (MPL-2.0)
+
+  Reference publication:
+    L. Calvet, P. Gurdjos, C. Griwodz, and S. Gasparini,
+    "Detection and Accurate Localization of Circular Fiducials under Highly
+    Challenging Conditions," in Proceedings of the IEEE Conference on Computer
+    Vision and Pattern Recognition (CVPR), 2016.
+
+The following assets in this repository are derived directly from
+alicevision/CCTag under the terms of the MPL-2.0 license:
+
+  - Marker ratio bank tables:
+    `crates/cctag-core/src/bank_tables.rs`
+    (derived from `CCTagMarkersBank.cpp` in alicevision/CCTag)
+
+  - 9x9 Canny derivative kernels:
+    `crates/cctag-core/src/image/canny_tables.rs`
+    (derived from `cvRecode.cpp` / `thinning.cpp` in alicevision/CCTag)
+
+  - Official golden test fixtures:
+    `fixtures/golden/01.png`
+    `fixtures/golden/02.png`
+    (from the alicevision/CCTag test dataset)
+
+The full text of the Mozilla Public License, Version 2.0 is available in the
+`LICENSE` file at the root of this repository.

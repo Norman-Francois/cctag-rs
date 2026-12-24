@@ -66,5 +66,5 @@ mkdocs build --strict
 1. **Preserve determinism and precision**: Any change to `cctag-core` must keep bit-for-bit determinism across `-j 1`, multi-threaded (`-j N`), and batch execution, and must pass all golden and synthetic accuracy tests.
 2. **Code quality**: Keep functions focused, avoid `unsafe` outside the minimal C FFI boundary in `cctag-c`, and run `cargo fmt`, `cargo clippy`, `ruff`, `mypy`, `cbindgen` (if touching `cctag-c`), and `mkdocs build --strict` + `RUSTDOCFLAGS="-D warnings -W missing_docs" cargo doc` (if touching docs or public APIs) before submitting a PR.
 3. **Documentation sync**: Document public Python items in NumPy style inside `.py`, `_cctag.pyi`, and PyO3 `src/*.rs` (enforced by `crates/cctag-py/tests/test_docs.py`). Keep narrative docs in `docs/en/` rather than duplicating them inside `crates/cctag-core/src/guides.rs`.
-3. **Tests**: Add unit or integration tests for new features or bug fixes.
-4. **License**: By contributing, you agree that your contributions will be licensed under the **MPL-2.0** license.
+4. **Tests**: Add unit or integration tests for new features or bug fixes.
+5. **License**: By contributing, you agree that your contributions will be licensed under the **MPL-2.0** license.

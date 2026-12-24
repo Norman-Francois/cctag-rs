@@ -5,7 +5,7 @@
 [![docs.rs](https://docs.rs/cctag-core/badge.svg)](https://docs.rs/cctag-core)
 [![PyPI](https://img.shields.io/pypi/v/cctag-rs.svg)](https://pypi.org/project/cctag-rs/)
 [![License: MPL-2.0](https://img.shields.io/badge/License-MPL--2.0-blue.svg)](https://github.com/Norman-Francois/cctag-rs/blob/master/LICENSE)
-[![Rust](https://img.shields.io/badge/Rust-1.85%2B-orange.svg)](https://www.rust-lang.org)
+[![Rust](https://img.shields.io/badge/Rust-1.90%2B-orange.svg)](https://www.rust-lang.org)
 [![Python](https://img.shields.io/badge/Python-3.9%2B-blue.svg)](https://www.python.org)
 
 **`cctag-rs`** is an **unofficial, independent, 100% pure-Rust**, deterministic, and parallelized implementation of [alicevision/CCTag](https://github.com/alicevision/CCTag) — a concentric circular fiducial marker detector and identifier designed for **photogrammetry, robotics, camera calibration, and metrology** (Calvet et al., CVPR 2016).
@@ -113,7 +113,7 @@ image=1 reliable=1 elapsed_ms=53.7 threads=auto
 
 ### CLI (`cctag`)
 
-Download a prebuilt binary from [GitHub Releases](https://github.com/Norman-Francois/cctag-rs/releases), install via [`cargo-binstall`](https://github.com/cargo-bins/cargo-binstall), or build from source (Rust 1.85+):
+Download a prebuilt binary from [GitHub Releases](https://github.com/Norman-Francois/cctag-rs/releases), install via [`cargo-binstall`](https://github.com/cargo-bins/cargo-binstall), or build from source (Rust 1.90+):
 
 ```bash
 cargo binstall cctag-cli

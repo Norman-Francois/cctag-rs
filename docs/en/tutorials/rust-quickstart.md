@@ -6,7 +6,7 @@ This short tutorial gets you from an empty Rust binary to detecting CCTag marker
 
 ## Step 1 — Add Dependencies
 
-Add `cctag-core` (MSRV **`1.85`**) and `image` to `Cargo.toml`:
+Add `cctag-core` (MSRV **`1.90`**) and `image` to `Cargo.toml`:
 
 ```toml
 [dependencies]

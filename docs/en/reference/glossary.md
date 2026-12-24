@@ -72,7 +72,7 @@ Quick, plain-language definitions of computer-vision, photogrammetry, CCTag, Pyt
 :   CPython's mutex protecting Python objects. `cctag-rs` releases the GIL (`py.detach`) during detection, batching, overlay rendering, and raster target generation so Rayon uses all CPU cores natively.
 
 **MSRV (Minimum Supported Rust Version)**
-:   Oldest Rust compiler guaranteed to build the workspace (`1.85`), checked continuously in CI.
+:   Oldest Rust compiler guaranteed to build the workspace (`1.90`), checked continuously in CI.
 
 **Oracle**
 :   The reference C++ `alicevision/CCTag` implementation used strictly during development and validation tests to measure parity (`scripts/compare.py`, `scripts/compare_stages.py`). It is never a runtime or build dependency.

@@ -29,7 +29,7 @@ classifiers = [
 dependencies = ["numpy>=1.22"]
 
 [project.urls]
-Homepage = "https://github.com/Norman-Francois/cctag-rs"
+Homepage = "https://norman-francois.github.io/cctag-rs/"
 Repository = "https://github.com/Norman-Francois/cctag-rs"
 Documentation = "https://norman-francois.github.io/cctag-rs/reference/python-api/"
 Issues = "https://github.com/Norman-Francois/cctag-rs/issues"
@@ -46,6 +46,10 @@ python-source = "python"
 module-name = "cctag._cctag"
 features = ["pyo3/extension-module"]
 manifest-path = "Cargo.toml"
+include = [
+    { path = "LICENSE", format = ["sdist", "wheel"] },
+    { path = "NOTICE", format = ["sdist", "wheel"] },
+]
 
 [tool.mypy]
 python_version = "3.10"

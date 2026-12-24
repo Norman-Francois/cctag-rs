@@ -111,7 +111,7 @@ How to read `counts`:
 **Yes — bit-for-bit.** Output is identical across sequential (`-j 1`), multi-threaded (`-j N`, `-j 0`), and batch runs thanks to ordered reduction in voting (S3) and a local seeded `Pcg32` PRNG (S4–S6).
 
 ### What is the minimum supported Rust version (MSRV)?
-**Rust `1.85`** across the workspace (`cctag-core`, `cctag-cli`, `cctag-py`, `cctag-c`, `cctag-wasm`), checked in CI.
+**Rust `1.90`** across the workspace (`cctag-core`, `cctag-cli`, `cctag-py`, `cctag-c`, `cctag-wasm`), checked in CI.
 
 ### Why is there no GPU backend or built-in 6-DoF pose estimation?
 - **CPU-only:** keeping the core 100% pure Rust with zero CUDA/OpenCV dependencies makes installation instant and portable across Linux, macOS, Windows, ARM, C, Python, and WebAssembly.

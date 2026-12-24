@@ -1,6 +1,6 @@
 # Rust Guide (`cctag-core`)
 
-`cctag-core` is a **100% pure-Rust** library with **`#![forbid(unsafe_code)]`**, **MSRV `1.85`**, and a flat, FFI-friendly root public API (no generics, lifetimes, or trait bounds in core detection signatures).
+`cctag-core` is a **100% pure-Rust** library with **`#![forbid(unsafe_code)]`**, **MSRV `1.90`**, and a flat, FFI-friendly root public API (no generics, lifetimes, or trait bounds in core detection signatures).
 
 !!! tip "Native Rust API Reference (`docs.rs`)"
     For complete, searchable type signatures, trait implementations, constants, and verified doc-tests, use **[docs.rs/cctag-core ↗](https://docs.rs/cctag-core)** — or build locally with:

@@ -70,7 +70,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist/pkg
-          cp target/${{ matrix.target }}/release/cctag LICENSE README.md dist/pkg/
+          cp target/${{ matrix.target }}/release/cctag LICENSE NOTICE README.md dist/pkg/
           tar -C dist/pkg -czf dist/cctag-${{ matrix.target }}.tar.gz .
 
       - name: Package binary (Windows)
@@ -78,7 +78,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist/pkg | Out-Null
-          Copy-Item target/${{ matrix.target }}/release/cctag.exe, LICENSE, README.md dist/pkg/
+          Copy-Item target/${{ matrix.target }}/release/cctag.exe, LICENSE, NOTICE, README.md dist/pkg/
           Compress-Archive -Path dist/pkg/* -DestinationPath dist/cctag-${{ matrix.target }}.zip
 
       - uses: actions/upload-artifact@v4

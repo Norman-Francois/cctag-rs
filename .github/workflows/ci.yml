@@ -69,13 +69,13 @@ jobs:
         run: cargo publish --dry-run -p cctag-core --allow-dirty
 
   msrv:
-    name: MSRV (Rust 1.85)
+    name: MSRV (Rust 1.90)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: "1.85"
+          toolchain: "1.90"
       - uses: Swatinem/rust-cache@v2
 
       - name: Check workspace (all features)

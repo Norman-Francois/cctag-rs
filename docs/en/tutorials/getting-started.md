@@ -8,9 +8,9 @@ This guide covers installing `cctag-rs` for the **CLI**, **Python**, or **Rust**
 
 | Interface | Best For | Requirements |
 | :--- | :--- | :--- |
-| **CLI (`cctag`)** | One-off checks, photogrammetry batches, printable SVG/PNG/PDF targets, shell scripts | Prebuilt binary *or* Rust `1.85+` |
+| **CLI (`cctag`)** | One-off checks, photogrammetry batches, printable SVG/PNG/PDF targets, shell scripts | Prebuilt binary *or* Rust `1.90+` |
 | **Python (`cctag-rs`)** | OpenCV/NumPy pipelines, Jupyter notebooks, Pandas/Polars analysis | Python `3.9+` (import name: `cctag`) |
-| **Rust (`cctag-core`)** | High-performance apps, embedded pipelines, zero-unsafe core integration | Rust `1.85+` (`MSRV`) |
+| **Rust (`cctag-core`)** | High-performance apps, embedded pipelines, zero-unsafe core integration | Rust `1.90+` (`MSRV`) |
 | **C (`cctag-c`) / WASM (`cctag-wasm`)** | Existing C/C++ hosts or in-browser detection demos | See [C / C++ API Reference](../reference/c-api.md) / [WASM API Reference](../reference/wasm-api.md) |
 
 ---
@@ -57,7 +57,7 @@ cctag --version
 
 ### Option C: Build from Source (`cargo install`)
 
-Requires Rust **1.85 or newer**:
+Requires Rust **1.90 or newer**:
 
 ```bash
 git clone https://github.com/Norman-Francois/cctag-rs.git
@@ -106,7 +106,7 @@ print(cctag.__version__)
 
 ## 4. Adding the Rust Crate (`cctag-core`)
 
-Add `cctag-core` to your `Cargo.toml` (MSRV **1.85**):
+Add `cctag-core` to your `Cargo.toml` (MSRV **1.90**):
 
 ```toml
 [dependencies]
