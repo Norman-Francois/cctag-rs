@@ -1,4 +1,14 @@
-"""Pure-Rust CCTag fiducial marker detector with NumPy/OpenCV Python bindings."""
+"""Pure-Rust CCTag fiducial marker detector with NumPy/OpenCV Python bindings.
+
+This package wraps ``cctag-core`` via PyO3 and ``rust-numpy`` (``abi3-py39``).
+All compute-heavy detection, batch processing, overlay rendering, and raster target
+generation release the Python GIL so Rayon utilizes all configured CPU cores natively.
+
+See Also
+--------
+Documentation portal : https://norman-francois.github.io/cctag-rs/
+Python API reference : https://norman-francois.github.io/cctag-rs/reference/python-api/
+"""
 
 from __future__ import annotations
 
@@ -50,7 +60,36 @@ def _chunk_size(params: Params) -> int:
 
 
 class Detector:
-    """Reusable detector encapsulating a validated ``Params`` config and ``MarkerBank``."""
+    """Reusable detector encapsulating a validated :class:`Params` and :class:`MarkerBank`.
+
+    Construct a ``Detector`` once when processing video frames or multi-image folders
+    so parameter validation and marker-bank loading happen only once.
+
+    Parameters
+    ----------
+    params : Params | None, optional
+        Detection parameters. When ``None``, uses ``Params.three_crowns()``.
+    bank : MarkerBank | None, optional
+        Custom signature bank. When ``None``, loads the built-in bank matching
+        ``params.n_crowns`` (32 IDs for 3 crowns, 128 IDs for 4 crowns).
+
+    Raises
+    ------
+    InvalidParamsError
+        If ``params`` fails validation (for example ``n_crowns=5`` or ``num_threads=0``).
+    BankError
+        If loading the built-in bank fails or the supplied bank is empty.
+
+    Examples
+    --------
+    >>> import cctag
+    >>> params = cctag.Params.for_low_contrast(n_crowns=3)
+    >>> detector = cctag.Detector(params=params)
+    >>> img = cctag.generate(marker_id=0, crowns=3, size=512)
+    >>> result = detector.detect(img, reliable_only=True)
+    >>> len(result)
+    1
+    """
 
     __slots__ = ("_native",)
 
@@ -63,12 +102,18 @@ class Detector:
 
     @property
     def params(self) -> Params:
-        """Copy of the active detection parameters."""
+        """Copy of the active, validated detection parameters.
+
+        Modifying the returned object does not mutate this detector.
+        """
         return self._native.params
 
     @property
     def bank(self) -> MarkerBank:
-        """Copy of the marker identification bank."""
+        """Copy of the active marker identification bank.
+
+        Modifying the returned object does not mutate this detector.
+        """
         return self._native.bank
 
     def detect(
@@ -78,9 +123,35 @@ class Detector:
         reliable_only: bool = False,
         color_order: ColorOrder = "rgb",
     ) -> DetectionResult:
-        """Detect markers from a file path, encoded bytes, ``np.ndarray``, or PIL image.
+        """Detect CCTag markers in a single image (GIL released).
 
-        Pass ``color_order='bgr'`` for OpenCV frames (``cv2.imread`` / ``cv2.VideoCapture``).
+        Parameters
+        ----------
+        source : ImageSource
+            File path (``str`` / ``os.PathLike``), encoded image bytes
+            (``bytes``, ``bytearray``, ``io.BytesIO``), ``uint8`` NumPy array
+            of shape ``(H, W)`` or ``(H, W, 1|3|4)``, or a PIL/Pillow image.
+        reliable_only : bool, default False
+            If ``True``, return only candidates with ``Status.Reliable``.
+        color_order : {"rgb", "bgr"}, default "rgb"
+            Channel order of 3- or 4-channel arrays. Pass ``"bgr"`` for OpenCV
+            frames (``cv2.imread`` / ``cv2.VideoCapture``). Ignored for file
+            paths, encoded bytes, and 2-D grayscale arrays.
+
+        Returns
+        -------
+        DetectionResult
+            Immutable sequence of detected markers sorted deterministically.
+
+        Raises
+        ------
+        OSError
+            If ``source`` is a path that cannot be opened or read.
+        InvalidImageError
+            If the image cannot be decoded, has an invalid dtype/shape, or
+            ``color_order`` is not ``"rgb"`` or ``"bgr"``.
+        InvalidParamsError
+            If the underlying pipeline rejects parameters.
         """
         order = validate_color_order(color_order)
         if is_path_source(source):
@@ -104,11 +175,41 @@ class Detector:
         color_order: ColorOrder = "rgb",
         on_error: ErrorPolicy = "raise",
     ) -> list[DetectionResult]:
-        """Detect a batch of images in parallel (input order preserved, GIL released).
+        """Detect markers across a sequence of images in parallel (GIL released).
 
-        When ``on_error='skip'``, missing, corrupted, or unreadable images yield an empty
-        ``DetectionResult()`` instead of aborting the batch. Invalid ``on_error`` values
-        raise ``ValueError``.
+        Images are processed in chunks bounded by ``params.max_concurrent_images``
+        so peak memory stays predictable on large high-resolution batches.
+        Input order is strictly preserved and outputs are bit-for-bit deterministic.
+
+        Parameters
+        ----------
+        sources : Sequence[ImageSource]
+            Sequence of paths, encoded byte buffers, NumPy arrays, or PIL images.
+            Homogeneous batches (all paths, all bytes, or all arrays) take the
+            fastest native Rust path; mixed sequences are resolved per item.
+        reliable_only : bool, default False
+            If ``True``, keep only ``Status.Reliable`` detections in each result.
+        color_order : {"rgb", "bgr"}, default "rgb"
+            Channel order for 3- or 4-channel NumPy arrays.
+        on_error : {"raise", "skip"}, default "raise"
+            Error-handling policy. When ``"skip"``, missing, corrupted, or
+            invalid inputs yield an empty ``DetectionResult()`` instead of
+            aborting the batch.
+
+        Returns
+        -------
+        list[DetectionResult]
+            One ``DetectionResult`` per input item, in the original order.
+
+        Raises
+        ------
+        ValueError
+            If ``on_error`` is not ``"raise"`` or ``"skip"``.
+        OSError
+            If a file path cannot be read and ``on_error="raise"``.
+        InvalidImageError
+            If an image cannot be decoded or has invalid dtype/shape/color order
+            and ``on_error="raise"``.
         """
         order = validate_color_order(color_order)
         policy = validate_on_error(on_error)
@@ -175,8 +276,36 @@ class Detector:
     ) -> Iterator[DetectionResult]:
         """Lazily detect an iterable of images in bounded-memory parallel chunks.
 
-        Yields one ``DetectionResult`` per input item in order, making it easy to wrap with
-        ``tqdm`` on large photogrammetry folders.
+        Yields one :class:`DetectionResult` per input item in order, making it
+        ideal for streaming huge folders with ``tqdm``. Chunk size equals ``1``
+        when ``params.num_threads == 1`` and ``max(1, params.max_concurrent_images)``
+        otherwise.
+
+        Parameters
+        ----------
+        sources : Iterable[ImageSource]
+            Any iterable (including generators) of valid image sources.
+        reliable_only : bool, default False
+            If ``True``, keep only ``Status.Reliable`` detections in each result.
+        color_order : {"rgb", "bgr"}, default "rgb"
+            Channel order for 3- or 4-channel NumPy arrays.
+        on_error : {"raise", "skip"}, default "raise"
+            When ``"skip"``, unreadable or invalid items yield an empty
+            ``DetectionResult()``.
+
+        Yields
+        ------
+        DetectionResult
+            Detection result corresponding to the next item from ``sources``.
+
+        Raises
+        ------
+        ValueError
+            If ``on_error`` is not ``"raise"`` or ``"skip"``.
+        InvalidImageError
+            If ``color_order`` is invalid, or an item fails when ``on_error="raise"``.
+        OSError
+            If a file path cannot be read when ``on_error="raise"``.
         """
         order = validate_color_order(color_order)
         policy = validate_on_error(on_error)
@@ -244,9 +373,54 @@ def detect(
     reliable_only: bool = False,
     color_order: ColorOrder = "rgb",
 ) -> DetectionResult:
-    """Detect CCTag markers from a file path, encoded bytes, ``np.ndarray``, or PIL image.
+    """Detect CCTag markers in a single image (one-off convenience wrapper).
 
-    For images loaded with OpenCV (``cv2.imread``), pass ``color_order='bgr'``.
+    For repeated calls on video frames or batches, construct a :class:`Detector`
+    once to avoid re-validating parameters and reloading the marker bank.
+
+    Parameters
+    ----------
+    source : ImageSource
+        File path, encoded bytes (``bytes``, ``bytearray``, ``io.BytesIO``),
+        ``uint8`` NumPy array, or PIL/Pillow image.
+    params : Params | None, optional
+        Custom detection parameters. Copied before applying ``threads`` so the
+        caller's instance is never mutated. When ``None``, creates
+        ``Params(n_crowns=crowns)``.
+    crowns : int, default 3
+        Marker family (``3`` for IDs ``0..=31``, ``4`` for IDs ``0..=127``).
+        Ignored when ``params`` is provided.
+    threads : int | None, optional
+        Optional override for ``params.num_threads``: ``None`` uses all CPU
+        cores, ``1`` runs sequentially, ``>= 2`` uses a fixed Rayon pool.
+        Passing ``0`` raises :class:`InvalidParamsError`.
+    reliable_only : bool, default False
+        If ``True``, return only ``Status.Reliable`` markers.
+    color_order : {"rgb", "bgr"}, default "rgb"
+        Channel order for 3- or 4-channel NumPy arrays. Pass ``"bgr"`` for
+        OpenCV frames.
+
+    Returns
+    -------
+    DetectionResult
+        Detected markers sorted deterministically.
+
+    Raises
+    ------
+    InvalidParamsError
+        If parameters fail validation (e.g., ``crowns=5`` or ``threads=0``).
+    OSError
+        If a file path cannot be opened or read.
+    InvalidImageError
+        If the image cannot be decoded or has invalid dtype/shape/color order.
+
+    Examples
+    --------
+    >>> import cctag
+    >>> img = cctag.generate(marker_id=5, crowns=3, size=512)
+    >>> res = cctag.detect(img, crowns=3, reliable_only=True)
+    >>> res.ids()
+    [5]
     """
     cfg = _build_params(params, crowns=crowns, threads=threads)
     return Detector(params=cfg).detect(
@@ -267,7 +441,44 @@ def detect_batch(
     color_order: ColorOrder = "rgb",
     on_error: ErrorPolicy = "raise",
 ) -> list[DetectionResult]:
-    """Detect a batch of images in parallel via Rayon (GIL released)."""
+    """Detect markers across a sequence of images in parallel via Rayon (GIL released).
+
+    Parameters
+    ----------
+    sources : Sequence[ImageSource]
+        Sequence of image sources (paths, encoded bytes, NumPy arrays, or PIL images).
+    params : Params | None, optional
+        Custom detection parameters. Copied before applying overrides.
+    crowns : int, default 3
+        Marker family (``3`` or ``4``). Ignored when ``params`` is provided.
+    threads : int | None, optional
+        Optional override for ``params.num_threads`` (``None`` = auto, ``0`` invalid).
+    max_concurrent : int | None, optional
+        Optional override for ``params.max_concurrent_images`` (bounds peak RAM).
+    reliable_only : bool, default False
+        If ``True``, keep only ``Status.Reliable`` markers in each result.
+    color_order : {"rgb", "bgr"}, default "rgb"
+        Channel order for 3- or 4-channel NumPy arrays.
+    on_error : {"raise", "skip"}, default "raise"
+        When ``"skip"``, unreadable or corrupt items produce an empty
+        ``DetectionResult()``.
+
+    Returns
+    -------
+    list[DetectionResult]
+        One ``DetectionResult`` per input item, preserving input order.
+
+    Raises
+    ------
+    ValueError
+        If ``on_error`` is not ``"raise"`` or ``"skip"``.
+    InvalidParamsError
+        If parameters fail validation.
+    OSError
+        If a file path cannot be read and ``on_error="raise"``.
+    InvalidImageError
+        If an image fails validation/decoding and ``on_error="raise"``.
+    """
     cfg = _build_params(
         params,
         crowns=crowns,
@@ -293,7 +504,40 @@ def iter_detect_batch(
     color_order: ColorOrder = "rgb",
     on_error: ErrorPolicy = "raise",
 ) -> Iterator[DetectionResult]:
-    """Lazily detect an iterable of images in bounded-memory parallel chunks via Rayon."""
+    """Lazily detect an iterable of images in bounded-memory parallel chunks.
+
+    Parameters
+    ----------
+    sources : Iterable[ImageSource]
+        Any iterable or generator yielding image sources.
+    params : Params | None, optional
+        Custom detection parameters. Copied before applying overrides.
+    crowns : int, default 3
+        Marker family (``3`` or ``4``). Ignored when ``params`` is provided.
+    threads : int | None, optional
+        Optional override for ``params.num_threads`` (``None`` = auto, ``0`` invalid).
+    max_concurrent : int | None, optional
+        Optional override for ``params.max_concurrent_images`` (chunk size).
+    reliable_only : bool, default False
+        If ``True``, keep only ``Status.Reliable`` markers in each result.
+    color_order : {"rgb", "bgr"}, default "rgb"
+        Channel order for 3- or 4-channel NumPy arrays.
+    on_error : {"raise", "skip"}, default "raise"
+        When ``"skip"``, unreadable or corrupt items yield an empty
+        ``DetectionResult()``.
+
+    Yields
+    ------
+    DetectionResult
+        Detection result corresponding to each input item in order.
+
+    Raises
+    ------
+    ValueError
+        If ``on_error`` is not ``"raise"`` or ``"skip"``.
+    InvalidParamsError
+        If parameters fail validation.
+    """
     cfg = _build_params(
         params,
         crowns=crowns,
