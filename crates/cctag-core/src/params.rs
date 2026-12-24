@@ -279,7 +279,9 @@ impl Params {
                 "number_of_processed_multires_layers must be <= number_of_multires_layers".into(),
             ));
         }
-        if self.imaged_center_n_grid_sample < 5 || self.imaged_center_n_grid_sample % 2 == 0 {
+        if self.imaged_center_n_grid_sample < 5
+            || self.imaged_center_n_grid_sample.is_multiple_of(2)
+        {
             return Err(crate::error::CctagError::Config(
                 "imaged_center_n_grid_sample must be odd and >= 5".into(),
             ));

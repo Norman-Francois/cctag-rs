@@ -109,7 +109,9 @@ pub fn to_luma8_with_options(dyn_img: &DynamicImage, normalize_16bit: bool) -> (
         DynamicImage::ImageLumaA16(buf) => {
             let samples: Vec<u32> = buf
                 .as_raw()
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|px| px[0] as u32)
                 .collect();
             (
@@ -120,7 +122,9 @@ pub fn to_luma8_with_options(dyn_img: &DynamicImage, normalize_16bit: bool) -> (
         DynamicImage::ImageRgb16(buf) => {
             let samples: Vec<u32> = buf
                 .as_raw()
-                .chunks_exact(3)
+                .as_chunks::<3>()
+                .0
+                .iter()
                 .map(|px| rgb16_to_luma_u32(px[0], px[1], px[2]))
                 .collect();
             (
@@ -131,7 +135,9 @@ pub fn to_luma8_with_options(dyn_img: &DynamicImage, normalize_16bit: bool) -> (
         DynamicImage::ImageRgba16(buf) => {
             let samples: Vec<u32> = buf
                 .as_raw()
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .map(|px| rgb16_to_luma_u32(px[0], px[1], px[2]))
                 .collect();
             (

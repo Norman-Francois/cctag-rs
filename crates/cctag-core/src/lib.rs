@@ -359,7 +359,9 @@ pub fn color_buffer_to_gray(
     let gray_buf: Vec<u8> = match channels {
         1 => data.to_vec(),
         3 => data
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .map(|c| {
                 if bgr {
                     rgb_to_luma(c[2], c[1], c[0])
@@ -369,7 +371,9 @@ pub fn color_buffer_to_gray(
             })
             .collect(),
         4 => data
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|c| {
                 if bgr {
                     rgb_to_luma(c[2], c[1], c[0])
@@ -713,7 +717,9 @@ mod tests {
 
         // Verify BT.601 formula and strict RGB / BGR / RGBA / BGRA parity
         let expected_bt601: Vec<u8> = rgb
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .map(|c| {
                 (0.299 * c[0] as f64 + 0.587 * c[1] as f64 + 0.114 * c[2] as f64).round() as u8
             })
