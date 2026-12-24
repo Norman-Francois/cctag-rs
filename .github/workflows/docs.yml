@@ -7,11 +7,15 @@ on:
     paths:
       - "mkdocs.yml"
       - "docs/en/**"
+      - "docs/requirements.txt"
+      - "crates/cctag-py/python/**"
       - ".github/workflows/docs.yml"
   pull_request:
     paths:
       - "mkdocs.yml"
       - "docs/en/**"
+      - "docs/requirements.txt"
+      - "crates/cctag-py/python/**"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
@@ -24,7 +28,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build MkDocs Material (--strict)
+    name: Build MkDocs Material + mkdocstrings (--strict)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,8 +37,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install MkDocs Material
-        run: pip install --upgrade "mkdocs-material>=9.5,<10.0"
+      - name: Install documentation dependencies
+        run: pip install --upgrade -r docs/requirements.txt
 
       - name: Build docs strictly
         run: mkdocs build --strict

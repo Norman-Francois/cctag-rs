@@ -50,7 +50,7 @@ jobs:
         run: |
           mkdir -p site
           if [ -f mkdocs.yml ]; then
-            python -m pip install --upgrade pip "mkdocs-material>=9.5,<10.0"
+            python -m pip install --upgrade pip -r docs/requirements.txt
             mkdocs build --strict --site-dir site
           else
             cat <<'EOF' > site/index.html

@@ -20,9 +20,9 @@ test-all: versions
 versions:
     python3 scripts/check_versions.py
 
-# Build Rust API docs and MkDocs site (strict mode)
+# Build Rust API docs (strict missing_docs) and MkDocs site (strict mode)
 docs:
-    cargo doc -p cctag-core --all-features --no-deps
+    RUSTDOCFLAGS="-D warnings -W missing_docs" cargo doc -p cctag-core --all-features --no-deps
     mkdocs build --strict
 
 # Run a short cargo-fuzz smoke session (requires nightly + cargo-fuzz)
