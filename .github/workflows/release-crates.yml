@@ -15,6 +15,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-crates-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -34,10 +38,21 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
+      - name: List packaged files (dry-run)
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        run: |
+          echo "=== cctag-core ==="
+          cargo package --list --locked -p cctag-core
+          echo "=== cctag-cli ==="
+          cargo package --list --locked -p cctag-cli
+
       - name: Publish dry-run (cctag-core)
         if: github.event_name == 'workflow_dispatch' && inputs.dry_run
         run: cargo publish --dry-run --locked -p cctag-core
 
+      # Note: for the initial v0.1.0 publish, CARGO_REGISTRY_TOKEN is required.
+      # Once both crates exist on crates.io, you can switch to OIDC Trusted Publishing
+      # (id-token: write + configuring each crate's Trusted Publishers page).
       - name: Publish cctag-core
         if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
         env:
@@ -46,7 +61,46 @@ jobs:
 
       - name: Wait for crates.io index propagation
         if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
-        run: sleep 30
+        run: |
+          python3 - <<'PY'
+          import json
+          import sys
+          import time
+          import urllib.error
+          import urllib.request
+          from pathlib import Path
+
+          sys.path.insert(0, "scripts")
+          from check_versions import extract_version
+
+          target_version = extract_version(Path("Cargo.toml"), "workspace.package")
+          url = "https://index.crates.io/cc/ta/cctag-core"
+          print(f"Waiting for cctag-core {target_version} at {url}...")
+          for attempt in range(1, 31):
+              try:
+                  req = urllib.request.Request(
+                      url,
+                      headers={
+                          "User-Agent": "cctag-rs-release-ci",
+                          "Cache-Control": "no-cache",
+                      },
+                  )
+                  with urllib.request.urlopen(req, timeout=15) as resp:
+                      body = resp.read().decode("utf-8")
+                  for line in body.splitlines():
+                      if not line.strip():
+                          continue
+                      entry = json.loads(line)
+                      if entry.get("vers") == target_version and not entry.get("yanked", False):
+                          print(f"Found cctag-core {target_version} in sparse index (attempt {attempt}).")
+                          sys.exit(0)
+              except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+                  print(f"Attempt {attempt}/30: waiting ({exc})")
+              else:
+                  print(f"Attempt {attempt}/30: version {target_version} not visible yet.")
+              time.sleep(10)
+          sys.exit(f"Timed out waiting for cctag-core {target_version} in crates.io sparse index.")
+          PY
 
       - name: Publish cctag-cli
         if: github.event_name != 'workflow_dispatch' || !inputs.dry_run

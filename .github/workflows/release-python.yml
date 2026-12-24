@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-python-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   verify-version:
     runs-on: ubuntu-latest
@@ -91,9 +95,62 @@ jobs:
           name: wheels-sdist
           path: dist
 
+  verify-artifacts:
+    needs: [linux, macos, windows, sdist]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wheels-*
+          merge-multiple: true
+          path: dist
+
+      - name: Check wheel and sdist metadata with twine
+        run: |
+          python -m pip install --upgrade pip twine
+          twine check --strict dist/*
+
+      - name: Smoke-test Linux x86_64 wheel
+        run: |
+          python -m venv /tmp/venv-wheel
+          /tmp/venv-wheel/bin/pip install --upgrade pip
+          /tmp/venv-wheel/bin/python - <<'PY'
+          import glob, subprocess, sys, zipfile
+
+          wheels = glob.glob("dist/*linux*x86_64*.whl")
+          assert len(wheels) == 1, f"Expected 1 Linux x86_64 wheel, got: {wheels}"
+          wheel = wheels[0]
+          print(f"Inspecting wheel: {wheel}")
+          with zipfile.ZipFile(wheel) as zf:
+              names = zf.namelist()
+          assert any(n.endswith("cctag/py.typed") for n in names), names
+          assert any(n.endswith("cctag/_cctag.pyi") for n in names), names
+          subprocess.check_call([sys.executable, "-m", "pip", "install", wheel])
+          PY
+          /tmp/venv-wheel/bin/python -c "import cctag; print('cctag wheel:', cctag.__version__); img = cctag.generate(marker_id=0, crowns=3, size=512); res = cctag.detect(img, crowns=3, reliable_only=True); assert res.ids() == [0], res.ids()"
+
+      - name: Build and smoke-test sdist
+        run: |
+          python -m venv /tmp/venv-sdist
+          /tmp/venv-sdist/bin/pip install --upgrade pip
+          /tmp/venv-sdist/bin/python - <<'PY'
+          import glob, subprocess, sys
+
+          sdists = glob.glob("dist/*.tar.gz")
+          assert len(sdists) == 1, f"Expected 1 sdist tarball, got: {sdists}"
+          sdist = sdists[0]
+          print(f"Building from sdist: {sdist}")
+          subprocess.check_call([sys.executable, "-m", "pip", "install", "--no-binary", "cctag-rs", sdist])
+          PY
+          /tmp/venv-sdist/bin/python -c "import cctag; print('cctag sdist:', cctag.__version__); img = cctag.generate(marker_id=0, crowns=3, size=512); res = cctag.detect(img, crowns=3, reliable_only=True); assert res.ids() == [0], res.ids()"
+
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, macos, windows, sdist]
+    needs: [verify-artifacts]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:

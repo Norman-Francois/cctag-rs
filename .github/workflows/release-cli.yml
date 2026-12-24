@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-cli-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   verify-version:
     runs-on: ubuntu-latest
@@ -59,7 +63,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y musl-tools
 
       - name: Build cctag-cli
-        run: cargo build --release -p cctag-cli --target ${{ matrix.target }}
+        run: cargo build --release --locked -p cctag-cli --target ${{ matrix.target }}
 
       - name: Package binary (Unix)
         if: matrix.archive == 'tar.gz'

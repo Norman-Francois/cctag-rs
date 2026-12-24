@@ -11,7 +11,7 @@ documentation = "https://docs.rs/cctag-core"
 keywords.workspace = true
 categories.workspace = true
 readme = "../../README.md"
-exclude = ["tests/golden_images.rs"]
+exclude = ["tests/golden_images.rs", "examples/bench_synthetic.rs"]
 
 [package.metadata.docs.rs]
 all-features = true

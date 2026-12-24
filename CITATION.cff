@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use cctag-rs in academic research or a publication, please cite both this software and the original CCTag paper (Calvet et al., CVPR 2016)."
-title: "cctag-rs: Pure-Rust port of the CCTag concentric fiducial marker detector"
+title: "cctag-rs: Unofficial pure-Rust port of the CCTag concentric fiducial marker detector"
 type: software
 authors:
   - name: "CCTag Rust contributors"
@@ -8,7 +8,7 @@ repository-code: "https://github.com/Norman-Francois/cctag-rs"
 url: "https://norman-francois.github.io/cctag-rs/"
 license: MPL-2.0
 version: "0.1.0"
-date-released: "2026-12-18"
+date-released: "2026-12-24"
 keywords:
   - cctag
   - fiducial-markers
