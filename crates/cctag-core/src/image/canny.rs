@@ -19,7 +19,9 @@ const TG22: i32 =
 /// Résultat de Canny : carte binaire et gradients par pixel.
 #[derive(Clone, Debug)]
 pub struct EdgeMap {
+    /// Image width in pixels.
     pub width: u32,
+    /// Image height in pixels.
     pub height: u32,
     /// Pixels au-dessus du seuil haut, après thinning.
     pub strong: Vec<bool>,
@@ -39,6 +41,7 @@ impl EdgeMap {
         y as usize * self.width as usize + x as usize
     }
 
+    /// Returns `true` if pixel `(x, y)` is a strong or connected weak edge pixel.
     #[inline]
     pub fn is_edge(&self, x: u32, y: u32) -> bool {
         if x >= self.width || y >= self.height {
@@ -61,6 +64,7 @@ impl EdgeMap {
         out
     }
 
+    /// Total number of edge pixels (strong or weak).
     pub fn count(&self) -> usize {
         self.strong
             .iter()

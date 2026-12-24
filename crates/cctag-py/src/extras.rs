@@ -19,6 +19,9 @@ use crate::marker::PyMarker;
 use crate::InvalidImageError;
 use crate::InvalidParamsError;
 
+/// Visual styling options for `draw_overlay` and `DetectionResult.draw`.
+///
+/// Colors are 3-tuples `(c0, c1, c2)` interpreted in the requested `color_order` (`"rgb"` or `"bgr"`).
 #[pyclass(name = "OverlayStyle", module = "cctag._cctag", from_py_object)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PyOverlayStyle {
@@ -228,6 +231,7 @@ fn expand_to_3ch(image: &Bound<'_, PyAny>) -> PyResult<(Vec<u8>, usize, usize)> 
     ))
 }
 
+/// Low-level overlay renderer operating on a `uint8` NumPy array (GIL released).
 #[pyfunction]
 #[pyo3(signature = (image, markers, *, style=None, color_order="rgb"))]
 pub(crate) fn draw_overlay_array<'py>(
@@ -262,6 +266,7 @@ pub(crate) fn draw_overlay_array<'py>(
     PyArray1::from_vec(py, buf).reshape([h, w, 3])
 }
 
+/// Low-level overlay renderer loading an image file from disk (GIL released).
 #[pyfunction]
 #[pyo3(signature = (path, markers, *, style=None, color_order="rgb"))]
 pub(crate) fn draw_overlay_file<'py>(
@@ -295,6 +300,7 @@ pub(crate) fn draw_overlay_file<'py>(
     PyArray1::from_vec(py, buf).reshape([h, w, 3])
 }
 
+/// Low-level overlay renderer decoding encoded image bytes in memory (GIL released).
 #[pyfunction]
 #[pyo3(signature = (data, markers, *, style=None, color_order="rgb"))]
 pub(crate) fn draw_overlay_bytes<'py>(
@@ -326,6 +332,10 @@ pub(crate) fn draw_overlay_bytes<'py>(
     PyArray1::from_vec(py, buf).reshape([h, w, 3])
 }
 
+/// Render an 8x8 supersampled grayscale CCTag target as a `uint8` NumPy array (GIL released).
+///
+/// Raises `InvalidParamsError` if `size < 16` or `margin_ratio` is outside `[0.0, 0.45)`,
+/// and `BankError` if `crowns` is not 3 or 4 or `marker_id` is out of range.
 #[pyfunction]
 #[pyo3(signature = (marker_id, *, crowns=3, size=600, margin_ratio=0.15, add_cross=false))]
 pub(crate) fn generate<'py>(
@@ -343,6 +353,9 @@ pub(crate) fn generate<'py>(
     PyArray1::from_vec(py, gray.into_raw()).reshape([h, w])
 }
 
+/// Generate a standalone vector SVG CCTag target sized in millimeters.
+///
+/// Raises `InvalidParamsError` for invalid dimensions and `BankError` for invalid `crowns`/`marker_id`.
 #[pyfunction]
 #[pyo3(signature = (marker_id, *, crowns=3, outer_radius_mm=50.0, margin_mm=15.0, show_id_label=true, add_cross=false))]
 pub(crate) fn generate_svg(

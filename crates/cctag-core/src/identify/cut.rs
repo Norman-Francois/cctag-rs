@@ -11,7 +11,9 @@ use crate::params::Params;
 /// Point du contour externe avec son gradient Canny.
 #[derive(Copy, Clone, Debug)]
 pub struct OuterPoint {
+    /// Sub-pixel edge position in level-0 image coordinates.
     pub pos: Point2,
+    /// Canny gradient vector `(dx, dy)` at this contour point.
     pub grad: Point2,
 }
 

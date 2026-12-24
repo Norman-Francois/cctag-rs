@@ -13,6 +13,9 @@ use crate::marker::PyMarker;
 use crate::params::{PyMarkerBank, PyParams};
 use crate::InvalidImageError;
 
+/// Low-level native detector exposed by `cctag._cctag` (releases the GIL during detection).
+///
+/// Prefer the higher-level `cctag.Detector` wrapper for general Python usage.
 #[pyclass(name = "Detector", module = "cctag._cctag")]
 #[derive(Clone, Debug)]
 pub struct PyDetector {
@@ -102,6 +105,7 @@ impl PyDetector {
         Ok(Self { params, bank })
     }
 
+    /// Copy of the validated detection parameters.
     #[getter]
     fn params(&self) -> PyParams {
         PyParams {
@@ -109,6 +113,7 @@ impl PyDetector {
         }
     }
 
+    /// Copy of the active marker identification bank.
     #[getter]
     fn bank(&self) -> PyMarkerBank {
         PyMarkerBank {
@@ -116,6 +121,7 @@ impl PyDetector {
         }
     }
 
+    /// Load an image file from disk and detect markers (GIL released).
     fn detect_file(&self, py: Python<'_>, path: PathBuf) -> PyResult<Vec<PyMarker>> {
         let params = self.params.clone();
         let bank = self.bank.clone();
@@ -126,6 +132,7 @@ impl PyDetector {
         Ok(markers.into_iter().map(PyMarker::from).collect())
     }
 
+    /// Decode encoded image bytes in memory and detect markers (GIL released).
     fn detect_bytes(&self, py: Python<'_>, data: &Bound<'_, PyBytes>) -> PyResult<Vec<PyMarker>> {
         let owned = data.as_bytes().to_vec();
         let params = self.params.clone();
@@ -137,6 +144,7 @@ impl PyDetector {
         Ok(markers.into_iter().map(PyMarker::from).collect())
     }
 
+    /// Detect markers from a 2-D grayscale `uint8` NumPy array (GIL released).
     fn detect_array2(
         &self,
         py: Python<'_>,
@@ -151,6 +159,7 @@ impl PyDetector {
         Ok(markers.into_iter().map(PyMarker::from).collect())
     }
 
+    /// Detect markers from a 3-D `uint8` NumPy array with 1, 3, or 4 channels (GIL released).
     #[pyo3(signature = (array, color_order="rgb"))]
     fn detect_array3(
         &self,
@@ -168,6 +177,7 @@ impl PyDetector {
         Ok(markers.into_iter().map(PyMarker::from).collect())
     }
 
+    /// Detect markers across a batch of image paths in parallel chunks (GIL released).
     #[pyo3(signature = (paths, *, skip_errors=false))]
     fn detect_batch_files(
         &self,
@@ -189,6 +199,7 @@ impl PyDetector {
             .collect())
     }
 
+    /// Detect markers across a batch of encoded byte buffers in parallel chunks (GIL released).
     #[pyo3(signature = (buffers, *, skip_errors=false))]
     fn detect_batch_bytes(
         &self,
@@ -225,6 +236,7 @@ impl PyDetector {
         Ok(out)
     }
 
+    /// Detect markers across a batch of NumPy arrays in parallel chunks (GIL released).
     #[pyo3(signature = (images, color_order="rgb", *, skip_errors=false))]
     fn detect_batch_arrays(
         &self,

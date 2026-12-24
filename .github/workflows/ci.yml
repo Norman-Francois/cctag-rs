@@ -56,10 +56,11 @@ jobs:
       - name: Check cctag-core (no default features + pdf)
         run: cargo check -p cctag-core --no-default-features --features pdf
 
-      - name: Check docs (default & all features)
+      - name: Check docs (no-default, default & all features)
         run: |
-          cargo doc -p cctag-core --no-deps
-          cargo doc -p cctag-core --all-features --no-deps
+          RUSTDOCFLAGS="-D warnings -W missing_docs" cargo doc -p cctag-core --no-deps --no-default-features
+          RUSTDOCFLAGS="-D warnings -W missing_docs" cargo doc -p cctag-core --no-deps
+          RUSTDOCFLAGS="-D warnings -W missing_docs" cargo doc -p cctag-core --all-features --no-deps
 
       - name: Check version synchronization
         run: python3 scripts/check_versions.py

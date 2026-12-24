@@ -1,6 +1,6 @@
 # Photogrammetry Workflows
 
-This guide walks through an end-to-end field photogrammetry workflow with `cctag-rs`: **printing calibrated targets**, **capturing sharp imagery**, **exporting detections to Metashape, Meshroom, or COLMAP**, and running a **reproducible 24 MP benchmark**.
+This guide focuses on **printing calibrated targets**, **exporting detections to Metashape, Meshroom, or COLMAP**, and running a **reproducible 24 MP benchmark**. If you are running your first survey end to end, start with the **[First Photogrammetry Survey Tutorial](../tutorials/first-survey.md)** instead.
 
 ---
 
@@ -182,7 +182,14 @@ Look for:
   --stats
 ```
 
-### Reference Measurements (12-thread CPU, `6016×4000`)
+### Optimization Speedups (ADR-0040..0042, `cctag --release`, median of 3 runs)
+
+| Fixture (`1920×1440`) | `-j 1` (sequential) | `-j 0` (auto threads) | Output Delta |
+| :--- | :---: | :---: | :---: |
+| `fixtures/golden/01.png` | `641.4 → 252.6 ms` (**2.54×**, `-60.6%`) | `178.5 → 109.5 ms` (**1.63×**, `-38.7%`) | `0.000000 px` (byte-identical JSON) |
+| `fixtures/golden/02.png` | `660.1 → 268.1 ms` (**2.46×**, `-59.4%`) | `182.7 → 122.7 ms` (**1.49×**, `-32.8%`) | `0.000000 px` (byte-identical JSON) |
+
+### Reference 24 MP Measurements (12-thread CPU, `6016×4000` — *pre-ADR-0040..0042 baseline*)
 
 | Configuration | Wall Time / Throughput | Peak RSS |
 | :--- | :---: | :---: |

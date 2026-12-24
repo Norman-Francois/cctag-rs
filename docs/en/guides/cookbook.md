@@ -26,7 +26,7 @@ Keep memory flat even on hundreds of 24+ MP RAW-derived JPEGs or TIFFs.
     images=120 ok=120 errors=0 reliable=842 wall_ms=174120.4 threads=auto
     ```
 
-    On an 8 GB RAM machine, set `--max-concurrent-images 1` (`~760 MiB` peak RSS — all CPU cores still parallelize inside each image).
+    On an 8 GB RAM machine, set `--max-concurrent-images 1` (`~760 MiB` peak RSS — all CPU cores still parallelize inside each image; timings are pre-ADR-0040..0042 baseline).
 
 === "Python"
 

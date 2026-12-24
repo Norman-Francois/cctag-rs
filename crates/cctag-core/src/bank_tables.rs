@@ -4,6 +4,7 @@
 //! Tables de ratios générées depuis CCTagMarkersBank.cpp (alicevision/CCTag).
 //! Ne pas éditer à la main : source de vérité pour la compatibilité (ADR-0003).
 
+/// Official 3-crown ratio signatures (`32` markers × `5` ratios `r_outer / r_i`).
 pub const ID_THREE_CROWNS: [[f32; 5]; 32] = [
     [2.000000, 1.666667, 1.428571, 1.250000, 1.111111],
     [2.222222, 1.666667, 1.428571, 1.250000, 1.111111],
@@ -39,6 +40,7 @@ pub const ID_THREE_CROWNS: [[f32; 5]; 32] = [
     [4.000000, 2.500000, 1.818182, 1.428571, 1.176471],
 ];
 
+/// Official 4-crown ratio signatures (`128` markers × `7` ratios `r_outer / r_i`).
 pub const ID_FOUR_CROWNS: [[f32; 7]; 128] = [
     [
         2.272727, 1.923077, 1.666667, 1.470588, 1.315789, 1.190476, 1.086957,

@@ -1,6 +1,6 @@
 # cctag-wasm
 
-> Full guide: [`docs/en/wasm-guide.md`](../../docs/en/wasm-guide.md) (JSON schema, JS example, performance tips, limits).
+> Full reference: [`docs/en/reference/wasm-api.md`](../../docs/en/reference/wasm-api.md) (JSON schema, JS example, performance tips, limits).
 
 Pure-Rust WebAssembly bindings (`wasm-bindgen`) for [`cctag-core`](../cctag-core).
 Built with `default-features = false, features = ["serde", "overlay"]` so it has

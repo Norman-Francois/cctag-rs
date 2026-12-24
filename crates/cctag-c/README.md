@@ -1,6 +1,6 @@
 # cctag-c
 
-> Full guide: [`docs/en/c-guide.md`](../../docs/en/c-guide.md) (API, error codes, ownership, OpenCV/C++ usage).
+> Full reference: [`docs/en/reference/c-api.md`](../../docs/en/reference/c-api.md) (API, error codes, ownership, OpenCV/C++ usage).
 
 C ABI bindings (`cdylib`, `staticlib`, and `rlib`) for [`cctag-core`](../cctag-core)
 with zero extra external crate dependencies (`default-features = false` on `cctag-core`;

@@ -12,14 +12,14 @@
 //!   without redundant clones, and batch concurrency capped by [`Params::max_concurrent_images`].
 //! - **Flat FFI-ready API**: no generics, traits, or lifetimes in root public signatures.
 //!
-//! ## Guides and handbook (`cargo doc`)
+//! ## User guides & tutorials
 //!
-//! Explore the integrated handbook in [`guides`]:
-//! - [`guides::user_guide`]: 3/4-crown markers, capture best practices, CLI reference, recipes, RAM/CPU sizing;
-//! - [`guides::rust_api`]: Rust integration, [`Detector`], batch mode, custom banks, ellipses, homography, FFI;
-//! - [`guides::parameters`]: all 33 [`Params`] fields, validation rules, and built-in presets;
-//! - [`guides::algorithm`]: mathematical pipeline S1–S7, coordinate conventions, and Rayon determinism;
-//! - [`guides::architecture`]: layered design, C++ oracle validation, benchmarks, and ADRs 0001–0039.
+//! Narrative guides, tutorials, CLI manual, Python API reference, parameters,
+//! glossary, and architecture explanations live on the unified documentation
+//! portal: **<https://norman-francois.github.io/cctag-rs/>** (see [`guides`] for
+//! direct links to every section).
+//!
+//! `docs.rs` / `cargo doc` serves as the canonical **Rust API reference**.
 //!
 //! ## Quick start
 //!
@@ -55,6 +55,7 @@
 //! - **`internals`**: exposes internal modules `imaging`, `detection`, and `identify`.
 
 #![forbid(unsafe_code)]
+#![warn(missing_docs)]
 
 pub mod bank;
 pub mod error;

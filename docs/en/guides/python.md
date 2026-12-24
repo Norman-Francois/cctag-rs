@@ -2,6 +2,14 @@
 
 The Python package **`cctag-rs`** wraps `cctag-core` via PyO3 + `rust-numpy` (`abi3`, Python `3.9+`) with full PEP 561 type stubs (`_cctag.pyi`). The Python **GIL is released** during detection and batch execution, so Rayon uses all CPU cores natively.
 
+!!! tip "Looking for exact signatures, return types, or exceptions?"
+    - **[Python API Reference](../reference/python-api.md)** — auto-generated NumPy-style reference for every exported class, method, property, exception, and type alias.
+    - **[Parameters Reference](../reference/parameters.md)** — all 33 `Params` fields, defaults, validation invariants, and presets.
+    - **[Python & OpenCV Quickstart](../tutorials/python-opencv.md)** — step-by-step tutorial for newcomers.
+
+!!! note "`v0.1.0` pre-release note"
+    If `pip install cctag-rs` is not yet published in your environment, build locally with `maturin develop -m crates/cctag-py/Cargo.toml --release` (see [Getting Started](../tutorials/getting-started.md#3-installing-the-python-package-cctag-rs)).
+
 ```bash
 pip install cctag-rs
 pip install "cctag-rs[pandas,polars,pillow]"   # optional DataFrame / Pillow extras
@@ -15,7 +23,7 @@ pip install "cctag-rs[pandas,polars,pillow]"   # optional DataFrame / Pillow ext
 
 - **File path**: `str` or `os.PathLike[str]` (PNG, JPEG, TIFF, BMP)
 - **Encoded bytes in memory**: `bytes`, `bytearray`, or `io.BytesIO` *(decoded in Rust — Pillow not required!)*
-- **NumPy array**: `np.ndarray` of dtype `uint8`, shape `(H, W)` or `(H, W, 3)` / `(H, W, 4)`
+- **NumPy array**: `np.ndarray` of dtype `uint8`, shape `(H, W)` or `(H, W, 1|3|4)`
 - **OpenCV BGR frame**: pass `color_order="bgr"` (zero Python-side channel copy)
 - **PIL / Pillow image**: accepted via duck-typing (`PILImageLike` protocol)
 
@@ -74,7 +82,7 @@ reloaded.num_threads = 4
 reloaded.validate()
 ```
 
-`Params` supports `copy.copy()`, `copy.deepcopy()`, and `pickle` serialization (`__getstate__` / `__setstate__`).
+`Params` supports `copy.copy()`, `copy.deepcopy()`, and `pickle` serialization (`__getstate__` / `__setstate__`). `Params.from_json()` accepts partial JSON objects (missing fields default) and rejects unknown keys or malformed values with `InvalidParamsError`.
 
 !!! note "`num_threads` in Python vs CLI"
     In Python, pass **`num_threads=None`** (or **`threads=None`**) for automatic multi-threading across all CPU cores, `1` for sequential execution, or `>= 2` for a fixed pool size. Unlike the CLI flag `-j 0`, passing `0` in Python raises `InvalidParamsError`.
@@ -85,7 +93,7 @@ detector = cctag.Detector(params=reloaded)
 res = detector.detect(target, reliable_only=True)
 ```
 
-You can also pass a custom marker bank via `cctag.MarkerBank.from_file("bank.txt")` or `cctag.MarkerBank.from_text(...)` to `Detector(params=..., bank=bank)`.
+You can also pass a custom marker bank via `cctag.MarkerBank.from_file("bank.txt")` or `cctag.MarkerBank.from_text(...)` to `Detector(params=..., bank=bank)`. Look up or match signatures directly with `bank.signature(index)`, `bank.identify_zero_based(ratios)` (matches `Marker.id`), or `bank.identify(ratios)` (1-based upstream convention). See [`MarkerBank`](../reference/python-api.md#configuration-marker-banks) for details.
 
 ---
 
@@ -154,26 +162,29 @@ with ThreadPoolExecutor(max_workers=4) as pool:
 
 ```python
 res.reliable              # DetectionResult containing only Status.Reliable markers
-res.by_id(0)              # First reliable Marker with ID 0 (or None)
+res.by_id(0)              # First matching Marker (prefers Reliable, falls back to any status; or None)
 res.to_dict_by_id()       # {id: Marker}
 res.ids()                 # list[int | None]
 res.centers()             # np.ndarray float32 of shape (N, 2)
-res.to_dicts()            # list[dict[str, Any]] (includes homography)
-res.to_json(indent=2)     # JSON string compatible with cctag-cli
+res.to_dicts()            # list[dict[str, Any]] (includes (3, 3) homography; outer_* omitted if None)
+res.to_json(indent=2)     # Flat JSON array string (differs from nested CLI DetectedMarker JSON)
 res.to_csv("out.csv")     # Writes CSV (returns text if path is omitted)
 df_pd = res.to_pandas()   # Requires cctag-rs[pandas]
 df_pl = res.to_polars()   # Requires cctag-rs[polars]
 ```
 
-### Harmonized Column Schemas
+### Harmonized Export Schemas (Python vs. CLI / WASM)
 
-| Method | Exact Columns |
-| :--- | :--- |
-| `to_csv()` | `id,status,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level,scale` |
-| `to_pandas()` | `id,status,is_reliable,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level,scale` |
-| `to_polars()` | `id,status,is_reliable,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level,scale` |
+| Surface | Format | Exact Fields / Columns |
+| :--- | :--- | :--- |
+| `res.to_csv()` | CSV | `id,status,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level,scale` |
+| `res.to_pandas()` / `res.to_polars()` | DataFrame | `id,status,is_reliable,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level,scale` |
+| `res.to_json()` / `res.to_dicts()` | Flat JSON / dict | `id,x,y,quality,status,is_reliable,pyramid_level,scale,homography` *(9 floats in JSON, `(3, 3)` ndarray in `to_dicts`)*, plus optional `outer_a,outer_b,outer_angle` *(omitted when `outer_ellipse is None`)* |
+| `cctag --csv` *(CLI)* | CSV | `image,id,status,x,y,a_outer,b_outer,angle_rad,quality,pyramid_level` *(adds `image`, omits `scale`)* |
+| `cctag --json` / `cctag-wasm` | Nested JSON | Rust `DetectedMarker`: `id,center:{x,y},ellipses:[{center:{x,y},a,b,angle},...],homography[9],pyramid_level,scale,quality,status` |
+| `cctag --format metashape/meshroom/colmap` | Photogrammetry | See **[Photogrammetry Workflows](photogrammetry-workflows.md)** |
 
-Empty `DetectionResult(())` values still return DataFrames with these exact column names.
+Empty `DetectionResult(())` values still return DataFrames with these exact column names. Note that **`Params.to_json()`** *is* strictly compatible with `cctag --config params.json` (unlike `DetectionResult.to_json()`).
 
 ### Sub-Pixel Geometry & Homography (`Marker`, `Ellipse`, `Status`)
 
@@ -200,9 +211,10 @@ pts_plane = m.image_to_plane_many(pts)   # float32 np.ndarray (N, 2)
 pts_back = m.plane_to_image_many(pts_plane)
 
 # Concentric ellipses (ordered innermost to outermost)
+inner = m.inner_ellipse
 outer = m.outer_ellipse
 if outer is not None:
-    print(outer.center, outer.a, outer.b, outer.angle, outer.area, outer.eccentricity)
+    print(outer.center, outer.a, outer.b, outer.angle, outer.area, outer.eccentricity, outer.bbox)
     contour = outer.sample_points(64)    # float32 np.ndarray (64, 2)
     C = outer.conic()                    # float32 np.ndarray (3, 3): x^T C x = 0
     inside = outer.contains(m.x, m.y)    # True
@@ -297,7 +309,7 @@ Exception
 
 ## 7. Static Typing (`mypy --strict`)
 
-`cctag-rs` ships a `py.typed` marker and complete PEP 561 stubs in `cctag/_cctag.pyi`. Your downstream project can type-check strictly:
+`cctag-rs` ships a `py.typed` marker and complete PEP 561 stubs in `cctag/_cctag.pyi` (annotated with `ColorOrder`, `ErrorPolicy`, `ImageSource`, and `PILImageLike`). Your downstream project can type-check strictly:
 
 ```bash
 mypy --strict your_script.py

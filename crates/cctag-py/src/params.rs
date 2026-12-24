@@ -9,6 +9,11 @@ use pyo3::types::PyDict;
 
 use crate::InvalidParamsError;
 
+/// Explicit detection pipeline configuration (33 fields, presets, copy, pickle, JSON).
+///
+/// Mutating attributes after construction does not revalidate immediately; call `validate()`
+/// or pass the instance to `Detector` / `detect`. Use `num_threads=None` for automatic
+/// threading (`num_threads=0` raises `InvalidParamsError`).
 #[pyclass(name = "Params", module = "cctag._cctag", from_py_object)]
 #[derive(Clone, Debug, PartialEq)]
 pub struct PyParams {
@@ -198,6 +203,7 @@ macro_rules! impl_py_params {
 
             // --- Presets ---
 
+            /// Default parameters for 3-crown markers (32 IDs, `0..=31`).
             #[classmethod]
             fn three_crowns(_cls: &Bound<'_, pyo3::types::PyType>) -> Self {
                 Self {
@@ -205,6 +211,7 @@ macro_rules! impl_py_params {
                 }
             }
 
+            /// Default parameters for 4-crown markers (128 IDs, `0..=127`).
             #[classmethod]
             fn four_crowns(_cls: &Bound<'_, pyo3::types::PyType>) -> Self {
                 Self {
@@ -212,6 +219,7 @@ macro_rules! impl_py_params {
                 }
             }
 
+            /// Preset for very large close-up markers (5 pyramid layers).
             #[classmethod]
             #[pyo3(signature = (n_crowns=3))]
             fn for_large_markers(
@@ -223,6 +231,7 @@ macro_rules! impl_py_params {
                 Ok(Self { inner: p })
             }
 
+            /// Preset for dim or low-contrast scenes (lowered Canny and vote thresholds).
             #[classmethod]
             #[pyo3(signature = (n_crowns=3))]
             fn for_low_contrast(
@@ -234,6 +243,7 @@ macro_rules! impl_py_params {
                 Ok(Self { inner: p })
             }
 
+            /// Preset minimizing peak RAM on batch jobs (`max_concurrent_images=1`).
             #[classmethod]
             #[pyo3(signature = (n_crowns=3))]
             fn low_memory(
@@ -245,6 +255,7 @@ macro_rules! impl_py_params {
                 Ok(Self { inner: p })
             }
 
+            /// Geometric localization preset with Orazio identification disabled.
             #[classmethod]
             #[pyo3(signature = (n_crowns=3))]
             fn localize_only(
@@ -258,10 +269,12 @@ macro_rules! impl_py_params {
 
             // --- Methods ---
 
+            /// Validate parameter ranges and invariants; raises `InvalidParamsError` on failure.
             fn validate(&self) -> PyResult<()> {
                 self.inner.validate().map_err(crate::map_core_error)
             }
 
+            /// Return an independent copy of this `Params` object.
             fn copy(&self) -> Self {
                 self.clone()
             }
@@ -285,11 +298,13 @@ macro_rules! impl_py_params {
                 Ok(())
             }
 
+            /// Total number of concentric boundary ellipses (`2 * n_crowns`).
             #[getter]
             fn n_circles(&self) -> usize {
                 self.inner.n_circles()
             }
 
+            /// Return a dict mapping all 33 parameter names to their values.
             fn to_dict<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
                 let d = PyDict::new(py);
                 $(
@@ -455,6 +470,7 @@ impl_py_params!(
     (max_concurrent_images, set_max_concurrent_images, usize),
 );
 
+/// Signature database mapping concentric radius ratios to marker IDs.
 #[pyclass(name = "MarkerBank", module = "cctag._cctag", from_py_object)]
 #[derive(Clone, Debug)]
 pub struct PyMarkerBank {
@@ -470,6 +486,7 @@ impl PyMarkerBank {
         Ok(Self { inner: bank })
     }
 
+    /// Load a custom marker bank from a whitespace-separated text file (`2N - 1` ratios/line).
     #[classmethod]
     fn from_file(_cls: &Bound<'_, pyo3::types::PyType>, path: PathBuf) -> PyResult<Self> {
         let file = File::open(path)?;
@@ -477,6 +494,7 @@ impl PyMarkerBank {
         Ok(Self { inner: bank })
     }
 
+    /// Parse a custom marker bank from an in-memory text string (`2N - 1` ratios/line).
     #[classmethod]
     fn from_text(_cls: &Bound<'_, pyo3::types::PyType>, text: &str) -> PyResult<Self> {
         let bank = MarkerBank::from_reader(text.as_bytes()).map_err(crate::map_core_error)?;
@@ -495,18 +513,22 @@ impl PyMarkerBank {
         self.inner.len()
     }
 
+    /// Return `True` if this bank contains zero signatures.
     fn is_empty(&self) -> bool {
         self.inner.is_empty()
     }
 
+    /// Return the radius-ratio signature at 0-based `index`, or `None` if out of range.
     fn signature(&self, index: usize) -> Option<Vec<f32>> {
         self.inner.signature(index).map(|s| s.to_vec())
     }
 
+    /// Match a ratio vector and return a 1-based marker ID (upstream C++ convention).
     fn identify(&self, ratios: Vec<f32>) -> PyResult<usize> {
         self.inner.identify(&ratios).map_err(crate::map_core_error)
     }
 
+    /// Match a ratio vector and return a 0-based marker ID (matches `Marker.id`).
     fn identify_zero_based(&self, ratios: Vec<f32>) -> PyResult<usize> {
         self.inner
             .identify_zero_based(&ratios)

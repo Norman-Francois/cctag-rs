@@ -7,12 +7,17 @@ use pyo3::types::PyDict;
 
 use crate::InvalidImageError;
 
+/// Classification status of a detected CCTag candidate (`0..=3`, comparable to `int`).
 #[pyclass(eq, eq_int, name = "Status", module = "cctag._cctag")]
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum PyStatus {
+    /// Reliably identified marker (code `0`). The only valid status in production.
     Reliable = 0,
+    /// Geometrically localized marker whose photometric identification failed (code `1`).
     Unidentified = 1,
+    /// No radial cuts could be selected during identification (code `2`).
     NoSelectedCuts = 2,
+    /// Candidate rejected by geometric validation checks (code `3`).
     Rejected = 3,
 }
 
@@ -62,6 +67,7 @@ impl PyStatus {
     }
 }
 
+/// Immutable geometric ellipse with `a >= b > 0` and `angle` in `(-pi/2, pi/2]` radians.
 #[pyclass(frozen, eq, name = "Ellipse", module = "cctag._cctag")]
 #[derive(Clone, Debug, PartialEq)]
 pub struct PyEllipse {
@@ -70,46 +76,55 @@ pub struct PyEllipse {
 
 #[pymethods]
 impl PyEllipse {
+    /// Ellipse center `(x, y)` in pixel coordinates (top-left pixel center = `(0, 0)`).
     #[getter]
     fn center(&self) -> (f32, f32) {
         (self.inner.center.x, self.inner.center.y)
     }
 
+    /// Horizontal center coordinate `x` in pixels.
     #[getter]
     fn x(&self) -> f32 {
         self.inner.center.x
     }
 
+    /// Vertical center coordinate `y` in pixels.
     #[getter]
     fn y(&self) -> f32 {
         self.inner.center.y
     }
 
+    /// Semi-major axis length in pixels (`a >= b > 0`).
     #[getter]
     fn a(&self) -> f32 {
         self.inner.a
     }
 
+    /// Semi-minor axis length in pixels (`0 < b <= a`).
     #[getter]
     fn b(&self) -> f32 {
         self.inner.b
     }
 
+    /// Orientation of the semi-major axis in radians within `(-pi/2, pi/2]`.
     #[getter]
     fn angle(&self) -> f32 {
         self.inner.angle
     }
 
+    /// Enclosed ellipse area `pi * a * b` in square pixels.
     #[getter]
     fn area(&self) -> f32 {
         self.inner.area()
     }
 
+    /// Eccentricity `sqrt(1 - (b / a)^2)` in `[0, 1)`.
     #[getter]
     fn eccentricity(&self) -> f32 {
         self.inner.eccentricity()
     }
 
+    /// Axis-aligned bounding box `(xmin, ymin, xmax, ymax)` in pixels.
     #[getter]
     fn bbox(&self) -> (f32, f32, f32, f32) {
         let (min, max) = self.inner.bounding_box();
@@ -150,6 +165,7 @@ impl PyEllipse {
         PyArray1::from_vec(py, flat).reshape([3, 3])
     }
 
+    /// Serialize ellipse geometry to a dict (`x`, `y`, `a`, `b`, `angle`, `area`, `eccentricity`).
     fn to_dict<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         let d = PyDict::new(py);
         d.set_item("x", self.inner.center.x)?;
@@ -170,6 +186,7 @@ impl PyEllipse {
     }
 }
 
+/// Immutable representation of a detected CCTag marker candidate.
 #[pyclass(frozen, eq, name = "Marker", module = "cctag._cctag", from_py_object)]
 #[derive(Clone, Debug, PartialEq)]
 pub struct PyMarker {
@@ -218,26 +235,31 @@ where
 
 #[pymethods]
 impl PyMarker {
+    /// 0-based marker bank ID (`0..=31` for 3 crowns, `0..=127` for 4 crowns), or `None`.
     #[getter]
     fn id(&self) -> Option<usize> {
         self.inner.id
     }
 
+    /// Refined sub-pixel center `(x, y)` in OpenCV pixel coordinates.
     #[getter]
     fn center(&self) -> (f32, f32) {
         (self.inner.center.x, self.inner.center.y)
     }
 
+    /// Horizontal sub-pixel center coordinate `x` in pixels.
     #[getter]
     fn x(&self) -> f32 {
         self.inner.center.x
     }
 
+    /// Vertical sub-pixel center coordinate `y` in pixels.
     #[getter]
     fn y(&self) -> f32 {
         self.inner.center.y
     }
 
+    /// Concentric crown ellipses ordered from innermost to outermost (`2 * n_crowns`).
     #[getter]
     fn ellipses(&self) -> Vec<PyEllipse> {
         self.inner
@@ -248,6 +270,7 @@ impl PyMarker {
             .collect()
     }
 
+    /// Outermost ellipse (maps to the unit circle in the marker plane), if present.
     #[getter]
     fn outer_ellipse(&self) -> Option<PyEllipse> {
         self.inner
@@ -256,6 +279,7 @@ impl PyMarker {
             .map(|e| PyEllipse { inner: e })
     }
 
+    /// Innermost detected or reprojected ellipse, if present.
     #[getter]
     fn inner_ellipse(&self) -> Option<PyEllipse> {
         self.inner
@@ -270,31 +294,37 @@ impl PyMarker {
         PyArray1::from_slice(py, &self.inner.homography).reshape([3, 3])
     }
 
+    /// Pyramid layer index where the marker was initially detected (`0` = full resolution).
     #[getter]
     fn pyramid_level(&self) -> usize {
         self.inner.pyramid_level
     }
 
+    /// Scale factor `2 ** pyramid_level` between the detection layer and full resolution.
     #[getter]
     fn scale(&self) -> f32 {
         self.inner.scale
     }
 
+    /// Detection quality score (higher is better; `1.0 / residual` when identified).
     #[getter]
     fn quality(&self) -> f32 {
         self.inner.quality
     }
 
+    /// Final classification `Status` of this candidate.
     #[getter]
     fn status(&self) -> PyStatus {
         PyStatus::from(self.inner.status)
     }
 
+    /// `True` if and only if `self.status == Status.Reliable`.
     #[getter]
     fn is_reliable(&self) -> bool {
         self.inner.is_reliable()
     }
 
+    /// Axis-aligned bounding box `(xmin, ymin, xmax, ymax)` of the outer ellipse.
     #[getter]
     fn bbox(&self) -> Option<(f32, f32, f32, f32)> {
         self.inner
@@ -352,6 +382,7 @@ impl PyMarker {
         map_points_2d(py, points, |p| self.inner.plane_to_image(p))
     }
 
+    /// Serialize marker fields to a Python dict (including its `(3, 3)` `homography` array).
     fn to_dict<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         let d = PyDict::new(py);
         d.set_item("id", self.inner.id)?;

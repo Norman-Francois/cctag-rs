@@ -133,6 +133,7 @@ fn prepare_marker(
     })
 }
 
+/// Runs the full S1–S7 detection pipeline on `image` with the given `params` and `bank`.
 pub fn detect_pipeline(
     image: &GrayImage,
     params: &Params,

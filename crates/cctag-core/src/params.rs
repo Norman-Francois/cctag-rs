@@ -4,8 +4,8 @@
 //! parallelism and memory controls ([`Params::num_threads`],
 //! [`Params::max_concurrent_images`]). There is no mutable global override (ADR-0004).
 //!
-//! For full details on all 33 fields and recommended presets, see
-//! [`guides::parameters`](crate::guides::parameters) (when building docs).
+//! For full details on all 33 fields and recommended presets, see the
+//! [Parameters Reference](https://norman-francois.github.io/cctag-rs/reference/parameters/).
 //!
 //! # Example and validation
 //!
@@ -343,21 +343,25 @@ impl Params {
 
     /// Search radius multiplier when assembling two complementary segments.
     pub const ASSEMBLY_SEARCH_RADIUS_FACTOR: f32 = 2.5;
-    /// Flow-length ratio bounds between two segments eligible for assembly.
+    /// Minimum flow-length ratio between two segments eligible for assembly.
     pub const ASSEMBLY_FLOW_LENGTH_MIN_RATIO: f32 = 0.666;
+    /// Maximum flow-length ratio between two segments eligible for assembly.
     pub const ASSEMBLY_FLOW_LENGTH_MAX_RATIO: f32 = 1.5;
-    /// Quality window in which a complementary second segment is searched.
+    /// Lower quality bound of the window triggering complementary-segment search.
     pub const ASSEMBLY_QUALITY_MIN: f32 = 0.25;
+    /// Upper quality bound of the window triggering complementary-segment search.
     pub const ASSEMBLY_QUALITY_MAX: f32 = 0.70;
 
-    /// Semi-axis ratio bounds during candidate creation.
+    /// Minimum semi-axis ratio (`b / a`) allowed during candidate creation.
     pub const AXIS_RATIO_LOOSE_MIN: f32 = 0.05;
+    /// Maximum semi-axis ratio (`a / b`) allowed during candidate creation.
     pub const AXIS_RATIO_LOOSE_MAX: f32 = 20.0;
-    /// Semi-axis ratio bounds during final validation.
+    /// Minimum semi-axis ratio (`b / a`) allowed during final validation.
     pub const AXIS_RATIO_STRICT_MIN: f32 = 0.125;
+    /// Maximum semi-axis ratio (`a / b`) allowed during final validation.
     pub const AXIS_RATIO_STRICT_MAX: f32 = 8.0;
 
-    /// Elliptic hull width used during full-resolution reprojection.
+    /// Elliptic hull width used during final S5 validation.
     pub const RETRO_HULL_WIDTH: f32 = 3.6;
     /// Maximum number of outlier-removal iterations.
     pub const OUTLIER_MAX_ITERATIONS: usize = 60;

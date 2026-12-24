@@ -25,6 +25,7 @@ pub struct EdgePoint {
 }
 
 impl EdgePoint {
+    /// Creates an edge point at `(x, y)` with unnormalized gradient `(gx, gy)`.
     #[inline]
     pub fn new(x: f32, y: f32, gx: f32, gy: f32) -> Self {
         Self {

@@ -62,28 +62,53 @@ markdown_extensions:
 
 plugins:
   - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths:
+            - crates/cctag-py/python
+          options:
+            allow_inspection: false
+            docstring_style: numpy
+            docstring_section_style: list
+            show_root_heading: true
+            show_root_full_path: false
+            show_symbol_type_heading: true
+            show_symbol_type_toc: true
+            show_source: false
+            show_signature_annotations: true
+            separate_signature: true
+            merge_init_into_class: true
+            members_order: source
 
 nav:
   - Home: index.md
   - Tutorials:
-      - Getting Started: getting-started.md
-      - End-to-End Survey Tutorial: tutorials/first-survey.md
-  - Cookbook:
-      - Recipes & Examples: cookbook.md
-      - Troubleshooting & FAQ: troubleshooting.md
-  - Guides:
-      - CLI Guide: cli-guide.md
-      - Python Guide: python-guide.md
-      - Rust Guide: rust-guide.md
-      - C / C++ Guide: c-guide.md
-      - WebAssembly Guide: wasm-guide.md
-      - Photogrammetry Workflows: photogrammetry-workflows.md
+      - Getting Started: tutorials/getting-started.md
+      - First Photogrammetry Survey: tutorials/first-survey.md
+      - Python & OpenCV Quickstart: tutorials/python-opencv.md
+      - Rust Quickstart: tutorials/rust-quickstart.md
+  - How-to Guides:
+      - Cookbook (10 Recipes): guides/cookbook.md
+      - Photogrammetry Workflows: guides/photogrammetry-workflows.md
+      - Troubleshooting & FAQ: guides/troubleshooting.md
+      - CLI Guide: guides/cli.md
+      - Python Guide: guides/python.md
+      - Rust Guide: guides/rust.md
   - Reference:
-      - Parameters Reference: parameters.md
-      - Architecture & Internals: architecture.md
-      - Algorithm Internals: algorithm-internals.md
-      - Oracle Validation: oracle-validation.md
-      - Design Decisions (ADRs): design-decisions.md
-      - Known Limitations: limitations.md
+      - Python API Reference: reference/python-api.md
+      - "Rust API (docs.rs) ↗": https://docs.rs/cctag-core
+      - Parameters Reference: reference/parameters.md
+      - C / C++ API Reference: reference/c-api.md
+      - WebAssembly API Reference: reference/wasm-api.md
+      - Compatibility & Stability: reference/compatibility.md
+      - Glossary: reference/glossary.md
+  - Explanation:
+      - Architecture & Design: explanation/architecture.md
+      - Algorithm Internals (S1–S7): explanation/algorithm-internals.md
+      - Oracle Validation: explanation/oracle-validation.md
+      - Design Decisions (ADRs): explanation/design-decisions.md
+      - Known Limitations: explanation/limitations.md
+  - "Live Demo ↗": https://norman-francois.github.io/cctag-rs/demo/
 
 copyright: "Copyright &copy; CCTag Rust contributors &middot; Licensed under MPL-2.0"

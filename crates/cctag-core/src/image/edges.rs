@@ -8,8 +8,11 @@ const EMPTY_CELL: u32 = u32::MAX;
 /// Points de contour stockés dans un `Vec` contigu, adressés par `EdgeId`.
 #[derive(Clone, Debug)]
 pub struct EdgePointCollection {
+    /// Image width in pixels.
     pub width: u32,
+    /// Image height in pixels.
     pub height: u32,
+    /// Contiguous storage of all edge points addressed by [`EdgeId`].
     pub points: Vec<EdgePoint>,
     /// Grille image → identifiant (`EMPTY_CELL` si vide), pour un accès O(1) compact (4 o/px).
     grid: Vec<u32>,
@@ -60,11 +63,13 @@ impl EdgePointCollection {
         }
     }
 
+    /// Number of stored edge points.
     #[inline]
     pub fn len(&self) -> usize {
         self.points.len()
     }
 
+    /// Returns `true` if the collection contains no edge points.
     #[inline]
     pub fn is_empty(&self) -> bool {
         self.points.is_empty()
@@ -80,11 +85,13 @@ impl EdgePointCollection {
         (v != EMPTY_CELL).then_some(v)
     }
 
+    /// Returns a shared reference to the edge point with identifier `id`.
     #[inline]
     pub fn get(&self, id: EdgeId) -> &EdgePoint {
         &self.points[id as usize]
     }
 
+    /// Returns a mutable reference to the edge point with identifier `id`.
     #[inline]
     pub fn get_mut(&mut self, id: EdgeId) -> &mut EdgePoint {
         &mut self.points[id as usize]

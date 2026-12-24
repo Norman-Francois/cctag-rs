@@ -486,7 +486,7 @@ fn run_detect(args: &DetectArgs) -> Result<ExitCode, Box<dyn std::error::Error>>
         }
         if markers.is_empty() && !args.quiet {
             eprintln!(
-                "Hint: 0 markers detected. Try --debug-dir <DIR> to inspect edges, --preset low-contrast for dim scenes, or --all to include unidentified candidates. Guide: https://norman-francois.github.io/cctag-rs/troubleshooting/"
+                "Hint: 0 markers detected. Try --debug-dir <DIR> to inspect edges, --preset low-contrast for dim scenes, or --all to include unidentified candidates. Guide: https://norman-francois.github.io/cctag-rs/guides/troubleshooting/"
             );
         }
         return Ok(ExitCode::SUCCESS);

@@ -1,3 +1,5 @@
+"""Input validation, normalization helpers, and typing aliases for ``cctag``."""
+
 from __future__ import annotations
 
 import io
@@ -10,19 +12,37 @@ from numpy.typing import NDArray
 from ._cctag import InvalidImageError
 
 ColorOrder = Literal["rgb", "bgr"]
+"""Accepted channel ordering for 3- and 4-channel NumPy arrays (``"rgb"`` or ``"bgr"``)."""
+
 ErrorPolicy = Literal["raise", "skip"]
+"""Error-handling policy for batch detection (``"raise"`` or ``"skip"``)."""
 
 
 @runtime_checkable
 class PILImageLike(Protocol):
-    """Duck-typing protocol for accepting PIL/Pillow images without requiring Pillow."""
+    """Duck-typing protocol for PIL/Pillow images without requiring Pillow at runtime.
+
+    Any object exposing ``mode``, ``size``, ``convert(mode)``, and ``__array__()``
+    is accepted wherever an ``ImageSource`` is expected.
+    """
 
     @property
-    def mode(self) -> str: ...
+    def mode(self) -> str:
+        """Pillow image mode string (e.g., ``"L"``, ``"RGB"``, ``"RGBA"``)."""
+        ...
+
     @property
-    def size(self) -> tuple[int, int]: ...
-    def convert(self, mode: str) -> PILImageLike: ...
-    def __array__(self) -> NDArray[np.uint8]: ...
+    def size(self) -> tuple[int, int]:
+        """Image dimensions as ``(width, height)`` in pixels."""
+        ...
+
+    def convert(self, mode: str) -> PILImageLike:
+        """Return a converted copy of the image in the requested ``mode``."""
+        ...
+
+    def __array__(self) -> NDArray[np.uint8]:
+        """Return a ``uint8`` NumPy array view or copy of the image pixels."""
+        ...
 
 
 ImageSource = Union[
@@ -34,6 +54,7 @@ ImageSource = Union[
     NDArray[np.uint8],
     PILImageLike,
 ]
+"""Union of all image inputs accepted by ``detect``, ``Detector``, and ``draw_overlay``."""
 
 
 def validate_color_order(color_order: str) -> ColorOrder:
