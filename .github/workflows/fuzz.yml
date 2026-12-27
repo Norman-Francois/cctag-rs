@@ -22,7 +22,7 @@ jobs:
       matrix:
         target: [detect_raw, params_json]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@nightly
       - uses: Swatinem/rust-cache@v2
         with:
