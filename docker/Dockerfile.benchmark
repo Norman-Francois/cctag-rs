@@ -1,0 +1,113 @@
+# Optional reproducible benchmark image containing both:
+#   - upstream alicevision/CCTag (C++ oracle, CPU mode, headless JSON CLI)
+#   - pure-Rust `cctag` (release build) + Python benchmark harness
+#
+# Build from repository root:
+#   docker build -f docker/Dockerfile.benchmark -t cctag-rs-bench .
+#
+# Benchmark a local folder of user images:
+#   docker run --rm -v "$PWD/my_photos:/data/input:ro" -v "$PWD/bench_out:/data/out" \
+#     cctag-rs-bench --input /data/input --n-crowns 3 --out-dir /data/out --save-diffs
+#
+# Benchmark synthetic stress sweeps:
+#   docker run --rm -v "$PWD/bench_out:/data/out" \
+#     cctag-rs-bench --suite sweeps --crowns-suite 3 --out-dir /data/out --save-diffs
+
+FROM ubuntu:24.04 AS builder
+
+ARG CCTAG_CPP_REF=76f79a21d40cb311842947777b6dc59d3a9cc759
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    ca-certificates \
+    cmake \
+    curl \
+    git \
+    libboost-chrono-dev \
+    libboost-date-time-dev \
+    libboost-filesystem-dev \
+    libboost-program-options-dev \
+    libboost-serialization-dev \
+    libboost-stacktrace-dev \
+    libboost-system-dev \
+    libboost-thread-dev \
+    libboost-timer-dev \
+    libeigen3-dev \
+    libopencv-dev \
+    libtbb-dev \
+    pkg-config \
+    && rm -rf /var/lib/apt/lists/*
+
+# Build upstream alicevision/CCTag library (CPU-only, Release) + headless oracle binary.
+WORKDIR /build
+RUN mkdir -p /build/cctag-cpp \
+    && cd /build/cctag-cpp \
+    && curl -fsSL --retry 3 "https://github.com/alicevision/CCTag/archive/${CCTAG_CPP_REF}.tar.gz" \
+        | tar -xz --strip-components=1 \
+    && cmake -S . -B build \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCCTAG_WITH_CUDA:BOOL=OFF \
+        -DCCTAG_BUILD_APPS:BOOL=OFF \
+        -DCCTAG_BUILD_TESTS:BOOL=OFF \
+        -DCCTAG_NO_COUT:BOOL=ON \
+        -DCMAKE_INSTALL_LIBDIR=lib \
+        -DCMAKE_INSTALL_PREFIX=/opt/cctag-cpp \
+    && cmake --build build -j"$(nproc)" \
+    && cmake --install build
+
+COPY docker/cctag_cpp_oracle.cpp /build/cctag_cpp_oracle.cpp
+RUN mkdir -p /opt/cctag-cpp/bin && g++ -O3 -std=c++17 /build/cctag_cpp_oracle.cpp \
+    -DEIGEN_MAX_ALIGN_BYTES=0 -DEIGEN_MAX_STATIC_ALIGN_BYTES=0 \
+    -I/opt/cctag-cpp/include -I/usr/include/eigen3 -I/usr/include/opencv4 \
+    -L/opt/cctag-cpp/lib -Wl,-rpath,/opt/cctag-cpp/lib \
+    -lCCTag -lopencv_core -lopencv_imgcodecs -lopencv_imgproc \
+    -lboost_date_time -lboost_filesystem -lboost_serialization -lboost_timer -ltbb -lpthread \
+    -o /opt/cctag-cpp/bin/detection
+
+# Install stable Rust toolchain (matches channel = "stable" in rust-toolchain.toml) and build `cctag-cli` release.
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+ENV PATH="/root/.cargo/bin:${PATH}"
+
+WORKDIR /build/cctag-rs
+COPY Cargo.toml Cargo.lock ./
+COPY crates/cctag-core ./crates/cctag-core
+COPY crates/cctag-cli ./crates/cctag-cli
+RUN cargo build --release -p cctag-cli \
+    && install -m 0755 target/release/cctag /usr/local/bin/cctag
+
+FROM ubuntu:24.04 AS runtime
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    hyperfine \
+    libboost-chrono1.83.0 \
+    libboost-date-time1.83.0 \
+    libboost-filesystem1.83.0 \
+    libboost-program-options1.83.0 \
+    libboost-serialization1.83.0 \
+    libboost-stacktrace1.83.0 \
+    libboost-system1.83.0 \
+    libboost-thread1.83.0 \
+    libboost-timer1.83.0 \
+    libopencv-core406t64 \
+    libopencv-imgcodecs406t64 \
+    libopencv-imgproc406t64 \
+    libtbb12 \
+    python3 \
+    python3-numpy \
+    python3-pil \
+    time \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /opt/cctag-cpp /opt/cctag-cpp
+COPY --from=builder /usr/local/bin/cctag /usr/local/bin/cctag
+ENV LD_LIBRARY_PATH="/opt/cctag-cpp/lib"
+
+WORKDIR /opt/cctag-bench
+COPY scripts/bench ./scripts/bench
+COPY crates/cctag-core/src/bank_tables.rs ./crates/cctag-core/src/bank_tables.rs
+
+WORKDIR /data
+ENTRYPOINT ["python3", "/opt/cctag-bench/scripts/bench/benchmark.py", "--rust-bin", "/usr/local/bin/cctag", "--cpp-bin", "/opt/cctag-cpp/bin/detection"]
