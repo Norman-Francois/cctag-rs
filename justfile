@@ -30,3 +30,22 @@ docs:
 fuzz seconds="30":
     cargo +nightly fuzz run detect_raw -- -max_total_time={{seconds}}
     cargo +nightly fuzz run params_json -- -max_total_time={{seconds}}
+
+# Generate synthetic benchmark dataset (suite: quick, standard, sweeps, stress, scaling, all)
+bench-generate suite="quick" out="bench_results/dataset":
+    python3 scripts/bench/generate_dataset.py --suite {{suite}} --out {{out}}
+
+# Run benchmark harness on a synthetic suite or custom folder
+bench suite="quick" out="bench_results/latest":
+    cargo build --release -p cctag-cli
+    python3 scripts/bench/benchmark.py --suite {{suite}} --save-diffs --out-dir {{out}}
+
+# Test Python benchmark scripts (pytest + ruff + mypy)
+bench-test:
+    pytest scripts/bench/tests
+    ruff check --config crates/cctag-py/pyproject.toml scripts/bench
+    mypy --config-file crates/cctag-py/pyproject.toml scripts/bench
+
+# Run Criterion macro-benchmarks for cctag-core
+bench-core:
+    cargo bench -p cctag-core --bench pipeline

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>cctag-rs Benchmark Report</title>
+<style>
+  :root {
+    --bg:#f8fafc; --fg:#0f172a; --muted:#64748b;
+    --card:#fff; --bd:#e2e8f0; --ok:#16a34a; --bad:#dc2626;
+  }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    margin: 24px auto; max-width: 1200px; padding: 0 16px;
+    background: var(--bg); color: var(--fg);
+  }
+  h1,h2 { margin: 0 0 12px; } h2 { margin-top: 28px; font-size: 1.2rem; }
+  .env { color: var(--muted); font-size: 0.9rem; margin-bottom: 18px; }
+  .cards {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--bd); border-radius: 10px; padding: 14px;
+  }
+  .lbl {
+    font-size: 0.8rem; color: var(--muted);
+    text-transform: uppercase; letter-spacing: .04em;
+  }
+  .val { font-size: 1.6rem; font-weight: 700; margin: 4px 0; }
+  .sub { font-size: 0.82rem; color: var(--muted); }
+  .charts {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 14px;
+  }
+  .chart {
+    width: 100%; background: var(--card); border: 1px solid var(--bd); border-radius: 10px;
+  }
+  .filters { margin: 12px 0; display: flex; gap: 8px; flex-wrap: wrap; }
+  button {
+    border: 1px solid var(--bd); background: var(--card);
+    padding: 6px 12px; border-radius: 6px; cursor: pointer;
+  }
+  button.active { background: #1e293b; color: #fff; border-color: #1e293b; }
+  select {
+    border: 1px solid var(--bd); background: var(--card);
+    padding: 6px 10px; border-radius: 6px; color: var(--fg);
+  }
+  table {
+    width: 100%; border-collapse: collapse; background: var(--card);
+    border: 1px solid var(--bd); font-size: 0.88rem;
+  }
+  th,td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--bd); }
+  .tag.ok { color: var(--ok); font-weight: 600; }
+  .tag.bad { color: var(--bad); font-weight: 700; }
+  .diffs {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+    gap: 14px; margin-top: 12px;
+  }
+  .diff-card {
+    background: var(--card); border: 1px solid var(--bd);
+    border-radius: 10px; padding: 12px;
+  }
+  .diff-card img { width: 100%; border-radius: 6px; }
+</style>
+</head>
+<body>
+<h1>cctag-rs Benchmark Report</h1>
+<div class="env">
+  CPU: $cpu_info ($cpu_count cores) ·
+  OS: $os_info ·
+  Rust: $rust_info (git $git_sha, threads=$threads)
+</div>
+<div class="cards">$cards</div>
+$sweeps_section
+<h2>Per-Image Breakdown</h2>
+<div class="filters">
+  <button class="active" onclick="setStatusFilter('all', this)">All ($total_items)</button>
+  <button onclick="setStatusFilter('bad', this)">Divergences / Misses</button>
+  <button onclick="setStatusFilter('ok', this)">Matched OK</button>
+  <select id="catFilter" aria-label="Filter by category" onchange="applyFilters()">
+    <option value="all">All categories</option>
+    $cat_options
+  </select>
+</div>
+<table id="imgTable">
+<thead><tr>
+  <th>Case</th><th>Crowns</th><th>Size</th><th>Rust (ms)</th>
+  <th>C++ (ms)</th><th>Counts</th><th>Non-Reliable</th><th>Center Δ / Err</th><th>Status</th>
+</tr></thead>
+<tbody>$table_rows</tbody>
+</table>
+$diffs_section
+<script>
+let activeStatus = 'all';
+function setStatusFilter(mode, btn) {
+  activeStatus = mode;
+  document.querySelectorAll('.filters button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  applyFilters();
+}
+function applyFilters() {
+  const cat = document.getElementById('catFilter').value;
+  document.querySelectorAll('#imgTable tbody tr').forEach(tr => {
+    const okStatus = (activeStatus === 'all' || tr.dataset.status === activeStatus);
+    const okCat = (cat === 'all' || tr.dataset.cat === cat);
+    tr.style.display = (okStatus && okCat) ? '' : 'none';
+  });
+}
+</script>
+</body>
+</html>
