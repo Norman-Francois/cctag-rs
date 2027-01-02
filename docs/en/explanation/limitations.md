@@ -10,8 +10,9 @@ This page documents the current operational limits and intentional scope boundar
 ## Marker Size & Geometry
 
 - **Minimum marker diameter:** Very small markers (outer diameter below ~18–20 px in the finest processed pyramid level) rarely have enough edge points to survive S2–S5 voting and ellipse fitting. Increase image resolution or move the camera closer for reliable detection.
-- **Extreme perspective:** Supported up to an outer ellipse aspect ratio of approximately `a/b ≤ 8.0`. Beyond that, concentric inner crowns merge and photometric cuts become unreliable.
-- **Lens distortion:** `cctag-rs` detects markers directly in image coordinates without lens undistortion. Strong radial distortion (e.g., fisheye lenses) can bend circular crowns into non-elliptical shapes; undistort images before detection or apply lens correction to downstream photogrammetry pipelines.
+- **Extreme perspective:** Supported up to an outer ellipse aspect ratio of approximately `a/b ≤ 8.0`. Beyond that (`≥ 80°` tilt), inner crowns narrow to `~1–2 px` and vote/flow thresholds become sensitive to single edge points.
+- **Heavy border clipping (`> 50%` out of frame):** Unlike upstream C++ (`thinning.cpp`), `canny::thin` clears the `1 px` image border (`ADR-0039`), and markers cropped past half their perimeter typically fail S5 coverage checks or suffer large center errors even if recovered.
+- **Lens distortion:** `cctag-rs` detects markers directly in image coordinates without lens undistortion. Strong radial distortion (e.g., fisheye lenses) can bend circular crowns into non-elliptical shapes and lower Orazio cut agreement; undistort images before detection or apply lens correction downstream.
 - **Ellipse center vs. projected circle center:** Under strong perspective, the geometric center of a projected ellipse does not strictly coincide with the projection of the 3D circle center. `cctag-rs` refines the center photometrically using the marker's homography (S7), matching `alicevision/CCTag`.
 
 ## Lighting & Contrast

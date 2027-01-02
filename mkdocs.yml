@@ -92,6 +92,7 @@ nav:
       - Cookbook (10 Recipes): guides/cookbook.md
       - Photogrammetry Workflows: guides/photogrammetry-workflows.md
       - Troubleshooting & FAQ: guides/troubleshooting.md
+      - Benchmarking: guides/benchmarking.md
       - CLI Guide: guides/cli.md
       - Python Guide: guides/python.md
       - Rust Guide: guides/rust.md

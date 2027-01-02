@@ -45,7 +45,7 @@ Square binary markers such as AprilTag and ArUco are great general-purpose fiduc
 | **Native dependencies** | **None** (100% pure Rust) | Boost, Eigen, OpenCV *(opt. CUDA)* | None / C compiler | OpenCV |
 | **Motion blur & defocus** | **Very high** (concentric voting) | **Very high** (concentric voting) | Moderate (corner-based) | Moderate (corner-based) |
 | **Strong perspective** | **Very high** (up to `a/b ≤ 8.0`) | **Very high** (up to `a/b ≤ 8.0`) | Good | Good |
-| **Sub-pixel center accuracy** | **`0.02–0.13 px`** synthetic, `≤ 0.38 px` vs oracle | High (level-0 `+0.5 px` offset) | High (quad corners) | Moderate–High |
+| **Sub-pixel center accuracy** | **`0.02–0.13 px`** synthetic (`0.092 px` sweep median), `0.195 px` median vs oracle | High (level-0 `+0.5 px` bias: `0.227 px` sweep median) | High (quad corners) | Moderate–High |
 | **Determinism** | **Bit-for-bit** across `-j 1`, `-j N`, batch | Thread/CUDA-dependent in places | Typically deterministic | Typically deterministic |
 | **License** | **MPL-2.0** | **MPL-2.0** | BSD-2-Clause | Apache-2.0 |
 
@@ -238,8 +238,11 @@ fn main() -> cctag_core::Result<()> {
 
 | Benchmark | Result | Notes |
 | :--- | :---: | :--- |
-| Official fixtures `01.png` & `02.png` (`1920×1440`, 11 markers) | **11/11** (`prec=1.0000`, `rec=1.0000`) | S1–S3 parity `1.0000`, max `0.35 px` (`01.png`) / `0.38 px` (`02.png`) |
+| Official fixtures `01.png` & `02.png` (`1920×1440`, 11 markers) | **11/11** (`prec=1.0000`, `rec=1.0000`) | **`5.06×`** vs C++ (`159.8` vs `808.3 ms`), median Δ `0.195 px` (edge `#16` C++ TBB jitter `0.04–1.27 px`) |
+| Synthetic 3-crown sweeps (`66` images, `264` GT) | **209/264** (`0 FP`, `100.0%` prec.) vs C++ `211/264` (`1 FP`) | **`10.00×`** vs C++ (`1.82` vs `18.21 s`), GT median **`0.0920 px`** vs `0.2266 px` C++ (`66.1` vs `135.4 MB` RSS) |
 | `8×8` oversampled synthetic targets (exact ground truth) | **3/3** (`L=0` & multi-level) | Center error `0.021 px` (tilted ellipse), `0.054 px` (circle), `0.131 px` (off-center circle) |
+
+To reproduce these comparisons on your own photos or synthetic stress sweeps (locally or via Docker), see the **[Benchmarking Guide](https://norman-francois.github.io/cctag-rs/guides/benchmarking/)**.
 
 ### Optimization Speedups (ADR-0040..0042, `cctag --release`, median of 3 runs)
 
@@ -285,7 +288,7 @@ Documentation follows the [Diátaxis](https://diataxis.fr/) structure and uses t
 | Section | Pages |
 | :--- | :--- |
 | **Tutorials** | [Getting Started](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/tutorials/getting-started.md) · [First Photogrammetry Survey](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/tutorials/first-survey.md) · [Python & OpenCV Quickstart](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/tutorials/python-opencv.md) · [Rust Quickstart](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/tutorials/rust-quickstart.md) |
-| **How-to Guides** | [Cookbook (10 Recipes)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/guides/cookbook.md) · [Photogrammetry Workflows](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/guides/photogrammetry-workflows.md) · [Troubleshooting & FAQ](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/guides/troubleshooting.md) · [CLI Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/guides/cli.md) · [Python Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/guides/python.md) · [Rust Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/guides/rust.md) |
+| **How-to Guides** | [Cookbook (10 Recipes)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/guides/cookbook.md) · [Photogrammetry Workflows](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/guides/photogrammetry-workflows.md) · [Benchmarking](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/guides/benchmarking.md) · [Troubleshooting & FAQ](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/guides/troubleshooting.md) · [CLI Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/guides/cli.md) · [Python Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/guides/python.md) · [Rust Guide](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/guides/rust.md) |
 | **Reference** | [Python API Reference](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/reference/python-api.md) · [Rust API (`docs.rs`)](https://docs.rs/cctag-core) · [Parameters (33 fields)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/reference/parameters.md) · [C / C++ API](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/reference/c-api.md) · [WebAssembly API](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/reference/wasm-api.md) · [Compatibility & Stability](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/reference/compatibility.md) · [Glossary](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/reference/glossary.md) |
 | **Explanation** | [Architecture & Design](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/explanation/architecture.md) · [Algorithm Internals (S1–S7)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/explanation/algorithm-internals.md) · [Oracle Validation](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/explanation/oracle-validation.md) · [Design Decisions (42 ADRs)](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/explanation/design-decisions.md) · [Known Limitations](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/en/explanation/limitations.md) |
 
@@ -302,9 +305,10 @@ crates/cctag-wasm/       WebAssembly bindings (`wasm-bindgen`) — standalone cr
 web/                     Browser demo powered by `cctag-wasm`
 examples/                Interactive quickstart Jupyter notebook (`quickstart.ipynb`)
 fuzz/                    Standalone `cargo-fuzz` harness (`detect_raw`, `params_json`)
+docker/                  Optional C++ oracle + Rust benchmark container (`Dockerfile.benchmark`, `cctag_cpp_oracle.cpp`)
 docs/                    Guides, parameter reference, ADRs, oracle protocol, visual assets
 fixtures/                Test images and official CCTag golden fixtures
-scripts/                 Version sync and C++ / Rust oracle comparison scripts
+scripts/                 Version/doc sync, oracle comparisons, and `scripts/bench/` A/B benchmark suite
 ```
 
 ---

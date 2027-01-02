@@ -18,6 +18,7 @@
 //! | **Rust Quickstart Tutorial** | <https://norman-francois.github.io/cctag-rs/tutorials/rust-quickstart/> |
 //! | **Rust Guide (`Detector`, features, Rayon, JSON)** | <https://norman-francois.github.io/cctag-rs/guides/rust/> |
 //! | **CLI Guide (`cctag`)** | <https://norman-francois.github.io/cctag-rs/guides/cli/> |
+//! | **Benchmarking (`cctag-rs` vs C++)** | <https://norman-francois.github.io/cctag-rs/guides/benchmarking/> |
 //! | **Python Guide** | <https://norman-francois.github.io/cctag-rs/guides/python/> |
 //! | **Python API Reference** | <https://norman-francois.github.io/cctag-rs/reference/python-api/> |
 //! | **Parameters Reference (all 33 `Params` fields)** | <https://norman-francois.github.io/cctag-rs/reference/parameters/> |

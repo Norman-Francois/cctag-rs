@@ -13,12 +13,13 @@ Thank you for your interest in contributing to **cctag-rs**!
 - `examples/`: Interactive quickstart Jupyter notebook (`quickstart.ipynb`).
 - `fuzz/`: Standalone `cargo-fuzz` harness (`detect_raw`, `params_json`).
 - `docs/`: Documentation portal source (`docs/en/`, Diátaxis layout), Architecture Decision Records (`docs/adr/`), visual assets (`docs/assets/`), and pinned build requirements (`docs/requirements.txt`). See [`docs/README.md`](docs/README.md).
+- `docker/`: Optional reproducible benchmark container (`Dockerfile.benchmark`) and minimal C++ JSON oracle wrapper (`cctag_cpp_oracle.cpp`).
 - `fixtures/`: Official CCTag test images and golden samples (`fixtures/golden/`).
-- `scripts/`: Version sync (`check_versions.py`) and oracle comparison scripts.
+- `scripts/`: Version/doc validation (`check_versions.py`, `check_docs.py`), oracle comparison scripts, and end-user A/B benchmark suite (`scripts/bench/`).
 
 ## Development Setup
 
-If you have [`just`](https://github.com/casey/just) installed, common checks are available via `just check`, `just test-all`, `just versions`, and `just docs`.
+If you have [`just`](https://github.com/casey/just) installed, common checks are available via `just check`, `just test-all`, `just versions`, `just docs`, `just bench`, `just bench-core`, and `just bench-test`.
 
 ### Rust (`cctag-core` & `cctag-cli`)
 
@@ -59,6 +60,15 @@ cargo test --manifest-path crates/cctag-wasm/Cargo.toml
 wasm-pack build crates/cctag-wasm --target web --out-dir ../../web/pkg
 python3 -m pip install -r docs/requirements.txt
 mkdocs build --strict
+```
+
+### Benchmarking Suite (`scripts/bench/`)
+
+```bash
+pytest scripts/bench/tests
+ruff check --config crates/cctag-py/pyproject.toml scripts/bench
+mypy --config-file crates/cctag-py/pyproject.toml scripts/bench
+cargo bench -p cctag-core --bench pipeline
 ```
 
 ## Guidelines

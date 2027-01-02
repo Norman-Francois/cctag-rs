@@ -140,6 +140,9 @@ Generate a multi-page vector PDF 1.4 sheet with crop marks, `#id` labels, and a 
 
 To measure wall time and peak RSS memory on your own hardware:
 
+!!! tip "Automated A/B & Scaling Benchmarks"
+    For automated HTML/CSV/JSON/Markdown reports, pure in-memory Python timings (`--in-process`), `1080p`/`12 MP`/`24 MP` scaling suites, or side-by-side comparisons against C++ `./detection`, see **[Benchmarking & Comparing with `alicevision/CCTag`](benchmarking.md)**.
+
 ### Step 1: Build Release Binary & Benchmark Example
 
 ```bash

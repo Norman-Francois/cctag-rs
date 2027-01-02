@@ -17,7 +17,7 @@ For a higher-level overview of the workspace, determinism guarantees, and 24 MP 
 s_x = W_src / W_dst,    f_x(x) = (x + 0.5) * s_x - 0.5
 ```
 
-- Precomputes the `fx` table across columns and parallelizes over rows (`par_chunks_mut`), using `round_ties_even()` rounding for exact identity with C++ S1.
+- Precomputes the `fx` table across columns and parallelizes over rows (`par_chunks_mut`), using `f64` bilinear weights + `round_ties_even()`. Geometry matches `cv::resize(..., cv::INTER_LINEAR)` exactly; on `L > 0` levels, `f64` rounding differs from OpenCV's fixed-point `uint8` arithmetic by `±1 LSB` on a small fraction of pixels.
 
 ### S2 — Canny `9×9`, L2 Magnitude, and Thinning (`image/canny.rs`, `edges.rs`)
 
@@ -29,7 +29,7 @@ s_x = W_src / W_dst,    f_x(x) = (x + 0.5) * s_x - 0.5
 
 ### S3 — Field-Line Voting (`detect/vote.rs`)
 
-1. **Bresenham field descent (`field_descent`)**: for each edge point, advances along the signed gradient (`dir = -1` for `before`, `dir = +1` for `after`) up to `dist_search` steps. After step 1, checks bounds, re-reads the gradient at `(x, y)`, and updates direction if `dx2² + dy2² > thr_gradient_mag_in_vote` (without zero reversal); checks `collection.at` only from step 2 onward (100% parity with `Bresenham.cpp`, ADR-0039).
+1. **Bresenham field descent (`field_descent`)**: for each edge point, advances along the signed gradient (`dir = -1` for `before`, `dir = +1` for `after`) up to `dist_search` steps. After step 1, checks bounds, re-reads the gradient at the stepped pixel `(x, y)`, and updates direction if `dx2² + dy2² > thr_gradient_mag_in_vote` (without zero reversal); checks `collection.at` only from step 2 onward (ADR-0039). *(Note: upstream `Bresenham.cpp:76-77, 146-147` mistakenly re-reads `(p.x(), p.y())` at the start pixel.)*
 2. **Alternating jump chain (`2N - 1` segments)**: at each jump, verifies `-g_a · g_b >= 0` (when `angle_voting == 0.0`) or `-g_a · g_b >= angle_voting * ||g_a|| * ||g_b||` (otherwise) and checks partial distance bounds (`ratio_voting`), casting a vote toward the inner endpoint if the full chain succeeds.
 3. **Deterministic sorting**: seeds (`votes >= min_votes_to_select_candidate`) are stably sorted by descending vote count (`seeds.sort_by_key(|&a| Reverse(votes))`).
 
@@ -76,7 +76,11 @@ s_x = W_src / W_dst,    f_x(x) = (x + 0.5) * s_x - 0.5
 
 ---
 
-## 3. Intentional Deviations vs. `alicevision/CCTag`
+## 3. Intentional Deviations & Fixed Upstream Bugs vs. `alicevision/CCTag`
 
-1. **Removal of `+0.5` at `L=0` ([ADR-0035](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0035-origine-pixel-coherente-l0.md)):** eliminates the systematic jump between `L=0` and `L>0`, reducing synthetic ground-truth center error to **`0.021–0.131 px`**.
-2. **`5×5` solver conditioning in LMeDs (`Vote.cpp:480`):** on noisy high-resolution arcs (`24 MP`), `nalgebra::Matrix5::lu()` and the C++ solver can diverge by 1 ULP and shift the `Pcg32` sequence on subsequent candidates. Parity remains `11/11` on official fixtures and `0.021–0.131 px` on synthetic ground truth.
+1. **Removal of `+0.5` at `L=0` ([ADR-0035](https://github.com/Norman-Francois/cctag-rs/blob/master/docs/adr/0035-origine-pixel-coherente-l0.md)):** eliminates the systematic jump between `L=0` and `L>0`, reducing `L=0` ground-truth center error from `0.2488 px` (C++) to `0.0719 px` (Rust) across the 66-image 3-crown sweeps (`0.021–0.131 px` on `8×8` reference targets).
+2. **S3 field-line gradient read fix (`detect/vote.rs` vs. `Bresenham.cpp:74-81, 144-151`):** `field_descent` reads the gradient at the stepped pixel `(x, y)`, whereas upstream `Bresenham.cpp` re-reads the origin `(p.x(), p.y())` (`8–13%` link differences even when S1/S2 match bit-for-bit, raising `225°` occlusion recall from `1/4` with `1 FP` in C++ to `4/4` with `0 FP` in Rust).
+3. **S2 `1 px` border thinning clear (`canny.rs` vs. `thinning.cpp`, ADR-0039):** zeros the outer `1 px` frame border after pass 2 instead of leaving unthinned border edges (`thinning.cpp` skips `0` and `W-1`/`H-1` and leaves `_temp` borders uninitialized).
+4. **Orazio `f64` log-domain & exact grid sampling (`identify/orazio.rs` vs. `Identification.cpp`):** prevents `exp(-distance) -> 0.0f` underflow overwrites on `std::map` (`distance > 104`) and computes `begin + i * step` cleanly instead of accumulating `x += stepX` (which drifts to `0.49999976 < 0.5` at `i = 33`, flipping `1.0 / 2.0 <= x`).
+5. **Bit-exact determinism & memory bounds (ADR-0036, `Types.cpp` vs. `pipeline.rs`):** sequential per-image `Pcg32`, ordered reductions, and level-sized `EdgePointCollection` avoid upstream TBB/`thread_local pcg32` races (`1.29–1.45 px` run-to-run jitter) and upstream `_processedIn[i/4]`/`w*h/8+4` partial zeroing on dense noisy edge maps.
+6. **`5×5` solver conditioning in LMeDs (`Vote.cpp:480`):** on noisy high-resolution arcs (`24 MP`), `nalgebra::Matrix5::lu()` and the C++ solver can diverge by 1 ULP and shift the `Pcg32` sequence on subsequent candidates.
